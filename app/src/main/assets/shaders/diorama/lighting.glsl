@@ -4,6 +4,9 @@
 #pragma parameter DIORAMA_BLOOM "Bloom" 0.35 0.0 1.0 0.01
 #pragma parameter DIORAMA_SHADOW "Shadow intensity" 0.40 0.0 1.0 0.01
 
+#pragma parameter DIORAMA_SMOOTH "Edge smoothing" 0.80 0.0 1.0 0.01
+#pragma parameter DIORAMA_MINIATURE "Miniature" 0.25 0.0 1.0 0.01
+
 #ifdef VERTEX
 in vec4 VertexCoord;
 in vec2 TexCoord;
@@ -18,7 +21,10 @@ void main() {
 in vec2 uv;
 out vec4 FragColor;
 uniform sampler2D Texture;
+uniform sampler2D OrigTexture;
 uniform vec2 OrigTextureSize;
+uniform float DIORAMA_SMOOTH;
+uniform float DIORAMA_MINIATURE;
 uniform float DIORAMA_COLOR;
 uniform float DIORAMA_BLOOM;
 uniform float DIORAMA_SHADOW;
@@ -27,13 +33,31 @@ float luma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-vec3 highlight(vec2 offset) {
-    vec3 c = texture(Texture, uv + offset).rgb;
+vec3 highlight(vec3 c) {
     return c * smoothstep(0.72, 0.96, luma(c));
 }
 
 void main() {
-    vec3 c = texture(Texture, uv).rgb;
+    vec3 center = mix(texture(OrigTexture, uv).rgb, texture(Texture, uv).rgb, DIORAMA_SMOOTH);
+
+    // Reuse the bloom samples for a 3x3 Gaussian blur in game-pixel units.
+    vec2 d = 0.85 / OrigTextureSize;
+    vec3 left = texture(Texture, uv - vec2(d.x, 0.0)).rgb;
+    vec3 right = texture(Texture, uv + vec2(d.x, 0.0)).rgb;
+    vec3 up = texture(Texture, uv - vec2(0.0, d.y)).rgb;
+    vec3 down = texture(Texture, uv + vec2(0.0, d.y)).rgb;
+    vec3 tl = texture(Texture, uv - d).rgb;
+    vec3 tr = texture(Texture, uv + vec2(d.x, -d.y)).rgb;
+    vec3 bl = texture(Texture, uv + vec2(-d.x, d.y)).rgb;
+    vec3 br = texture(Texture, uv + d).rgb;
+    vec3 blur = (4.0 * center + 2.0 * (left + right + up + down) + tl + tr + bl + br) / 16.0;
+
+    // Keep the middle half sharp. Ease off over the top-center status display.
+    vec2 edge = abs(2.0 * uv - 1.0);
+    float hud = (1.0 - smoothstep(0.16, 0.21, uv.y)) * (1.0 - smoothstep(0.64, 0.82, edge.x));
+    float strength = DIORAMA_MINIATURE * (1.0 - 0.9 * hud);
+    float focus = smoothstep(0.50, 1.0, edge.y);
+    vec3 c = mix(center, blur, focus * strength * (2.0 - strength));
     float y = luma(c);
 
     // Keep near-black detail and taper the warm tint back to neutral at white.
@@ -46,13 +70,12 @@ void main() {
     float shade = smoothstep(0.08, 0.26, y) * (1.0 - smoothstep(0.26, 0.56, y));
     c *= 1.0 - 0.24 * DIORAMA_SHADOW * shade;
 
-    // Sample in original game pixels so the halo scales with the viewport.
-    vec2 d = 0.85 / OrigTextureSize;
-    vec3 glow = 2.0 * (highlight(vec2(d.x, 0.0)) + highlight(vec2(-d.x, 0.0))
-                     + highlight(vec2(0.0, d.y)) + highlight(vec2(0.0, -d.y)));
-    glow += highlight(d) + highlight(-d) + highlight(vec2(d.x, -d.y)) + highlight(vec2(-d.x, d.y));
+    vec3 glow = 2.0 * (highlight(left) + highlight(right) + highlight(up) + highlight(down))
+              + highlight(tl) + highlight(tr) + highlight(bl) + highlight(br);
     // Screen blend leaves highlight detail intact and limits spill on black outlines.
     c += (1.0 - c) * glow * (DIORAMA_BLOOM / 12.0) * (0.25 + 0.75 * lit);
+    float vignette = smoothstep(0.65, 1.75, dot(edge, edge));
+    c *= 1.0 - 0.35 * strength * vignette;
     FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 #endif

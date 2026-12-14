@@ -23,11 +23,13 @@ Im Android-Emulator (API 36, OpenGL ES) mit 65 % Farbintensität, 35 % Lichtsche
 
 ### 3. Miniatureffekt und Alpha
 
-- [ ] Oben und unten eine weich ansteigende Unschärfe mit scharfer Bildmitte einbauen.
-- [ ] Die äußersten Bildränder dezent abdunkeln.
-- [ ] Herzen, Gegenstände und Figuren am Bildrand auf Lesbarkeit prüfen.
-- [ ] Alpha mit den Startwerten aus dem Plan bauen und zum Test bereitstellen.
+- [x] Oben und unten eine weich ansteigende Unschärfe mit scharfer Bildmitte einbauen.
+- [x] Die äußersten Bildränder dezent abdunkeln.
+- [x] Herzen, Gegenstände und Figuren am Bildrand auf Lesbarkeit prüfen.
+- [x] Alpha mit den Startwerten aus dem Plan bauen und zum Test bereitstellen.
 - [ ] Original und Diorama auf dem Zielgerät vergleichen und gewünschte Änderungen festhalten.
+
+[Alpha 3](https://github.com/DrWhiteLetter/moonpearl/releases/tag/diorama-0.2.0-alpha.3) im Emulator (Android API 36, OpenGL ES) als Update von Alpha 1 geprüft. In Kapitel 2 vor dem Ostpalast zwischen Original und Diorama gewechselt. Herzen, Zähler und Bogen blieben lesbar. Beim Betreten des Palasts war die Spielfigur am unteren Rand leicht weicher und weiterhin erkennbar. Vergleich und Leistung auf dem Zielgerät stehen aus.
 
 ## 0.2.0-beta
 
