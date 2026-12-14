@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tagline">Nativer Android-Port der PC-Neuimplementierung zelda3.</string>
+
+    <string name="section_game_data">Spieldaten</string>
+    <string name="assets_missing">Wähle deine eigene Kopie des Spiels aus. Verwende die US-ROM (.sfc oder .smc, auch als ZIP) oder eine fertige zelda3_assets.dat. Die App erstellt die Spieldaten auf diesem Gerät und speichert die ROM anschließend nicht.</string>
+    <string name="assets_ready">Spieldaten installiert.</string>
+    <string name="select_rom">ROM auswählen</string>
+    <string name="reimport_rom">Erneut importieren</string>
+    <string name="importing">Spieldaten werden erstellt…</string>
+    <string name="import_wrong_rom">Diese ROM wird nicht unterstützt (CRC32 %1$s). Verwende die US-Version mit CRC32 777AAC2F.</string>
+    <string name="import_not_recognized">Datei nicht erkannt. Wähle eine .sfc-, .smc- oder .zip-Datei oder eine zelda3_assets.dat.</string>
+    <string name="import_failed">Import fehlgeschlagen: %1$s</string>
+
+    <string name="play">Spielen</string>
+
+    <string name="section_display">Anzeige</string>
+    <string name="aspect_ratio">Seitenverhältnis</string>
+    <string name="aspect_ratio_hint">Im Breitbildmodus siehst du mehr von der Spielwelt. Das Bild behält seine Proportionen.</string>
+    <string name="aspect_ratio_auto">Bei aktiviertem Vollbild wählt die App automatisch das breiteste passende Format.</string>
+    <string name="fill_screen">Bildschirm ausfüllen</string>
+    <string name="fill_screen_off">Das Bild behält seine Proportionen. Freie Flächen werden mit Balken gefüllt.</string>
+    <string name="fill_screen_crops_lines">Füllt den Bildschirm aus. Oben und unten fehlen jeweils etwa %1$d Bildzeilen.</string>
+    <string name="fill_screen_crops_columns">Füllt den Bildschirm aus. Links und rechts fehlen jeweils etwa %1$d Bildspalten.</string>
+    <string name="fill_screen_exact">Dieses Format passt genau zum Bildschirm.</string>
+    <string name="enhanced_mode7">Hochauflösende Weltkarte</string>
+    <string name="dim_flashes">Blitze abschwächen</string>
+
+    <string name="sprites_title">Links Aussehen</string>
+    <string name="sprites_hint">Lade eine .zspr-Datei aus der Galerie herunter und importiere sie hier, um Links Aussehen zu ändern.</string>
+    <string name="sprites_import">.zspr importieren</string>
+    <string name="sprites_gallery">Galerie öffnen</string>
+    <string name="sprites_change">Ändern</string>
+    <string name="sprites_default">Standard</string>
+    <string name="sprites_not_recognized">Diese Datei enthält keine Link-Spielfigur (.zspr).</string>
+    <string name="sprites_delete_confirm">%1$s löschen?</string>
+    <string name="section_controls">Steuerung</string>
+    <string name="touch_controls">Touch-Steuerung</string>
+    <string name="touch_opacity">Deckkraft</string>
+    <string name="touch_layout">Layout anpassen</string>
+    <string name="touch_layout_desc">Bildschirmtasten verschieben und vergrößern oder verkleinern</string>
+    <string name="turbo_button">Vorspultaste</string>
+    <string name="turbo_button_desc">Spult vor, solange du sie gedrückt hältst</string>
+    <string name="layout_title">Layout anpassen</string>
+    <string name="layout_hint">Ziehe eine Taste an die gewünschte Stelle. Tippe auf die Taste, um ihre Größe zu ändern.</string>
+    <string name="layout_panel_hint">Ziehe das Bedienfeld am oberen Rand, um es zu verschieben. Tippe auf eine freie Stelle, um es ein- oder auszublenden.</string>
+    <string name="layout_size">Größe von %1$s: %2$d%%</string>
+    <string name="layout_opacity">Deckkraft aller Tasten</string>
+    <string name="layout_undo">Rückgängig</string>
+    <string name="layout_reset">Zurücksetzen</string>
+    <string name="layout_cancel">Abbrechen</string>
+    <string name="layout_save">Speichern</string>
+    <string name="layout_dpad">Steuerkreuz</string>
+    <string name="layout_menu">Menütaste</string>
+    <string name="layout_turbo">Vorspulen</string>
+    <string name="controller_hint">Die App erkennt Controller automatisch. Sobald du mit einem Controller spielst, blendet sie die Bildschirmtasten aus. Berühre den Bildschirm, um sie wieder einzublenden.</string>
+
+    <string name="section_game">Spiel</string>
+    <string name="autosave">Beim letzten Stand fortsetzen</string>
+    <string name="no_sprite_limits">Flackern von Spielfiguren entfernen</string>
+
+    <string name="section_enhancements">Verbesserungen</string>
+    <string name="feature_item_switch_lr">Gegenstände mit L/R wechseln</string>
+    <string name="feature_turn_while_dashing">Beim Rennen abbiegen</string>
+    <string name="feature_mirror_to_darkworld">Spiegelreise in die Schattenwelt</string>
+    <string name="feature_collect_items_with_sword">Gegenstände mit dem Schwert einsammeln</string>
+    <string name="feature_break_pots_with_sword">Krüge mit Schwertstufe 2–4 zerschlagen</string>
+    <string name="feature_disable_low_health_beep">Herz-Warnton ausschalten</string>
+    <string name="feature_skip_intro">Intro per Tastendruck überspringen</string>
+    <string name="feature_show_max_items_in_yellow">Volle Vorräte gelb anzeigen</string>
+    <string name="feature_more_active_bombs">Bis zu vier aktive Bomben</string>
+    <string name="feature_carry_more_rupees">Bis zu 9999 Rubine tragen</string>
+    <string name="feature_misc_bug_fixes">Fehlerkorrekturen</string>
+    <string name="feature_game_changing_bug_fixes">Fehlerkorrekturen am Spielablauf</string>
+    <string name="feature_cancel_bird_travel">Vogelflug mit X abbrechen</string>
+
+
+    <string name="enhancements_hint">Optionale Änderungen aus dem zelda3-Projekt. Standardmäßig sind sie ausgeschaltet und das Spiel verhält sich wie das Original.</string>
+    <string name="feature_item_switch_lr_desc">Mit L und R wechselst du den Gegenstand. Mit Y und einer Richtung sortierst du das Inventar. Halte im Inventar X, L oder R gedrückt, um den Gegenstand dieser Taste zuzuweisen. Wenn X belegt ist, öffnet Select die Karte.</string>
+    <string name="feature_turn_while_dashing_desc">Mit den Pegasus-Stiefeln kannst du während des Rennens die Richtung wechseln.</string>
+    <string name="feature_mirror_to_darkworld_desc">Mit dem Magischen Spiegel kannst du auch von der Lichtwelt in die Schattenwelt reisen.</string>
+    <string name="feature_collect_items_with_sword_desc">Mit einem Schwertschlag kannst du Herzen, Rubine und andere fallengelassene Gegenstände einsammeln.</string>
+    <string name="feature_break_pots_with_sword_desc">Ab Schwertstufe 2 kannst du Krüge mit einem Schwerthieb zerschlagen.</string>
+    <string name="feature_disable_low_health_beep_desc">Schaltet den Warnton bei wenigen Herzen aus.</string>
+    <string name="feature_skip_intro_desc">Ein Tastendruck überspringt die Eröffnungssequenz.</string>
+    <string name="feature_show_max_items_in_yellow_desc">Sind Rubine, Bomben oder Pfeile am Limit, leuchtet der entsprechende Zähler gelb.</string>
+    <string name="feature_more_active_bombs_desc">Erlaubt bis zu vier statt zwei Bomben gleichzeitig auf dem Bildschirm.</string>
+    <string name="feature_carry_more_rupees_desc">Der Geldbeutel fasst 9999 statt 999 Rubine.</string>
+    <string name="feature_misc_bug_fixes_desc">Behebt rund 40 Fehler des Originals, etwa das Laufen auf Wasser, das Überqueren von Abgründen beim Rennen, negative Magiewerte, die Magieerstattung durch den Somaria-Stab und den Erkundungs-Glitch. Lass die Option aus, wenn du diese Fehler etwa für Speedruns nutzt.</string>
+    <string name="feature_game_changing_bug_fixes_desc">Die Zoras im flachen Wasser des Sumpfs des Bösen erscheinen wie vorgesehen. Dadurch wird der Abschnitt etwas schwieriger.</string>
+    <string name="feature_cancel_bird_travel_desc">Drücke auf der Karte für den Vogelflug X, um die Reise abzubrechen.</string>
+    <string name="dim_flashes_desc">Schwächt blinkende Effekte ab, wie in den Virtual-Console-Versionen.</string>
+    <string name="no_sprite_limits_desc">Zeichnet alle Spielfiguren in jeder Bildzeile und verhindert so Flackern in vollen Szenen.</string>
+
+    <string name="menu_button">Menütaste (⋯) einblenden</string>
+    <string name="double_tap_menu">Menü durch Doppeltippen öffnen</string>
+    <string name="menu_hint">Du kannst das Menü auch über die Zurück-Taste oder am Controller über die Guide-Taste oder den rechten Stick öffnen.</string>
+
+    <string name="menu_title">Pause</string>
+    <string name="menu_resume">Fortsetzen</string>
+    <string name="speed_changed">Tempo: %1$s</string>
+    <string name="menu_speed">Tempo</string>
+    <string name="menu_speed_max">Max.</string>
+    <string name="menu_reset">Neu starten</string>
+    <string name="menu_reset_confirm">Das Spiel neu starten? Ungespeicherter Fortschritt geht verloren.</string>
+    <string name="menu_quit">Beenden</string>
+    <string name="menu_quit_hint">Beim Beenden wird dein Fortschritt automatisch gespeichert.</string>
+    <string name="menu_tab_states">Schnellspeicherstände</string>
+    <string name="menu_tab_chapters">Kapitel</string>
+    <string name="menu_slot">Platz %1$d</string>
+    <string name="menu_slot_auto">Automatisch (zum Fortsetzen)</string>
+    <string name="menu_slot_empty">Leer</string>
+    <string name="menu_slot_no_preview">Keine Vorschau</string>
+    <string name="menu_save">Speichern</string>
+    <string name="menu_load">Laden</string>
+    <string name="menu_chapters_hint">Springe mit den Referenzspielständen des zelda3-Projekts direkt zum Anfang eines Kapitels.</string>
+    <string name="menu_chapter">Kapitel %1$d: %2$s</string>
+    <string name="menu_chapter_confirm">Dieses Kapitel laden? Ungespeicherter Fortschritt geht verloren.</string>
+    <string-array name="chapter_titles">
+        <item>Zeldas Rettung</item>
+        <item>Nach dem Ostpalast</item>
+        <item>Nach dem Wüstenpalast</item>
+        <item>Nach dem Heraturm</item>
+        <item>Nach dem Turm von Schloss Hyrule</item>
+        <item>Nach dem Schattenpalast</item>
+        <item>Nach dem Sumpfpalast</item>
+        <item>Nach dem Skelettwald</item>
+        <item>Nach Blind in der Stadt der Diebe</item>
+        <item>Nach dem Eispalast</item>
+        <item>Nach dem Sumpf des Bösen</item>
+        <item>Nach dem Schildkrötenfelsen</item>
+        <item>Nach Ganons Turm</item>
+    </string-array>
+
+    <string name="saves_title">Spielstände verwalten</string>
+    <string name="saves_game_files">Spielstände</string>
+    <string name="saves_file">Spielstand %1$d</string>
+    <string name="saves_file_named">Spielstand %1$d: %2$s</string>
+    <string name="saves_file_empty">Spielstand %1$d: leer</string>
+    <string name="saves_hearts">%1$d Herzen</string>
+    <string name="saves_srm_hint">Die drei Spielstände nutzen dasselbe Format wie das Spielmodul. .srm-Dateien sind mit Emulatoren wie Snes9x und RetroArch austauschbar. Der Import ersetzt alle drei Spielstände und löscht den automatischen Speicherstand zum Fortsetzen.</string>
+    <string name="saves_import_srm">.srm importieren</string>
+    <string name="saves_export_srm">.srm exportieren</string>
+    <string name="saves_import_srm_confirm">Die drei Spielstände durch diese .srm-Datei ersetzen? Die bisherigen Stände werden als sram.bak gesichert. Der automatische Speicherstand wird gelöscht, sodass das Spiel mit der Spielstandauswahl startet.</string>
+    <string name="saves_delete_all_files">Alle Spielstände löschen</string>
+    <string name="saves_erase_file_confirm">Spielstand %1$d löschen? Die bisherigen Stände werden als sram.bak gesichert. Der automatische Speicherstand zum Fortsetzen wird ebenfalls gelöscht.</string>
+    <string name="saves_delete_all_files_confirm">Alle drei Spielstände löschen? Die bisherigen Stände werden als sram.bak gesichert. Der automatische Speicherstand zum Fortsetzen wird gelöscht. Manuell erstellte Schnellspeicherstände bleiben erhalten und stellen beim Laden die damaligen Spielstände wieder her.</string>
+    <string name="saves_file_erased">Spielstand gelöscht.</string>
+    <string name="saves_files_deleted">Spielstände gelöscht.</string>
+
+    <string name="saves_no_states">Du hast noch keine Schnellspeicherstände. Du kannst sie im Spielmenü anlegen.</string>
+    <string name="saves_delete">Löschen</string>
+    <string name="saves_delete_confirm">Diesen Schnellspeicherstand löschen?</string>
+    <string name="saves_backup">Sicherung</string>
+    <string name="saves_backup_hint">Eine Sicherung enthält alle Spielstände und Schnellspeicherstände in einer ZIP-Datei. Du kannst die Datei aufbewahren oder auf ein anderes Gerät übertragen.</string>
+    <string name="saves_export_backup">Sicherung exportieren</string>
+    <string name="saves_restore_backup">Sicherung wiederherstellen</string>
+    <string name="saves_restore_confirm">Diese Sicherung wiederherstellen? Sie ersetzt sämtliche Spielstände und Schnellspeicherstände auf diesem Gerät.</string>
+    <string name="saves_exported">Gespeichert.</string>
+    <string name="saves_imported">Spielstände importiert.</string>
+    <string name="saves_restored">Sicherung wiederhergestellt.</string>
+    <string name="saves_deleted">Schnellspeicherstand gelöscht.</string>
+    <string name="saves_not_recognized">Datei nicht erkannt.</string>
+    <string name="saves_failed">Fehlgeschlagen: %1$s</string>
+
+    <string name="menu_tab_cheats">Cheats</string>
+    <string name="cheats_hint">Cheats wirken sofort. Beim nächsten Speichern übernimmt das Spiel die Änderungen, etwa an Rubinen oder Gegenständen.</string>
+    <string name="cheat_health">Unendlich viele Herzen</string>
+    <string name="cheat_health_desc">Die Herzen füllen sich in jedem Bild vollständig. Ein Treffer, der mehr Schaden als deine maximale Gesundheit verursacht, kann dich trotzdem besiegen.</string>
+    <string name="cheat_magic">Unendliche Magie</string>
+    <string name="cheat_magic_desc">Die Magieleiste bleibt voll.</string>
+    <string name="cheat_bombs">Unendlich viele Bomben</string>
+    <string name="cheat_bombs_desc">Die Bombentasche bleibt voll.</string>
+    <string name="cheat_arrows">Unendlich viele Pfeile</string>
+    <string name="cheat_arrows_desc">Der Köcher bleibt voll.</string>
+    <string name="cheat_rupees">Voller Geldbeutel</string>
+    <string name="cheat_rupees_desc">Die Rubine füllen sich bis zum Höchstwert (999 oder 9999 mit dem größeren Geldbeutel).</string>
+    <string name="cheat_keys">Unendlich viele kleine Schlüssel</string>
+    <string name="cheat_keys_desc">In Verliesen hast du immer mindestens einen kleinen Schlüssel.</string>
+    <string name="cheat_walls">Durch Wände gehen</string>
+    <string name="cheat_walls_desc">Link kann durch Wände und Hindernisse gehen. Schalte den Cheat vor dem Verlassen eines Gebiets aus, damit du nicht aus der Karte fällst.</string>
+    <string name="cheats_codes">Pro-Action-Replay-Codes</string>
+    <string name="cheats_codes_hint">RAM-Codes für die US-Version wie 7EF36D:A0 werden in jedem Bild angewendet. Codes, die die ROM ändern (Game Genie oder Adressen außerhalb von 7E/7F), funktionieren in diesem Port nicht.</string>
+    <string name="cheats_code">Code</string>
+    <string name="cheats_name">Name (optional)</string>
+    <string name="cheats_add">Hinzufügen</string>
+    <string name="cheats_invalid">Gib eine Adresse mit 6 Hex-Ziffern aus dem Bereich 7E0000–7FFFFF und einen Wert mit 2 Hex-Ziffern ein, zum Beispiel 7EF36D:A0.</string>
+
+    <string name="section_language">App-Sprache</string>
+    <string name="german_dialogues">Deutsche Spieldialoge</string>
+    <string name="german_dialogues_hint">Importiere Spieldaten mit deutschen Dialogen und starte das Spiel neu.</string>
+    <string name="language_system">Systemsprache</string>
+
+    <string name="licenses_title">Open-Source-Lizenzen</string>
+    <string name="game_error_title">Das Spiel wurde beendet</string>
+    <string name="game_error_message">Das Spiel wurde wegen eines Fehlers beendet:\n\n%1$s\n\nMelde den Fehler mit dieser Meldung, falls er erneut auftritt.</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="back">Zurück</string>
+    <string name="settings_display_summary">Seitenverhältnis, Vollbild, Bildfilter</string>
+    <string name="settings_controls_summary">Touch-Steuerung, Menütasten, Controller</string>
+    <string name="settings_game_summary">Fortsetzen, Zurückspulen, Links Aussehen, Verbesserungen</string>
+    <string name="settings_enhancements_summary">Optionale Änderungen am Spielablauf</string>
+    <string name="settings_about">Über die App</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_touch">Touch-Steuerung</string>
+    <string name="settings_menu">Spielmenü</string>
+    <string name="settings_controller">Controller</string>
+    <string name="launcher_saves_summary">Spielstände, Schnellspeicherstände, Sicherung</string>
+    <string name="settings_audio">Ton</string>
+    <string name="settings_audio_summary">MSU-1-Musikpakete</string>
+    <string name="msu_title">MSU-1-Soundtrack</string>
+    <string name="msu_hint">Ersetze die Musik durch ein MSU-1-Paket, etwa einen Orchestersoundtrack. Lege die Dateien (name-1.pcm, name-2.pcm, … oder .opuz) in einem Ordner auf diesem Gerät ab und wähle ihn hier aus. Die App liest die Dateien direkt aus dem Ordner.</string>
+    <string name="msu_enable">MSU-1-Soundtrack verwenden</string>
+    <string name="msu_no_folder">Kein Paketordner ausgewählt.</string>
+    <string name="msu_scanning">Musikstücke werden gesucht…</string>
+    <string name="msu_not_found">In diesem Ordner wurden keine MSU-1-Musikstücke gefunden. Die Dateien heißen zum Beispiel name-1.pcm oder name-1.opuz.</string>
+    <string name="msu_found">%1$d Musikstücke gefunden (%2$s, %3$s).</string>
+    <string name="msu_choose_folder">Paketordner auswählen</string>
+    <string name="msu_change_folder">Ordner wechseln</string>
+    <string name="msu_deluxe">MSU Deluxe</string>
+    <string name="msu_deluxe_desc">Dieses Paket enthält zusätzliche Deluxe-Stücke mit eigener Musik für jede Region und viele Innenräume.</string>
+    <string name="msu_volume">Musiklautstärke: %1$d%%</string>
+    <string name="msu_resume">Musik fortsetzen</string>
+    <string name="msu_resume_desc">Wenn du ins gleiche Gebiet zurückkehrst, läuft das Musikstück an der letzten Stelle weiter.</string>
+    <string name="legal_notice">Diese App enthält keine Spieldaten. Verwende eine ROM von einem eigenen Spielmodul. Basiert auf snesrev/zelda3 (MIT).</string>
+    <string name="image_filter">Bildfilter</string>
+    <string name="filter_plain">Ohne Shader</string>
+    <string name="filter_shaders">Shader</string>
+    <string name="filter_imported">Eigene Shader</string>
+    <string name="filter_sharp">Scharfe Pixel</string>
+    <string name="filter_sharp_desc">Zeigt die Pixel wie im Original. Bei ungerader Skalierung können manche Pixel etwas breiter ausfallen.</string>
+    <string name="filter_smooth">Weich</string>
+    <string name="filter_smooth_desc">Lineare Filterung für ein weicheres Bild mit gleichmäßigen Pixeln.</string>
+    <string name="filter_gpu_hint">Die Shader laufen auf der GPU. Wenn das Spiel langsamer wird, wechsle zu „Scharfe Pixel“ oder „Weich“.</string>
+    <string name="shader_crt">CRT (Lottes)</string>
+    <string name="shader_crt_desc">Bildzeilen und Lochmaske wie bei einem alten Röhrenfernseher.</string>
+    <string name="shader_lcd">LCD-Raster</string>
+    <string name="shader_lcd_desc">Sichtbares Pixelraster wie bei einem Handheld-Display.</string>
+    <string name="shader_sharp_bilinear">Scharf bilinear</string>
+    <string name="shader_sharp_bilinear_desc">Scharfe Pixel in einheitlicher Größe mit leicht geglätteten Kanten.</string>
+    <string name="shader_xbr">xBR</string>
+    <string name="shader_xbr_desc">Glättet Pixelgrafik zu runderen Formen.</string>
+    <string name="shader_omniscale">OmniScale</string>
+    <string name="shader_omniscale_desc">Glättet die Pixelgrafik und erhält scharfe Konturen.</string>
+    <string name="shaders_import_hint">Wähle für RetroArch-GLSL-Shader (.glslp oder .glsl) einen Ordner aus, etwa aus der glsl-shaders-Sammlung. Die App kopiert die Shader-Dateien. Slang-Shader (.slangp) werden nicht unterstützt.</string>
+    <string name="shaders_import">Ordner importieren</string>
+    <string name="shaders_importing">Dateien werden kopiert…</string>
+    <string name="shaders_remove">Alle entfernen</string>
+    <string name="shaders_imported">%1$d Shader importiert.</string>
+    <string name="shaders_none_found">In diesem Ordner sind keine GLSL-Shader (.glslp oder .glsl).</string>
+    <string name="shaders_too_big">Der Ordner enthält mehr als 64 MB an Shader-Dateien.</string>
+    <string name="shaders_import_failed">Die Shader konnten nicht kopiert werden.</string>
+    <string name="shader_failed_title">Bildfilter ausgeschaltet</string>
+    <string name="shader_failed_message">Das Spiel ist mit dem Shader „%1$s“ beim Start hängen geblieben oder wurde beendet. Der Bildfilter wurde auf „Scharfe Pixel“ zurückgesetzt.</string>
+    <string name="menu_tab_image">Bild</string>
+    <string name="video_output">Grafikausgabe</string>
+    <string name="output_opengl">OpenGL</string>
+    <string name="output_sdl">SDL</string>
+    <string name="output_opengl_desc">Für Shader erforderlich. Im Spielmenü unter „Bild“ kannst du die Filter sofort wechseln.</string>
+    <string name="output_sdl_desc">Der ursprüngliche Renderer mit der höchsten Kompatibilität. Du kannst auch im Spielmenü zwischen scharfen und weichen Pixeln wählen.</string>
+    <string name="output_restart">Die neue Grafikausgabe wird beim nächsten Spielstart aktiv.</string>
+    <string name="output_unsupported">Dieses Gerät unterstützt OpenGL ES 3 nicht. Als Grafikausgabe steht SDL zur Verfügung.</string>
+    <string name="menu_image_sdl">Shader benötigen die OpenGL-Ausgabe (Einstellungen → Anzeige → Bildfilter).</string>
+    <string name="opengl_failed_message">Das Spiel ist mit OpenGL beim Start hängen geblieben oder wurde beendet. Die App verwendet jetzt SDL. Du kannst die Ausgabe unter Einstellungen → Anzeige → Bildfilter ändern.</string>
+    <string name="remap_title">Tasten neu belegen</string>
+    <string name="remap_desc">Controller-Tasten zuweisen</string>
+    <string name="remap_hint">Tippe auf eine Originaltaste und drücke die gewünschte Controller-Taste. Ist sie bereits belegt, werden die Zuweisungen getauscht. Steuerkreuz und linker Stick bewegen Link. Guide und R3 öffnen das Menü. L3 spult vor, LT+RT spulen zurück.</string>
+    <string name="remap_snes">Original: %1$s</string>
+    <string name="remap_by_position">Originalbelegung (Standard)</string>
+    <string name="remap_by_letter">Nach Buchstaben</string>
+    <string name="remap_press">Taste drücken…</string>
+    <string name="remap_press_hint">Drücke die gewünschte Controller-Taste oder tippe hier zum Abbrechen. Die Tasten sind nach ihrer Position wie auf einem Xbox-Controller benannt. A ist unten.</string>
+    <string name="pad_a">A (unten)</string>
+    <string name="pad_b">B (rechts)</string>
+    <string name="pad_x">X (links)</string>
+    <string name="pad_y">Y (oben)</string>
+    <string name="pad_lb">LB / L1</string>
+    <string name="pad_rb">RB / R1</string>
+    <string name="pad_back">Select / Zurück</string>
+    <string name="pad_start">Start / Menü</string>
+    <string name="layout_rewind">Zurückspulen</string>
+    <string name="rewind_title">Zurückspulen</string>
+    <string name="rewind_now">Jetzt</string>
+    <string name="rewind_resume">Fortsetzen</string>
+    <string name="rewind_cancel">Abbrechen</string>
+    <string name="rewind_controller_hint">Ziehe den Regler oder halte ◀◀ bzw. ▶▶ gedrückt. Am Controller: LT zurück, RT vor, A zum Fortsetzen, B zum Abbrechen.</string>
+    <string name="menu_rewind">Zurückspulen</string>
+    <string name="rewind_setting">Zurückspulen</string>
+    <string name="rewind_setting_desc">Hält die letzte Spielminute zum Zurückspulen im Speicher. Halte am Controller LT+RT gedrückt oder nutze die Bildschirmtaste oder das Spielmenü.</string>
+    <string name="rewind_button">Rückspultaste</string>
+    <string name="rewind_button_desc">Spult zurück, solange du sie gedrückt hältst</string>
+    <string name="trigger_speed">Tempo mit den Triggern ändern</string>
+    <string name="trigger_speed_desc">RT erhöht das Tempo je Tastendruck um eine Stufe, LT senkt es. LT+RT zusammen spulen zurück.</string>
+    <string name="rewind_empty">Es gibt noch nichts zum Zurückspulen</string>
+    <string name="welcome_title">Willkommen bei Moon Pearl</string>
+    <string name="launcher_continue">Fortsetzen</string>
+    <string name="launcher_chapters">Kapitel</string>
+    <string name="launcher_chapters_summary">An einer Stelle der Handlung einsteigen</string>
+    <string name="launcher_chapter_confirm">Das Spiel startet am Anfang dieses Kapitels. Beim Beenden wird der bisherige automatische Speicherstand ersetzt.</string>
+    <string name="section_app">App</string>
+    <string name="settings_app_summary">Sprache, Spieldaten, Info</string>
+    <string name="launcher_just_now">Gerade eben</string>
+    <string name="widescreen_hud">Spielanzeige an den Bildschirmrändern</string>
+    <string name="widescreen_hud_desc">Platziert die Magieleiste, den Gegenstand und die Zähler links und die Herzen rechts. Wenn du die Touch-Steuerung nutzt, kannst du L und R unter Steuerung → Layout anpassen verschieben.</string>
+    <string name="widescreen_hud_needs_wide">Erfordert Breitbild oder einen breiten Bildschirm mit aktivierter Option „Bildschirm ausfüllen“.</string>
+    <string name="settings_fast_forward">Vorspulen</string>
+    <string name="hold_speed">Tempo beim Gedrückthalten</string>
+    <string name="hold_speed_desc">Gilt für die Bildschirmtaste zum Vorspulen und für L3, falls unten aktiviert. Das Menü legt das dauerhafte Tempo fest.</string>
+    <string name="l3_hold">L3 zum Vorspulen gedrückt halten</string>
+    <string name="l3_hold_desc">Ist die Option aus, wechselt jeder Druck auf L3 das Tempo (1×, 2×, 3×, max.).</string>
+</resources>

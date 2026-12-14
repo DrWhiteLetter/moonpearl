@@ -320,7 +320,7 @@ private fun GameMenu(
                         for (chapter in chapters) {
                             TextButton(onClick = { confirmChapter = chapter.index }, modifier = Modifier.focusRing().fillMaxWidth()) {
                                 Text(
-                                    stringResource(R.string.menu_chapter, chapter.index, chapter.title),
+                                    chapterLabel(chapter),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }

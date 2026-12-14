@@ -66,11 +66,16 @@ class LauncherActivity : ComponentActivity() {
     private val failedShader = mutableStateOf<Shaders.Failure?>(null)
     /** Bumped on every return to the front, so the home screen picks up the latest autosave. */
     private val resumes = mutableIntStateOf(0)
+    private var languageAtCreation = ""
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onResume() {
         super.onResume()
+        if (languageAtCreation != AppLanguage.current(this)) {
+            recreate()
+            return
+        }
         val data = GameData(this)
         val error = data.takeLastError()?.also { gameError.value = it }
         data.takeShaderFailure(hadError = error != null)?.let { failedShader.value = it }
@@ -79,6 +84,7 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        languageAtCreation = AppLanguage.current(this)
         // The launcher is always dark, so ask for light system bar icons regardless of the system theme.
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val data = GameData(this)
@@ -220,7 +226,7 @@ private fun HomeScreen(data: GameData, resumes: Int, onPlay: (chapter: Int) -> U
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (chapter in chapters) {
                         TextButton(onClick = { choosingChapter = false; confirmChapter = chapter }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.menu_chapter, chapter.index, chapter.title), modifier = Modifier.fillMaxWidth())
+                            Text(chapterLabel(chapter), modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -232,7 +238,7 @@ private fun HomeScreen(data: GameData, resumes: Int, onPlay: (chapter: Int) -> U
     confirmChapter?.let { chapter ->
         AlertDialog(
             onDismissRequest = { confirmChapter = null },
-            title = { Text(stringResource(R.string.menu_chapter, chapter.index, chapter.title)) },
+            title = { Text(chapterLabel(chapter)) },
             text = { Text(stringResource(R.string.launcher_chapter_confirm)) },
             confirmButton = {
                 TextButton(onClick = { confirmChapter = null; onPlay(chapter.index) }) { Text(stringResource(R.string.play)) }

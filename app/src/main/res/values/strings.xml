@@ -116,6 +116,22 @@
     <string name="menu_chapters_hint">Jump to the start of a chapter with the reference saves from upstream.</string>
     <string name="menu_chapter">Chapter %1$d: %2$s</string>
     <string name="menu_chapter_confirm">Load this chapter? Progress since your last save will be lost.</string>
+    <!-- Ordered by the chapter numbers of the reference saves. -->
+    <string-array name="chapter_titles">
+        <item>Zelda’s Rescue</item>
+        <item>After Eastern Palace</item>
+        <item>After Desert Palace</item>
+        <item>After Tower of Hera</item>
+        <item>After Hyrule Castle Tower</item>
+        <item>After Dark Palace</item>
+        <item>After Swamp Palace</item>
+        <item>After Skull Woods</item>
+        <item>After Gargoyle’s Domain</item>
+        <item>After Ice Palace</item>
+        <item>After Misery Mire</item>
+        <item>After Turtle Rock</item>
+        <item>After Ganon’s Tower</item>
+    </string-array>
 
     <string name="saves_title">Manage saves</string>
     <string name="saves_game_files">Game files</string>

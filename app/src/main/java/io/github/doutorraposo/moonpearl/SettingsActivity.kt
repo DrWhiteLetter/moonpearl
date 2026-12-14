@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
@@ -22,11 +23,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -49,7 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 /** Settings, grouped in categories; each category is its own page. */
 class SettingsActivity : ComponentActivity() {
@@ -433,24 +439,25 @@ private fun ControlSettings(prefs: AppPrefs, onRemap: () -> Unit) {
 @Composable
 private fun LanguageSettings() {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val current = remember { AppLanguage.current(context) }
     Section(R.string.section_language) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
-            AppLanguage.options.forEachIndexed { i, tag ->
-                SegmentedButton(
-                    selected = tag == current,
-                    onClick = { if (tag != current) AppLanguage.set(context as android.app.Activity, tag) },
-                    shape = SegmentedButtonDefaults.itemShape(i, AppLanguage.options.size),
-                ) {
-                    Text(
-                        when (tag) {
-                            "" -> stringResource(R.string.language_system)
-                            "en" -> "English"
-                            else -> "Português"
-                        },
-                        maxLines = 1,
-                    )
+        Column(Modifier.fillMaxWidth().selectableGroup()) {
+            for (tag in AppLanguage.options) {
+                val label = if (tag.isEmpty()) {
+                    stringResource(R.string.language_system)
+                } else {
+                    val locale = Locale.forLanguageTag(tag)
+                    locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
                 }
+                ListItem(
+                    headlineContent = { Text(label) },
+                    trailingContent = { RadioButton(selected = tag == current, onClick = null) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    modifier = Modifier.fillMaxWidth().selectable(selected = tag == current, role = Role.RadioButton) {
+                        if (tag != current && activity != null) AppLanguage.set(activity, tag)
+                    },
+                )
             }
         }
     }

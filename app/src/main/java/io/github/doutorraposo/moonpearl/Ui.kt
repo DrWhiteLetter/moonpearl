@@ -32,6 +32,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,6 +91,12 @@ fun Section(@StringRes title: Int?, content: @Composable () -> Unit) {
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+@Composable
+fun chapterLabel(chapter: SaveStates.Chapter): String {
+    val title = stringArrayResource(R.array.chapter_titles).getOrNull(chapter.index - 1) ?: chapter.title
+    return stringResource(R.string.menu_chapter, chapter.index, title)
 }
 
 /** The whole row toggles, not just the switch. */

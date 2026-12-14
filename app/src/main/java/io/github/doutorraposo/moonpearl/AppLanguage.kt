@@ -3,6 +3,7 @@ package io.github.doutorraposo.moonpearl
 import android.app.Activity
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import java.util.Locale
@@ -14,7 +15,7 @@ import java.util.Locale
  */
 object AppLanguage {
     /** Language tags offered in the launcher; "" follows the system. */
-    val options = listOf("", "en", "pt-BR")
+    val options = listOf("", "en", "de", "pt-BR")
 
     private const val PREFS = "app"
     private const val KEY = "app_language"
@@ -42,7 +43,7 @@ object AppLanguage {
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
         val tag = stored(base).ifEmpty { return base }
-        val config = base.resources.configuration.apply { setLocale(Locale.forLanguageTag(tag)) }
+        val config = Configuration(base.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }
         return base.createConfigurationContext(config)
     }
 
