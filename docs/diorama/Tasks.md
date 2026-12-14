@@ -15,9 +15,11 @@ Vergleich im Android-Emulator (API 36, OpenGL ES) am Start von Kapitel 8 vor dem
 
 ### 2. Farben und Beleuchtung
 
-- [ ] Warme Farbtöne und kräftigeres Grün abstimmen.
-- [ ] Den Lichtschein auf helle Stellen begrenzen und Überstrahlung prüfen.
-- [ ] Schatten verstärken und die Sichtbarkeit dunkler Durchgänge kontrollieren.
+- [x] Warme Farbtöne und kräftigeres Grün abstimmen.
+- [x] Den Lichtschein auf helle Stellen begrenzen und Überstrahlung prüfen.
+- [x] Schatten verstärken und die Sichtbarkeit dunkler Durchgänge kontrollieren.
+
+Im Android-Emulator (API 36, OpenGL ES) mit 65 % Farbintensität, 35 % Lichtschein und 40 % Schattenintensität geprüft. Am Ausgang des Ostpalasts (Kapitel 2) blieben im Vergleich zur ersten Alpha die Punkte auf der hellen Fläche und die Muster der Säulen sichtbar. Im Skelettwald (Kapitel 8) waren Treppe, rechter Durchgang und Gegner im Eingangsraum erkennbar. Der [Lichtfilter](../../app/src/main/assets/shaders/diorama/lighting.glsl) läuft nach der Pixelglättung.
 
 ### 3. Miniatureffekt und Alpha
 
