@@ -197,6 +197,16 @@ private fun SettingsScreen(data: GameData, prefs: AppPrefs, onClose: () -> Unit)
         Category.APP -> Page(stringResource(R.string.section_app), onBack = back) {
             LanguageSettings()
             Section(R.string.section_game_data) {
+                SwitchRow(
+                    label = stringResource(R.string.german_dialogues),
+                    checked = ini["General", "Language"] == "de",
+                    description = stringResource(R.string.german_dialogues_hint),
+                ) { enabled ->
+                    editIni {
+                        if (enabled) this["General", "Language"] = "de"
+                        else remove("General", "Language")
+                    }
+                }
                 RomImport(data, installed = data.hasAssets(), onInstalled = {})
             }
             AboutSettings()

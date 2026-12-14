@@ -172,6 +172,8 @@
     <string name="cheats_invalid">Use 6 hex digits of address in 7E0000–7FFFFF and 2 of value, e.g. 7EF36D:A0.</string>
 
     <string name="section_language">App language</string>
+    <string name="german_dialogues">German game dialogue</string>
+    <string name="german_dialogues_hint">Import game data that includes German dialogue, then restart the game.</string>
     <string name="language_system">System</string>
 
     <string name="licenses_title">Open source licenses</string>

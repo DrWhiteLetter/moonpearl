@@ -172,6 +172,8 @@
     <string name="cheats_invalid">Use 6 dígitos hexadecimais de endereço entre 7E0000 e 7FFFFF e 2 de valor, ex.: 7EF36D:A0.</string>
 
     <string name="section_language">Idioma do app</string>
+    <string name="german_dialogues">Diálogos do jogo em alemão</string>
+    <string name="german_dialogues_hint">Importe dados do jogo com diálogos em alemão e reinicie o jogo.</string>
     <string name="language_system">Sistema</string>
 
     <string name="licenses_title">Licenças de código aberto</string>
