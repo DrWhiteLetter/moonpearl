@@ -42,6 +42,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -280,14 +284,31 @@ private fun GameMenu(
             }
 
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SingleChoiceSegmentedButtonRow(Modifier.width(560.dp)) {
-                    MenuTab.entries.forEachIndexed { i, t ->
-                        SegmentedButton(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            shape = SegmentedButtonDefaults.itemShape(i, MenuTab.entries.size),
-                            modifier = Modifier.focusRing(),
-                        ) { Text(stringResource(t.label)) }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth < 320.dp * LocalDensity.current.fontScale) {
+                        var expanded by remember { mutableStateOf(false) }
+                        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().focusRing()) {
+                            Text(stringResource(tab.label) + " ▾")
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            for (item in MenuTab.entries) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(item.label)) },
+                                    onClick = { tab = item; expanded = false },
+                                )
+                            }
+                        }
+                    } else {
+                        SingleChoiceSegmentedButtonRow(Modifier.width(560.dp)) {
+                            MenuTab.entries.forEachIndexed { i, t ->
+                                SegmentedButton(
+                                    selected = tab == t,
+                                    onClick = { tab = t },
+                                    shape = SegmentedButtonDefaults.itemShape(i, MenuTab.entries.size),
+                                    modifier = Modifier.focusRing(),
+                                ) { Text(stringResource(t.label)) }
+                            }
+                        }
                     }
                 }
                 when (tab) {
@@ -419,6 +440,7 @@ private fun ImageTab() {
         ini = updated
         Shaders.markGameStart(updated, data.dir)
         GameActivity.nativeSetImageFilter((choice as? Shaders.Choice.Shader)?.path.orEmpty(), choice == Shaders.Choice.Smooth)
+        if (choice == Diorama.choice) Diorama.load(data.dir).preview()
     }
 
     // Narrow, compact rows leave most of the game visible next to the list.
@@ -455,6 +477,9 @@ private fun ImageTab() {
             return@Column
         }
         for (b in Shaders.Builtin.entries) row(stringResource(b.label), Shaders.Choice.Shader(b.path))
+        if (current == Diorama.choice) {
+            DioramaControls(data.dir, live = true, modifier = Modifier.background(panel, shape))
+        }
         for (path in imported) row(Shaders.displayName(path), Shaders.Choice.Shader(path))
     }
 }

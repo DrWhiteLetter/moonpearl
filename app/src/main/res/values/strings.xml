@@ -244,6 +244,12 @@
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Smooths the pixel art while keeping outlines crisp.</string>
     <string name="shader_diorama">Diorama</string>
+    <string name="diorama_smooth">Edge smoothing</string>
+    <string name="diorama_color">Color intensity</string>
+    <string name="diorama_bloom">Bloom</string>
+    <string name="diorama_shadow">Shadow intensity</string>
+    <string name="diorama_miniature">Miniature effect</string>
+    <string name="diorama_reset">Restore defaults</string>
     <string name="shader_diorama_desc">Smooth edges, warm light and softly blurred borders give the scene a miniature look.</string>
     <string name="shaders_import_hint">Use RetroArch GLSL shaders (.glslp or .glsl): pick a folder, such as a copy of the glsl-shaders collection. Its shader files are copied into the app. Slang shaders (.slangp) are not supported.</string>
     <string name="shaders_import">Import folder</string>

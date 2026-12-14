@@ -1,0 +1,54 @@
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -523,5 +523,7 @@
+     }
+
+-    if (ApplyPendingImageFilter() && (g_paused || rewinding))
++    bool redraw = ApplyPendingImageFilter();
++    extern bool OpenGLRenderer_ApplyDiorama(void);
++    if ((OpenGLRenderer_ApplyDiorama() || redraw) && (g_paused || rewinding))
+       DrawPpuFrameWithPerf();
+
+diff --git a/src/opengl.c b/src/opengl.c
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -268,4 +268,38 @@
+ }
+
++// UI changes are coalesced and applied after filter changes on the render thread.
++static SDL_SpinLock g_diorama_lock;
++static bool g_diorama_pending;
++static float g_diorama_values[5];
++
++void ZeldaSetDiorama(float smooth, float color, float bloom, float shadow, float miniature) {
++  const float values[] = { smooth, color, bloom, shadow, miniature };
++  SDL_AtomicLock(&g_diorama_lock);
++  SDL_memcpy(g_diorama_values, values, sizeof(values));
++  g_diorama_pending = true;
++  SDL_AtomicUnlock(&g_diorama_lock);
++}
++
++bool OpenGLRenderer_ApplyDiorama(void) {
++  static const char *const names[] = {
++    "DIORAMA_SMOOTH", "DIORAMA_COLOR", "DIORAMA_BLOOM", "DIORAMA_SHADOW", "DIORAMA_MINIATURE"
++  };
++  float values[SDL_arraysize(names)];
++  SDL_AtomicLock(&g_diorama_lock);
++  bool pending = g_diorama_pending;
++  if (pending) {
++    SDL_memcpy(values, g_diorama_values, sizeof(values));
++    g_diorama_pending = false;
++  }
++  SDL_AtomicUnlock(&g_diorama_lock);
++  if (!pending || !g_glsl_shader)
++    return false;
++  for (GlslParam *p = g_glsl_shader->first_param; p; p = p->next)
++    for (int i = 0; i < SDL_arraysize(names); i++)
++      if (SDL_strcmp(p->id, names[i]) == 0)
++        p->value = values[i];
++  return true;
++}
++
+ static const struct RendererFuncs kOpenGLRendererFuncs = {
+   &OpenGLRenderer_Init,

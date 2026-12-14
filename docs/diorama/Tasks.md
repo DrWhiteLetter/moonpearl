@@ -35,14 +35,16 @@ Im Android-Emulator (API 36, OpenGL ES) mit 65 % Farbintensität, 35 % Lichtsche
 
 ### 4. Menü und Einstellungen
 
-- [ ] Die Auswahl in den Anzeigeeinstellungen und im Spielmenü synchronisieren.
-- [ ] Regler für Kantenglättung, Farbintensität, Lichtschein, Schattenintensität und Miniatureffekt ergänzen.
-- [ ] Für jeden Regler 0 %, Startwert und 100 % prüfen.
-- [ ] Änderungen im laufenden Spiel anzeigen und nach einem Neustart wiederherstellen.
-- [ ] „Standardwerte wiederherstellen“ umsetzen und prüfen.
-- [ ] Menütexte in Deutsch, Englisch und Portugiesisch ergänzen.
-- [ ] Platzbedarf bei 320 dp Breite, 140 % Schriftgröße und im Querformat prüfen.
-- [ ] Beta-APK für die Testszenen bereitstellen.
+- [x] Die Auswahl in den Anzeigeeinstellungen und im Spielmenü synchronisieren.
+- [x] Regler für Kantenglättung, Farbintensität, Lichtschein, Schattenintensität und Miniatureffekt ergänzen.
+- [x] Für jeden Regler 0 %, Startwert und 100 % prüfen.
+- [x] Änderungen im laufenden Spiel anzeigen und nach einem Neustart wiederherstellen.
+- [x] „Standardwerte wiederherstellen“ umsetzen und prüfen.
+- [x] Menütexte in Deutsch, Englisch und Portugiesisch ergänzen.
+- [x] Platzbedarf bei 320 dp Breite, 140 % Schriftgröße und im Querformat prüfen.
+- [x] Beta-APK für die Testszenen bereitstellen.
+
+[Beta 1](https://github.com/DrWhiteLetter/moonpearl/releases/tag/diorama-0.2.0-beta.1) im Android-Emulator (API 36, OpenGL ES) geprüft. Beide Menüs verwenden dieselben fünf Werte. Im Pausenmenü unter „Bild“ nach der Auswahl von „Diorama“ nach unten scrollen. Die Vorschau reagiert direkt auf die Regler. Alle fünf Regler mit 0 %, Startwert und 100 % sowie das Zurücksetzen in beiden Menüs geprüft. Nach dem Neustart wurde der geänderte Miniaturwert übernommen. Die deutsche Oberfläche wurde bei 320 dp Breite und im Querformat mit 140 % Schriftgröße geprüft. Bei wenig Platz öffnet die Schaltfläche über der Filterliste die Menüauswahl. 56 automatisierte Tests bestanden.
 
 ### 5. Qualität und Leistung
 

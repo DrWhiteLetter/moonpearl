@@ -123,6 +123,7 @@ class GameActivity : SDLActivity() {
         rewindEnabled = prefs.rewind
         nativeRewindEnable(rewindEnabled)
         nativeSetWidescreenHud(prefs.widescreenHud)
+        if (Shaders.current(ini) == Diorama.choice) Diorama.load(data.dir).preview()
 
         startChapter = intent.getIntExtra(EXTRA_CHAPTER, 0).takeIf { it in 1..GameKeys.chapterKeys.size } ?: 0
         if (startChapter != 0) mLayout.post(chapterStart)
@@ -545,6 +546,9 @@ class GameActivity : SDLActivity() {
          */
         @JvmStatic
         external fun nativeSetImageFilter(shader: String, linear: Boolean)
+
+        @JvmStatic
+        external fun nativeSetDiorama(smooth: Float, color: Float, bloom: Float, shadow: Float, miniature: Float)
 
         /** rewind.c (patches/zelda3/0009-rewind-hooks.patch): keep snapshots to rewind through. */
         @JvmStatic

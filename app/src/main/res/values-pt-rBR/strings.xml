@@ -105,7 +105,7 @@
     <string name="menu_reset_confirm">Reiniciar o jogo? O progresso desde o último save será perdido.</string>
     <string name="menu_quit">Sair</string>
     <string name="menu_quit_hint">Seu progresso é salvo automaticamente ao sair.</string>
-    <string name="menu_tab_states">Save states</string>
+    <string name="menu_tab_states">Salvamentos</string>
     <string name="menu_tab_chapters">Capítulos</string>
     <string name="menu_slot">Slot %1$d</string>
     <string name="menu_slot_auto">Automático (onde parou)</string>
@@ -228,6 +228,12 @@
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Suaviza a pixel art mantendo os contornos nítidos.</string>
     <string name="shader_diorama">Diorama</string>
+    <string name="diorama_smooth">Suavização de bordas</string>
+    <string name="diorama_color">Intensidade das cores</string>
+    <string name="diorama_bloom">Brilho difuso</string>
+    <string name="diorama_shadow">Intensidade das sombras</string>
+    <string name="diorama_miniature">Efeito miniatura</string>
+    <string name="diorama_reset">Restaurar padrões</string>
     <string name="shader_diorama_desc">Bordas suaves, luz quente e um leve desfoque nas extremidades dão à cena um aspecto de miniatura.</string>
     <string name="shaders_import_hint">Use shaders GLSL do RetroArch (.glslp ou .glsl): escolha uma pasta, como uma cópia da coleção glsl-shaders. Os arquivos de shader são copiados para o app. Shaders slang (.slangp) não são suportados.</string>
     <string name="shaders_import">Importar pasta</string>

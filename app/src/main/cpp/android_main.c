@@ -243,3 +243,12 @@ int SDL_main(int argc, char *argv[]) {
   }
   return result;
 }
+
+// patches/zelda3/0011-diorama-controls.patch
+void ZeldaSetDiorama(float smooth, float color, float bloom, float shadow, float miniature);
+
+JNIEXPORT void JNICALL
+Java_io_github_doutorraposo_moonpearl_GameActivity_nativeSetDiorama(
+    JNIEnv *env, jclass cls, jfloat smooth, jfloat color, jfloat bloom, jfloat shadow, jfloat miniature) {
+  ZeldaSetDiorama(smooth, color, bloom, shadow, miniature);
+}

@@ -117,6 +117,9 @@ fun ShaderSettings(ini: Ini, gameDir: File, edit: (Ini.() -> Unit) -> Unit) {
             ChoiceRow(stringResource(b.label), stringResource(b.description), current == Shaders.Choice.Shader(b.path)) {
                 choose(Shaders.Choice.Shader(b.path))
             }
+            if (b == Shaders.Builtin.DIORAMA && current == Diorama.choice) {
+                DioramaControls(gameDir, live = false)
+            }
         }
     }
     Section(R.string.filter_imported) {
