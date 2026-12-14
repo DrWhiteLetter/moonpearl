@@ -227,6 +227,8 @@
     <string name="shader_xbr_desc">Suaviza a pixel art em formas mais arredondadas.</string>
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Suaviza a pixel art mantendo os contornos nítidos.</string>
+    <string name="shader_diorama">Diorama</string>
+    <string name="shader_diorama_desc">Arredonda as bordas dos pixels com o xBR ajustado para preservar detalhes finos.</string>
     <string name="shaders_import_hint">Use shaders GLSL do RetroArch (.glslp ou .glsl): escolha uma pasta, como uma cópia da coleção glsl-shaders. Os arquivos de shader são copiados para o app. Shaders slang (.slangp) não são suportados.</string>
     <string name="shaders_import">Importar pasta</string>
     <string name="shaders_importing">Copiando…</string>

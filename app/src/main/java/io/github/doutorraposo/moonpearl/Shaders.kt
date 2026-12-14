@@ -20,7 +20,8 @@ object Shaders {
         LCD("lcd3x", R.string.shader_lcd, R.string.shader_lcd_desc),
         SHARP_BILINEAR("sharp-bilinear-simple", R.string.shader_sharp_bilinear, R.string.shader_sharp_bilinear_desc),
         XBR("xbr-lv2", R.string.shader_xbr, R.string.shader_xbr_desc),
-        OMNISCALE("omniscale", R.string.shader_omniscale, R.string.shader_omniscale_desc);
+        OMNISCALE("omniscale", R.string.shader_omniscale, R.string.shader_omniscale_desc),
+        DIORAMA("diorama", R.string.shader_diorama, R.string.shader_diorama_desc);
 
         val path get() = "$DIR/$BUILTIN/$id/$id.glslp"
     }

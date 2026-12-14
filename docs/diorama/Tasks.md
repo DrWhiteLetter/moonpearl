@@ -1,0 +1,75 @@
+# Moon Pearl – Aufgaben für den Diorama-Modus
+
+[Zum Umsetzungsplan](Umsetzungsplan.md) · Zielversion **0.2.0**
+
+## 0.2.0-alpha
+
+### 1. Pixelglättung
+
+- [x] Eine feste Vergleichsszene mit Figuren, Vegetation und feinen Kanten auswählen.
+- [x] Original, xBR und OmniScale in dieser Szene vergleichen und die Basis festlegen.
+- [x] Ein eigenes GLSL-Preset für „Diorama“ anlegen und als optionalen Bildfilter registrieren.
+- [x] Zwischen Diorama und Originalgrafik im laufenden Spiel wechseln und kleine Details prüfen.
+
+Vergleich im Android-Emulator (API 36, OpenGL ES) am Start von Kapitel 8 vor dem Skelettwald. Im pausierten Spiel unter „Bild“ zwischen scharfen Pixeln, xBR, OmniScale und Diorama wechseln. OmniScale wirkte am Waldboden weicher. Für Diorama fiel die Wahl auf [xBR mit aktiviertem Detailerhalt](../../app/src/main/assets/shaders/diorama/diorama.glslp). Grashalme, Schildkonturen und Herzen blieben im Vergleich gut erkennbar. Der Wechsel zurück zu scharfen Pixeln und erneut zu Diorama funktionierte ohne Neustart.
+
+### 2. Farben und Beleuchtung
+
+- [ ] Warme Farbtöne und kräftigeres Grün abstimmen.
+- [ ] Den Lichtschein auf helle Stellen begrenzen und Überstrahlung prüfen.
+- [ ] Schatten verstärken und die Sichtbarkeit dunkler Durchgänge kontrollieren.
+
+### 3. Miniatureffekt und Alpha
+
+- [ ] Oben und unten eine weich ansteigende Unschärfe mit scharfer Bildmitte einbauen.
+- [ ] Die äußersten Bildränder dezent abdunkeln.
+- [ ] Herzen, Gegenstände und Figuren am Bildrand auf Lesbarkeit prüfen.
+- [ ] Alpha mit den Startwerten aus dem Plan bauen und zum Test bereitstellen.
+- [ ] Original und Diorama auf dem Zielgerät vergleichen und gewünschte Änderungen festhalten.
+
+## 0.2.0-beta
+
+### 4. Menü und Einstellungen
+
+- [ ] Die Auswahl in den Anzeigeeinstellungen und im Spielmenü synchronisieren.
+- [ ] Regler für Kantenglättung, Farbintensität, Lichtschein, Schattenintensität und Miniatureffekt ergänzen.
+- [ ] Für jeden Regler 0 %, Startwert und 100 % prüfen.
+- [ ] Änderungen im laufenden Spiel anzeigen und nach einem Neustart wiederherstellen.
+- [ ] „Standardwerte wiederherstellen“ umsetzen und prüfen.
+- [ ] Menütexte in Deutsch, Englisch und Portugiesisch ergänzen.
+- [ ] Platzbedarf bei 320 dp Breite, 140 % Schriftgröße und im Querformat prüfen.
+- [ ] Beta-APK für die Testszenen bereitstellen.
+
+### 5. Qualität und Leistung
+
+Für den Vergleich denselben Spielstand und Bildausschnitt verwenden. Gerät, Android-Version, Auflösung, Filterwerte und Bildrate mit und ohne Filter festhalten.
+
+| Erledigt | Testszene | Prüfkriterium |
+|---|---|---|
+| ☐ | Oberwelt bei Tageslicht | Helle Flächen behalten Struktur und die Wege bleiben klar erkennbar. |
+| ☐ | Schattenwelt | Dunkle Farbtöne bleiben unterscheidbar. |
+| ☐ | Wald und Wasser | Beim Scrollen flimmern Blätter und Wellen möglichst wenig. |
+| ☐ | Innenräume und Verliese | Türen, Treppen und Gegner sind im Schatten sichtbar. |
+| ☐ | Regen und Gewitter | Blitze und Regentropfen überstrahlen die Szene nicht. |
+| ☐ | Kämpfe und Animationen | Bewegte Figuren und kleine Objekte bleiben erkennbar. |
+| ☐ | Deutsche Dialoge | Umlaute, ß und Satzzeichen sind auch am Bildrand lesbar. |
+| ☐ | Inventar und Weltkarte | Symbole, Zahlen und Kartenmarkierungen bleiben klar. |
+| ☐ | Breitbild | Die Bildmitte bleibt scharf und die Statusanzeigen sind lesbar. |
+| ☐ | Vor- und Zurückspulen | Nach dem Wechsel zum Normaltempo läuft das Bild stabil. |
+| ☐ | Speichern und Laden | Spielstände lassen sich auch nach einem Filterwechsel laden. |
+
+- [ ] Auf dem Zielgerät prüfen, ob bei normalem Tempo über längere Zeit 60 FPS erreicht werden.
+- [ ] Bei Bedarf Lichtschein und Unschärfe vereinfachen und erneut messen.
+- [ ] Bei schlechter Lesbarkeit die Filterwirkung auf Dialoge und Statusanzeigen reduzieren.
+- [ ] Rückfall auf Standardgrafik bei Filterfehlern und Verhalten mit SDL prüfen.
+- [ ] Standardwerte nach den Tests festlegen und offene Einschränkungen dokumentieren.
+
+## 0.2.0
+
+### 6. Veröffentlichung
+
+- [ ] Automatisierte Tests ausführen und Ergebnisse prüfen.
+- [ ] APK mit passender App-ID, bisheriger Signatur und höherem Versionscode bauen.
+- [ ] Update von 0.1.1 testen und Spieldaten, Spielstände, App-Sprache und Dialogsprache kontrollieren.
+- [ ] Änderungen in den Fork übertragen und Release mit APK und Versionshinweisen veröffentlichen.
+- [ ] Download prüfen und SHA-256 mit der lokal getesteten APK vergleichen.

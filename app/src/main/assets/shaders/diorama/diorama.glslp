@@ -1,0 +1,7 @@
+shaders = 1
+shader0 = ../xbr-lv2/shaders/xbr-lv2.glsl
+filter_linear0 = false
+parameters = small_details;XBR_EQ_THRESHOLD;XBR_LV2_COEFFICIENT
+small_details = 1.0
+XBR_EQ_THRESHOLD = 12.0
+XBR_LV2_COEFFICIENT = 1.8

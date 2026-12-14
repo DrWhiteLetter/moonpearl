@@ -243,6 +243,8 @@
     <string name="shader_xbr_desc">Smooths the pixel art into rounder shapes.</string>
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Smooths the pixel art while keeping outlines crisp.</string>
+    <string name="shader_diorama">Diorama</string>
+    <string name="shader_diorama_desc">Rounds pixel edges with xBR tuned to preserve fine details.</string>
     <string name="shaders_import_hint">Use RetroArch GLSL shaders (.glslp or .glsl): pick a folder, such as a copy of the glsl-shaders collection. Its shader files are copied into the app. Slang shaders (.slangp) are not supported.</string>
     <string name="shaders_import">Import folder</string>
     <string name="shaders_importing">Copying…</string>

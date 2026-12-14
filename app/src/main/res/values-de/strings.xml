@@ -242,6 +242,8 @@
     <string name="shader_xbr_desc">Glättet Pixelgrafik zu runderen Formen.</string>
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Glättet die Pixelgrafik und erhält scharfe Konturen.</string>
+    <string name="shader_diorama">Diorama</string>
+    <string name="shader_diorama_desc">Rundet Pixelkanten mit einer auf feine Details abgestimmten xBR-Glättung ab.</string>
     <string name="shaders_import_hint">Wähle für RetroArch-GLSL-Shader (.glslp oder .glsl) einen Ordner aus, etwa aus der glsl-shaders-Sammlung. Die App kopiert die Shader-Dateien. Slang-Shader (.slangp) werden nicht unterstützt.</string>
     <string name="shaders_import">Ordner importieren</string>
     <string name="shaders_importing">Dateien werden kopiert…</string>
