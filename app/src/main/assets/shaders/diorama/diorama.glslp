@@ -4,6 +4,7 @@ filter_linear0 = false
 scale_type0 = viewport
 shader1 = lighting.glsl
 filter_linear1 = true
+scale_type1 = viewport
 parameters = DIORAMA_SMOOTH;DIORAMA_MINIATURE;DIORAMA_COLOR;DIORAMA_BLOOM;DIORAMA_SHADOW;small_details;XBR_EQ_THRESHOLD;XBR_LV2_COEFFICIENT
 small_details = 1.0
 XBR_EQ_THRESHOLD = 12.0

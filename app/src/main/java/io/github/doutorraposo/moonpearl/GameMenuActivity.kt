@@ -430,6 +430,7 @@ private fun ImageTab() {
     var ini by remember { mutableStateOf(data.readIni()) }
     var imported by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(Unit) { imported = withContext(Dispatchers.IO) { Shaders.imported(data.dir) } }
+    var diorama by remember { mutableStateOf(Diorama.load(data.dir)) }
     val current = Shaders.current(ini)
     // The game picked its output at startup; switching it takes a restart.
     val openGl = Shaders.usesOpenGl(ini)
@@ -440,7 +441,7 @@ private fun ImageTab() {
         ini = updated
         Shaders.markGameStart(updated, data.dir)
         GameActivity.nativeSetImageFilter((choice as? Shaders.Choice.Shader)?.path.orEmpty(), choice == Shaders.Choice.Smooth)
-        if (choice == Diorama.choice) Diorama.load(data.dir).preview()
+        if (Diorama.appliesTo(choice)) diorama.preview()
     }
 
     // Narrow, compact rows leave most of the game visible next to the list.
@@ -476,9 +477,12 @@ private fun ImageTab() {
             )
             return@Column
         }
-        for (b in Shaders.Builtin.entries) row(stringResource(b.label), Shaders.Choice.Shader(b.path))
-        if (current == Diorama.choice) {
-            DioramaControls(data.dir, live = true, modifier = Modifier.background(panel, shape))
+        for (b in Shaders.availableBuiltins) row(stringResource(b.label), Shaders.Choice.Shader(b.path))
+        if (Diorama.appliesTo(current)) {
+            DioramaControls(data.dir, modifier = Modifier.background(panel, shape)) {
+                diorama = it
+                it.preview()
+            }
         }
         for (path in imported) row(Shaders.displayName(path), Shaders.Choice.Shader(path))
     }

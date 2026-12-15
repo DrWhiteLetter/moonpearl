@@ -244,6 +244,9 @@
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Smooths the pixel art while keeping outlines crisp.</string>
     <string name="shader_diorama">Diorama</string>
+    <string name="shader_diorama_2x">Diorama 2×</string>
+    <string name="shader_diorama_4x">Diorama 4×</string>
+    <string name="shader_diorama_stage_desc">Diorama comparison with a fixed intermediate resolution.</string>
     <string name="diorama_smooth">Edge smoothing</string>
     <string name="diorama_color">Color intensity</string>
     <string name="diorama_bloom">Bloom</string>
@@ -317,4 +320,6 @@
     <string name="hold_speed_desc">For the on-screen fast-forward button and, if chosen below, L3. The menu sets the speed that stays.</string>
     <string name="l3_hold">L3 fast-forwards while held</string>
     <string name="l3_hold_desc">Off: each L3 press cycles the speed (1×, 2×, 3×, max).</string>
+    <string name="shader_diorama_hd">Diorama HD</string>
+    <string name="shader_diorama_hd_desc">4× smoothing, subtle sharpening and half-resolution lighting.</string>
 </resources>

@@ -54,7 +54,14 @@ data class Diorama(private val percentages: Map<DioramaEffect, Int> = emptyMap()
 
     companion object {
         private const val FILE = "diorama.properties"
-        val choice = Shaders.Choice.Shader(Shaders.Builtin.DIORAMA.path)
+        fun appliesTo(choice: Shaders.Choice): Boolean {
+            val shader = choice as? Shaders.Choice.Shader ?: return false
+            return when (Shaders.builtin(shader.path)) {
+                Shaders.Builtin.DIORAMA_HD, Shaders.Builtin.DIORAMA,
+                Shaders.Builtin.DIORAMA_2X, Shaders.Builtin.DIORAMA_4X -> true
+                else -> false
+            }
+        }
 
         fun load(dir: File): Diorama {
             val props = Properties()
@@ -68,7 +75,11 @@ data class Diorama(private val percentages: Map<DioramaEffect, Int> = emptyMap()
 }
 
 @Composable
-fun DioramaControls(dir: File, live: Boolean, modifier: Modifier = Modifier) {
+fun DioramaControls(
+    dir: File,
+    modifier: Modifier = Modifier,
+    onPreview: (Diorama) -> Unit = {},
+) {
     var values by remember(dir) { mutableStateOf(Diorama.load(dir)) }
     var saved by remember(dir) { mutableStateOf(values) }
     fun persist() {
@@ -79,7 +90,7 @@ fun DioramaControls(dir: File, live: Boolean, modifier: Modifier = Modifier) {
     }
     fun update(next: Diorama) {
         values = next
-        if (live) next.preview()
+        onPreview(next)
     }
     DisposableEffect(dir) { onDispose { persist() } }
 

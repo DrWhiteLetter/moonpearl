@@ -6,6 +6,7 @@
 
 #pragma parameter DIORAMA_SMOOTH "Edge smoothing" 0.80 0.0 1.0 0.01
 #pragma parameter DIORAMA_MINIATURE "Miniature" 0.25 0.0 1.0 0.01
+#pragma parameter DIORAMA_SHARPEN "Sharpening" 0.0 0.0 0.20 0.01
 
 #ifdef VERTEX
 in vec4 VertexCoord;
@@ -28,6 +29,7 @@ uniform float DIORAMA_MINIATURE;
 uniform float DIORAMA_COLOR;
 uniform float DIORAMA_BLOOM;
 uniform float DIORAMA_SHADOW;
+uniform float DIORAMA_SHARPEN;
 
 float luma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -57,7 +59,21 @@ void main() {
     float hud = (1.0 - smoothstep(0.16, 0.21, uv.y)) * (1.0 - smoothstep(0.64, 0.82, edge.x));
     float strength = DIORAMA_MINIATURE * (1.0 - 0.9 * hud);
     float focus = smoothstep(0.50, 1.0, edge.y);
-    vec3 c = mix(center, blur, focus * strength * (2.0 - strength));
+    float blurWeight = focus * strength * (2.0 - strength);
+
+    // Recover a little contrast in the focused area using the existing blur taps.
+    // Bound the luma change by the local range and keep RGB in gamut.
+    float centerLuma = luma(center);
+    vec4 axialLuma = vec4(luma(left), luma(right), luma(up), luma(down));
+    float low = min(centerLuma, min(min(axialLuma.x, axialLuma.y), min(axialLuma.z, axialLuma.w)));
+    float high = max(centerLuma, max(max(axialLuma.x, axialLuma.y), max(axialLuma.z, axialLuma.w)));
+    float detail = centerLuma - dot(axialLuma, vec4(0.25));
+    float sharpen = clamp(DIORAMA_SHARPEN, 0.0, 0.20) * DIORAMA_SMOOTH * (1.0 - blurWeight);
+    float correction = clamp(detail * sharpen, -0.016, 0.016);
+    correction = clamp(correction, low - centerLuma, high - centerLuma);
+    correction = clamp(correction, -min(center.r, min(center.g, center.b)),
+                       1.0 - max(center.r, max(center.g, center.b)));
+    vec3 c = mix(center + correction, blur, blurWeight);
     float y = luma(c);
 
     // Keep near-black detail and taper the warm tint back to neutral at white.

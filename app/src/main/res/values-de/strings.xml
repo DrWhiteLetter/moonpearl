@@ -243,6 +243,9 @@
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Glättet die Pixelgrafik und erhält scharfe Konturen.</string>
     <string name="shader_diorama">Diorama</string>
+    <string name="shader_diorama_2x">Diorama 2×</string>
+    <string name="shader_diorama_4x">Diorama 4×</string>
+    <string name="shader_diorama_stage_desc">Diorama-Vergleich mit fester Zwischenauflösung.</string>
     <string name="diorama_smooth">Kantenglättung</string>
     <string name="diorama_color">Farbintensität</string>
     <string name="diorama_bloom">Lichtschein</string>
@@ -316,4 +319,6 @@
     <string name="hold_speed_desc">Gilt für die Bildschirmtaste zum Vorspulen und für L3, falls unten aktiviert. Das Menü legt das dauerhafte Tempo fest.</string>
     <string name="l3_hold">L3 zum Vorspulen gedrückt halten</string>
     <string name="l3_hold_desc">Ist die Option aus, wechselt jeder Druck auf L3 das Tempo (1×, 2×, 3×, max.).</string>
+    <string name="shader_diorama_hd">Diorama HD</string>
+    <string name="shader_diorama_hd_desc">4×-Glättung, dezente Schärfung und Beleuchtung mit halber Auflösung.</string>
 </resources>

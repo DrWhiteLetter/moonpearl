@@ -1,0 +1,32 @@
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -16,6 +16,7 @@
+ static unsigned int g_program, g_VAO, g_shader_VAO;
+ static GlTextureWithSize g_texture;
+ static GlslShader *g_glsl_shader;
++static bool g_diorama_shader;
+ static bool g_opengl_es;
+ 
+ #ifndef GL_TEXTURE_SWIZZLE_R
+@@ -288,6 +289,11 @@
+ 
+ // Replaces the shader; NULL or "" draws without one (sharp or linear, per LinearFiltering).
+ void OpenGLRenderer_SetShader(const char *filename) {
++  g_diorama_shader = filename != NULL &&
++    (SDL_strcmp(filename, "shaders/builtin/diorama/diorama.glslp") == 0 ||
++     SDL_strcmp(filename, "shaders/builtin/diorama-hd/diorama-hd.glslp") == 0 ||
++     SDL_strcmp(filename, "shaders/builtin/diorama-2x/diorama-2x.glslp") == 0 ||
++     SDL_strcmp(filename, "shaders/builtin/diorama-4x/diorama-4x.glslp") == 0);
+   if (g_glsl_shader != NULL) {
+     GlslShader_Destroy(g_glsl_shader);
+     g_glsl_shader = NULL;
+@@ -328,7 +334,8 @@
+     g_diorama_pending = false;
+   }
+   SDL_AtomicUnlock(&g_diorama_lock);
+-  if (!pending || !g_glsl_shader)
++  // A queued slider update must never change an imported shader's own parameters.
++  if (!pending || !g_glsl_shader || !g_diorama_shader)
+     return false;
+   for (GlslParam *p = g_glsl_shader->first_param; p; p = p->next)
+     for (int i = 0; i < SDL_arraysize(names); i++)

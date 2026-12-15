@@ -1,0 +1,164 @@
+--- a/src/config.h
++++ b/src/config.h
+@@ -1,6 +1,9 @@
+ #pragma once
+ #include "types.h"
+ #include <SDL_keycode.h>
++#ifdef __ANDROID__
++#include "moonpearl_viewport.h"
++#endif
+ 
+ enum {
+   kKeys_Null,
+@@ -50,6 +53,9 @@
+   bool enhanced_mode7;
+   bool new_renderer;
+   bool ignore_aspect_ratio;
++#ifdef __ANDROID__
++  MoonPearlScaleMode scaling_mode;
++#endif
+   uint8 fullscreen;
+   uint8 window_scale;
+   bool enable_audio;
+--- a/src/config.c
++++ b/src/config.c
+@@ -348,6 +348,18 @@
+       return ParseBool(value, &g_config.enhanced_mode7);
+     } else if (StringEqualsNoCase(key, "NewRenderer")) {
+       return ParseBool(value, &g_config.new_renderer);
++#ifdef __ANDROID__
++    } else if (StringEqualsNoCase(key, "ScalingMode")) {
++      if (StringEqualsNoCase(value, "Fit"))
++        g_config.scaling_mode = kMoonPearlScaleFit;
++      else if (StringEqualsNoCase(value, "Integer"))
++        g_config.scaling_mode = kMoonPearlScaleInteger;
++      else if (StringEqualsNoCase(value, "Fill"))
++        g_config.scaling_mode = kMoonPearlScaleFill;
++      else
++        return false;
++      return true;
++#endif
+     } else if (StringEqualsNoCase(key, "IgnoreAspectRatio")) {
+       return ParseBool(value, &g_config.ignore_aspect_ratio);
+     } else if (StringEqualsNoCase(key, "Fullscreen")) {
+--- a/src/main.c
++++ b/src/main.c
+@@ -277,6 +277,23 @@
+ static SDL_Texture *g_texture;
+ static SDL_Rect g_sdl_renderer_rect;
+ 
++#ifdef __ANDROID__
++MoonPearlViewport ZeldaGetAndroidViewport(int width, int height) {
++  if (g_config.ignore_aspect_ratio)
++    return (MoonPearlViewport){0, 0, width, height};
++
++  MoonPearlScaleMode mode = g_config.scaling_mode;
++  if (mode == kMoonPearlScaleDefault) {
++    // The existing Android fill-screen preference supplies the default.
++    const char *hint = SDL_GetHint(SDL_HINT_RENDER_LOGICAL_SIZE_MODE);
++    mode = hint && SDL_strcasecmp(hint, "overscan") == 0 ? kMoonPearlScaleFill : kMoonPearlScaleFit;
++  }
++  // Enhanced Mode 7 can render a 4x texture. Scale using logical game pixels
++  // so switching to that texture does not change the picture's geometry.
++  return MoonPearlCalculateViewport(width, height, g_snes_width, g_snes_height, mode);
++}
++#endif
++
+ static bool SdlRenderer_Init(SDL_Window *window) {
+ 
+   if (g_config.shader)
+@@ -298,8 +315,10 @@
+     printf("\n");
+   }
+   g_renderer = renderer;
++#ifndef __ANDROID__
+   if (!g_config.ignore_aspect_ratio)
+     SDL_RenderSetLogicalSize(renderer, g_snes_width, g_snes_height);
++#endif
+   if (g_config.linear_filtering)
+     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "best");
+ 
+@@ -334,29 +353,28 @@
+ //  uint64 after = SDL_GetPerformanceCounter();
+ //  float v = (double)(after - before) / SDL_GetPerformanceFrequency();
+ //  printf("%f ms\n", v * 1000);
++#ifdef __ANDROID__
++  int width, height;
++  if (SDL_GetRendererOutputSize(g_renderer, &width, &height) != 0 || width <= 0 || height <= 0)
++    return;
++  MoonPearlViewport geometry = ZeldaGetAndroidViewport(width, height);
++  if (geometry.width == 0 || geometry.height == 0)
++    return;
++  SDL_Rect viewport = {geometry.x, geometry.y, geometry.width, geometry.height};
++  SDL_RenderClear(g_renderer);
++  SDL_RenderCopy(g_renderer, g_texture, &g_sdl_renderer_rect, &viewport);
++  SDL_RenderPresent(g_renderer); // vsyncs to 60 FPS?
++  if (g_render_diagnostic_sample) {
++    SDL_ScaleMode filter = SDL_ScaleModeNearest;
++    SDL_GetTextureScaleMode(g_texture, &filter);
++    ZeldaLogRenderGeometry("SDL", g_window, width, height, viewport, "top-left",
++                           filter == SDL_ScaleModeNearest ? "nearest" :
++                           filter == SDL_ScaleModeLinear ? "linear" : "best");
++  }
++#else
+   SDL_RenderClear(g_renderer);
+   SDL_RenderCopy(g_renderer, g_texture, &g_sdl_renderer_rect, NULL);
+   SDL_RenderPresent(g_renderer); // vsyncs to 60 FPS?
+-#ifdef __ANDROID__
+-  if (g_render_diagnostic_sample) {
+-    int width, height;
+-    if (SDL_GetRendererOutputSize(g_renderer, &width, &height) == 0) {
+-      SDL_ScaleMode filter = SDL_ScaleModeNearest;
+-      SDL_GetTextureScaleMode(g_texture, &filter);
+-      // SDL returns an integer logical viewport, so conversion can round edges.
+-      SDL_Rect viewport;
+-      float scale_x, scale_y;
+-      SDL_RenderGetViewport(g_renderer, &viewport);
+-      SDL_RenderGetScale(g_renderer, &scale_x, &scale_y);
+-      viewport.x *= scale_x;
+-      viewport.y *= scale_y;
+-      viewport.w *= scale_x;
+-      viewport.h *= scale_y;
+-      ZeldaLogRenderGeometry("SDL", g_window, width, height, viewport, "top-left",
+-                             filter == SDL_ScaleModeNearest ? "nearest" :
+-                             filter == SDL_ScaleModeLinear ? "linear" : "best");
+-    }
+-  }
+ #endif
+ }
+ 
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -202,6 +202,7 @@
+ 
+ #ifdef __ANDROID__
+ extern bool g_render_diagnostic_sample;
++MoonPearlViewport ZeldaGetAndroidViewport(int width, int height);
+ static char g_diagnostic_shader_name[256];
+ void ZeldaLogRenderGeometry(const char *backend, SDL_Window *window, int width, int height,
+                             SDL_Rect viewport, const char *origin, const char *filter);
+@@ -212,6 +213,16 @@
+ 
+   SDL_GL_GetDrawableSize(g_window, &drawable_width, &drawable_height);
+   
++#ifdef __ANDROID__
++  if (drawable_width <= 0 || drawable_height <= 0)
++    return;
++  MoonPearlViewport geometry = ZeldaGetAndroidViewport(drawable_width, drawable_height);
++  if (geometry.width == 0 || geometry.height == 0)
++    return;
++  int viewport_width = geometry.width, viewport_height = geometry.height;
++  int viewport_x = geometry.x;
++  int viewport_y = drawable_height - geometry.y - geometry.height; // GL origin is bottom left.
++#else
+   int viewport_width = drawable_width, viewport_height = drawable_height;
+ 
+   if (!g_config.ignore_aspect_ratio) {
+@@ -226,6 +237,7 @@
+ 
+   int viewport_x = (drawable_width - viewport_width) / 2;
+   int viewport_y = (drawable_height - viewport_height) / 2;
++#endif
+ 
+   glBindTexture(GL_TEXTURE_2D, g_texture.gl_texture);
+   if (g_draw_width == g_texture.width && g_draw_height == g_texture.height) {

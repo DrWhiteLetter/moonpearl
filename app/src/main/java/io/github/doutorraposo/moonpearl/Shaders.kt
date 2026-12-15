@@ -21,7 +21,10 @@ object Shaders {
         SHARP_BILINEAR("sharp-bilinear-simple", R.string.shader_sharp_bilinear, R.string.shader_sharp_bilinear_desc),
         XBR("xbr-lv2", R.string.shader_xbr, R.string.shader_xbr_desc),
         OMNISCALE("omniscale", R.string.shader_omniscale, R.string.shader_omniscale_desc),
-        DIORAMA("diorama", R.string.shader_diorama, R.string.shader_diorama_desc);
+        DIORAMA_HD("diorama-hd", R.string.shader_diorama_hd, R.string.shader_diorama_hd_desc),
+        DIORAMA("diorama", R.string.shader_diorama, R.string.shader_diorama_desc),
+        DIORAMA_2X("diorama-2x", R.string.shader_diorama_2x, R.string.shader_diorama_stage_desc),
+        DIORAMA_4X("diorama-4x", R.string.shader_diorama_4x, R.string.shader_diorama_stage_desc);
 
         val path get() = "$DIR/$BUILTIN/$id/$id.glslp"
     }
@@ -120,7 +123,11 @@ object Shaders {
         }
     }
 
-    fun builtin(path: String) = Builtin.entries.firstOrNull { it.path == path }
+    val availableBuiltins = Builtin.entries.filter {
+        BuildConfig.DEBUG || (it != Builtin.DIORAMA_2X && it != Builtin.DIORAMA_4X)
+    }
+
+    fun builtin(path: String) = availableBuiltins.firstOrNull { it.path == path }
 
     /** Copies the bundled presets into the game folder once per app version. */
     fun installBuiltins(context: Context, gameDir: File, version: String) {

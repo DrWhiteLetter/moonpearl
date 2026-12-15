@@ -1,0 +1,179 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -167,8 +167,39 @@
+ }
+ 
++#ifdef __ANDROID__
++// Enabled for one process by a marker in the app's private files directory.
++static bool g_render_diagnostic;
++bool g_render_diagnostic_sample;
++
++// Output and viewport use the same origin. The visible rect is in output pixels.
++void ZeldaLogRenderGeometry(const char *backend, SDL_Window *window, int width, int height,
++                            SDL_Rect viewport, const char *origin, const char *filter) {
++  int window_width, window_height;
++  SDL_GetWindowSize(window, &window_width, &window_height);
++  SDL_Rect output = {0, 0, width, height}, visible;
++  if (!SDL_IntersectRect(&output, &viewport, &visible))
++    visible = (SDL_Rect){0};
++  printf("baseline-render backend=%s window=%dx%d output_px=%dx%d origin=%s "
++         "viewport_px=%d,%d,%d,%d visible_px=%d,%d,%d,%d filter=%s\n",
++         backend, window_width, window_height, width, height, origin,
++         viewport.x, viewport.y, viewport.w, viewport.h,
++         visible.x, visible.y, visible.w, visible.h, filter);
++}
++#endif
++
+ static void DrawPpuFrameWithPerf() {
+   int render_scale = PpuGetCurrentRenderScale(g_zenv.ppu, g_ppu_render_flags);
+   uint8 *pixel_buffer = 0;
+   int pitch = 0;
++
++#ifdef __ANDROID__
++  static unsigned samples, sample_every = 1;
++  static uint64 render_total, render_max;
++  uint64 render_start = 0;
++  if (g_render_diagnostic) {
++    g_render_diagnostic_sample = ++samples == sample_every;
++    render_start = SDL_GetPerformanceCounter();
++  }
++#endif
+ 
+   g_renderer_funcs.BeginDraw(g_snes_width * render_scale,
+@@ -192,4 +223,23 @@
+     RenderNumber(pixel_buffer + pitch * render_scale, pitch, g_curr_fps, render_scale == 4);
+   g_renderer_funcs.EndDraw();
++#ifdef __ANDROID__
++  if (g_render_diagnostic) {
++    uint64 ticks = SDL_GetPerformanceCounter() - render_start;
++    render_total += ticks;
++    if (ticks > render_max)
++      render_max = ticks;
++    if (g_render_diagnostic_sample) {
++      double ms_per_tick = 1000.0 / SDL_GetPerformanceFrequency();
++      printf("baseline-render game=%dx%d scale=%d upload=%dx%d samples=%u "
++             "draw_present_mean_ms=%.3f draw_present_max_ms=%.3f\n",
++             g_snes_width, g_snes_height, render_scale,
++             g_snes_width * render_scale, g_snes_height * render_scale, samples,
++             render_total * ms_per_tick / samples, render_max * ms_per_tick);
++      render_total = render_max = 0;
++      samples = 0;
++      sample_every = 60;
++    }
++  }
++#endif
+ }
+ 
+@@ -288,4 +338,25 @@
+   SDL_RenderCopy(g_renderer, g_texture, &g_sdl_renderer_rect, NULL);
+   SDL_RenderPresent(g_renderer); // vsyncs to 60 FPS?
++#ifdef __ANDROID__
++  if (g_render_diagnostic_sample) {
++    int width, height;
++    if (SDL_GetRendererOutputSize(g_renderer, &width, &height) == 0) {
++      SDL_ScaleMode filter = SDL_ScaleModeNearest;
++      SDL_GetTextureScaleMode(g_texture, &filter);
++      // SDL returns an integer logical viewport, so conversion can round edges.
++      SDL_Rect viewport;
++      float scale_x, scale_y;
++      SDL_RenderGetViewport(g_renderer, &viewport);
++      SDL_RenderGetScale(g_renderer, &scale_x, &scale_y);
++      viewport.x *= scale_x;
++      viewport.y *= scale_y;
++      viewport.w *= scale_x;
++      viewport.h *= scale_y;
++      ZeldaLogRenderGeometry("SDL", g_window, width, height, viewport, "top-left",
++                             filter == SDL_ScaleModeNearest ? "nearest" :
++                             filter == SDL_ScaleModeLinear ? "linear" : "best");
++    }
++  }
++#endif
+ }
+ 
+@@ -355,4 +426,7 @@
+     SwitchDirectory();
+   }
++#ifdef __ANDROID__
++  g_render_diagnostic = access("render_diagnostic", F_OK) == 0;
++#endif
+   ParseConfigFile(config_file);
+   LoadAssets();
+@@ -419,4 +493,8 @@
+   }
+   g_window = window;
++#ifdef __ANDROID__
++  if (g_render_diagnostic)
++    printf("baseline-render requested_window=%dx%d\n", window_width, window_height);
++#endif
+   SDL_SetWindowHitTest(window, HitTestCallback, NULL);
+ 
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -40,4 +40,6 @@
+     Die("OpenGL error!\n");
+ }
++
++void OpenGLRenderer_SetShader(const char *filename);
+ 
+ static bool OpenGLRenderer_Init(SDL_Window *window) {
+@@ -176,6 +178,5 @@
+   }
+ 
+-  if (g_config.shader)
+-    g_glsl_shader = GlslShader_CreateFromFile(g_config.shader, g_opengl_es);
++  OpenGLRenderer_SetShader(g_config.shader);
+   
+   return true;
+@@ -199,4 +200,11 @@
+   *pitch = width * 4;
+ }
++
++#ifdef __ANDROID__
++extern bool g_render_diagnostic_sample;
++static char g_diagnostic_shader_name[256];
++void ZeldaLogRenderGeometry(const char *backend, SDL_Window *window, int width, int height,
++                            SDL_Rect viewport, const char *origin, const char *filter);
++#endif
+ 
+ static void OpenGLRenderer_EndDraw() {
+@@ -256,4 +264,13 @@
+ 
+   SDL_GL_SwapWindow(g_window);
++#ifdef __ANDROID__
++  if (g_render_diagnostic_sample) {
++    SDL_Rect viewport = {viewport_x, viewport_y, viewport_width, viewport_height};
++    ZeldaLogRenderGeometry(g_opengl_es ? "OpenGL ES" : "OpenGL", g_window,
++                           drawable_width, drawable_height, viewport, "bottom-left",
++                           g_glsl_shader ? g_diagnostic_shader_name :
++                           g_config.linear_filtering ? "linear" : "nearest");
++  }
++#endif
+ }
+ 
+@@ -266,4 +283,11 @@
+   if (filename != NULL && filename[0] != 0)
+     g_glsl_shader = GlslShader_CreateFromFile(filename, g_opengl_es);
++#ifdef __ANDROID__
++  if (g_glsl_shader) {
++    const char *basename = strrchr(filename, '/');
++    snprintf(g_diagnostic_shader_name, sizeof(g_diagnostic_shader_name), "%s",
++             basename ? basename + 1 : filename);
++  }
++#endif
+ }
+ 
+--- a/src/glsl_shader.c
++++ b/src/glsl_shader.c
+@@ -650,4 +650,12 @@
+ 
+     uint filter = p->filter ? p->filter : (last_pass && g_config.linear_filtering) ? GL_LINEAR : GL_NEAREST;
++#ifdef __ANDROID__
++    extern bool g_render_diagnostic_sample;
++    if (g_render_diagnostic_sample)
++      printf("baseline-render shader_pass=%d mag=%s min=%s%s\n", pass,
++             filter == GL_LINEAR ? "linear" : "nearest",
++             filter == GL_LINEAR ? "linear" : "nearest",
++             p->mipmap_input ? "-mipmap-nearest" : "");
++#endif
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, p->mipmap_input ? 

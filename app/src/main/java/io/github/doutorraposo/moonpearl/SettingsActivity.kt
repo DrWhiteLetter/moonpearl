@@ -271,6 +271,13 @@ private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) ->
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier.fillMaxWidth().clickable(onClick = onImageFilter),
         )
+        if (Shaders.openGlEnabled(context)) {
+            val profile = Shaders.Builtin.DIORAMA_HD
+            val choice = Shaders.Choice.Shader(profile.path)
+            ChoiceRow(stringResource(profile.label), stringResource(profile.description), Shaders.current(ini) == choice) {
+                edit { Shaders.apply(this, choice) }
+            }
+        }
         IniSwitch(ini, "Graphics", "DimFlashes", R.string.dim_flashes, edit, R.string.dim_flashes_desc)
     }
 }

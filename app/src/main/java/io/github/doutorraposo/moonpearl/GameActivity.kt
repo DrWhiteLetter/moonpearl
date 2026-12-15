@@ -89,12 +89,6 @@ class GameActivity : SDLActivity() {
         if (msuTracks > 0) android.util.Log.i("moonpearl", "MSU-1: $msuTracks tracks linked")
         if (ini.text != iniBeforeMsu) data.writeIni(ini)
         Shaders.markGameStart(ini, data.dir)
-        // Keep "fill the screen" matched to the display, e.g. after moving the data to another device.
-        if (AppPrefs(this).fillScreen) {
-            val before = ini.text
-            ini.useScreenAspectRatio(this)
-            if (ini.text != before) data.writeIni(ini)
-        }
         if (!data.hasAssets()) {
             super.onCreate(savedInstanceState)
             finish()
@@ -112,8 +106,8 @@ class GameActivity : SDLActivity() {
         }
 
         val prefs = AppPrefs(this)
-        // Upstream letterboxes through SDL_RenderSetLogicalSize; "overscan" makes that scale
-        // to cover the screen instead. Read by SDL when main() creates the renderer.
+        // Native startup uses the surface for automatic format selection when fill is enabled.
+        // This is also the default viewport policy when ScalingMode is unset.
         nativeSetenv("SDL_RENDER_LOGICAL_SIZE_MODE", if (prefs.fillScreen) "overscan" else "letterbox")
 
         applyCheats()
@@ -123,7 +117,7 @@ class GameActivity : SDLActivity() {
         rewindEnabled = prefs.rewind
         nativeRewindEnable(rewindEnabled)
         nativeSetWidescreenHud(prefs.widescreenHud)
-        if (Shaders.current(ini) == Diorama.choice) Diorama.load(data.dir).preview()
+        if (Diorama.appliesTo(Shaders.current(ini))) Diorama.load(data.dir).preview()
 
         startChapter = intent.getIntExtra(EXTRA_CHAPTER, 0).takeIf { it in 1..GameKeys.chapterKeys.size } ?: 0
         if (startChapter != 0) mLayout.post(chapterStart)

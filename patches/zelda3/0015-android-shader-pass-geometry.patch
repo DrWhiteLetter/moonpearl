@@ -1,0 +1,14 @@
+--- a/src/glsl_shader.c
++++ b/src/glsl_shader.c
+@@ -652,7 +652,10 @@
+ #ifdef __ANDROID__
+     extern bool g_render_diagnostic_sample;
+     if (g_render_diagnostic_sample)
+-      printf("baseline-render shader_pass=%d mag=%s min=%s%s\n", pass,
++      printf("baseline-render shader_pass=%d input_px=%dx%d target=%s target_px=%dx%d mag=%s min=%s%s\n",
++             pass, p[-1].width, p[-1].height, last_pass ? "viewport" : "texture",
++             last_pass ? viewport_width : p->width,
++             last_pass ? viewport_height : p->height,
+              filter == GL_LINEAR ? "linear" : "nearest",
+              filter == GL_LINEAR ? "linear" : "nearest",
+              p->mipmap_input ? "-mipmap-nearest" : "");

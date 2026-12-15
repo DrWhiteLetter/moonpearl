@@ -1,99 +1,130 @@
-# Moon Pearl – Umsetzungsplan für HD-Grafik
+# Moon Pearl – Arbeitsplan für HD-Grafik und HD-Figuren
 
-[Aufgaben und Messprotokoll](HD-Grafik-Tasks.md) · [Diorama-Basis](Umsetzungsplan.md) · [HD-Figuren](HD-Figuren.md)
+Ausgangspunkt ist **Moon Pearl Diorama 0.2.0**. Ziel ist eine optionale, schärfere und ruhige 2D-Darstellung auf Android-Telefonen und Tablets. Die ersten Vergleiche und Vorabversionen entstehen im Android-Emulator. Das Pixel 10a dient später zum Test von Darstellung, Touch-Bedienung und Leistung auf echter Hardware.
 
-**Erstes Ziel ist ein ruhiges, scharfes und vollständig sichtbares Spielbild auf dem externen Monitor des Pixel 10a.** Langfristig sollen fein gezeichnete 2D-Landschaften, Gebäude, Figuren und Anzeigen zusammenpassen. Das Projekt bleibt optional. Bestehende Spielstände, Steuerung, Sprachen und Grafikoptionen bleiben erhalten.
+[Diorama-Basis](Umsetzungsplan.md) · [Diorama-Testszenen](Tasks.md#5-qualität-und-leistung) · [Messprotokoll](#messprotokoll) · [Workflow starten](#workflow-starten)
 
-## Reihenfolge und Entscheidungen
+**Modellwahl.** Luna (`gpt-6-luna`) für Routineprüfungen und Protokolle, Terra (`gpt-6.1-terra`) für Bild- und UI-Prüfungen, Sol (`gpt-6.2-sol`) für Code und Tests, Astra (`gpt-6.3-astra`) für komplexe Änderungen am Renderer. Die Klammern am Ende der Aufgaben steuern Modell und Denkstufe des Workflows.
 
-| Etappe | Sichtbares Ergebnis | Entscheidung |
-|---|---|---|
-| 1. Bildausgabe | Messwerte und Vergleichsbilder im Desktop-Modus | Wo entsteht der Qualitätsverlust? |
-| 2. Desktop-Alpha | Stabiles Bild bei Fensterwechsel und Vollbild | Reichen korrekte Skalierung und ein abgestimmtes Profil bereits aus? |
-| 3. Diorama HD | Verbesserte Darstellung der gesamten bisherigen Spielwelt | Welcher Filter überzeugt in Bewegung auf dem Pixel 10a? |
-| 4. HD+ Prototyp | Ein kleiner Bereich mit neu gezeichneten Flächen | Lässt sich die Welt ohne sichtbare Übergänge und Fehler ergänzen? |
-| 5. Ausbau | Zusammenpassende Umgebungen, Figuren und Anzeigen | Welche Grafikgruppen lohnen sich als Nächstes? |
-| 6. Freigabe | Geprüfte, abschaltbare Grafikprofile | Welche Qualitätsstufen laufen stabil auf dem Zielgerät? |
+## 1. Vergleich im Android-Emulator aufbauen
 
-**Empfehlung:** Die Desktop-Alpha separat zum Test bereitstellen. Die ersten Verbesserungen können so schon genutzt werden, während die aufwendigere Arbeit an neuen Zeichnungen noch offen ist. Eine feste Zielversion und einen Gesamtaufwand erst nach den Messungen und der ersten fertig gezeichneten Szene festlegen.
+- [x] Die Android-Bildausgabe prüfen und protokollieren, wo interne Spielauflösung, Fenstergröße, OpenGL-Zeichenfläche und sichtbarer Bildausschnitt bestimmt werden. Eine abschaltbare Diagnose für diese Werte, den Filter und die Bildzeit ergänzen. (Sol, niedrig) <!-- hd:baseline-diagnostic build -->
+- [x] Im Emulator in Kapitel 2 am Ostpalast und in Kapitel 8 am Skelettwald je einen festen Spielstand, Kamerapunkt und eine kurze Laufstrecke sichern. API-Level, Bildschirmgröße, Seitenverhältnis und Grafik-Backend im Messprotokoll festhalten. (Terra, niedrig) <!-- hd:baseline-scenes game -->
+- [x] Scharfe Pixel, xBR und Diorama 0.2.0 bei gleicher Szene im Querformat vergleichen. Zwei unterschiedlich große Emulator-Konfigurationen nutzen. Ausschnitt, Proportionen, Sichtbarkeit der Herzen und Flimmern in Bewegung dokumentieren. (Terra, niedrig) <!-- hd:baseline-render game -->
 
-## 1. Die Ursache am externen Bildschirm eingrenzen
+## 2. Android-Skalierung und Bedienung
 
-Moon Pearl setzt das Spielbild normalerweise aus 256 Pixeln plus seitlicher Erweiterung und 224 oder 240 Zeilen zusammen. Die Weltkarte hat einen eigenen Darstellungsweg. Die OpenGL-Ausgabe fragt bereits die Größe ihrer Zeichenfläche ab. Der Diorama-Filter glättet bereits in der Größe des dargestellten Bildausschnitts. Ein Monitor mit hoher Auflösung allein verleiht den ursprünglichen Grafiken deshalb keine zusätzlichen Details.
+- [x] Berechnung für Einpassen, Pixelgenau und Ausfüllen abdecken. Bei zu kleiner Zeichenfläche Pixelgenau durch Einpassen ersetzen. Zentrierung, Beschnitt und nicht ganzzahlige Verhältnisse mit automatisierten Tests prüfen. (Sol, mittel) <!-- hd:scaling-modes build -->
+- [x] Die aktuelle Zeichenfläche bei Start, Größenänderung und Rückkehr in die App auswerten. Bei einem Formatwechsel, der einen Neustart erfordert, die laufende Szene im vorhandenen Format einpassen. (Sol, mittel) <!-- hd:scaling-lifecycle build -->
+- [x] Im Emulator kleines Telefon und größeres Layout vergleichen. Herzleiste, touchbasierte Steuerung, Pausenmenü, große Schrift und Wiederaufnahme prüfen. Bildschirmfüllung und vorhandene Filteroptionen bei diesem Vergleich einbeziehen. (Terra, niedrig) <!-- hd:scaling-ui emulator -->
+- [x] Eine lokale Android-Vorabversion der Skalierung erzeugen. Das [Messprotokoll](#messprotokoll) und Hinweise zu geprüften Emulator-Konfigurationen im Laufbericht festhalten. (Luna, niedrig) <!-- hd:scaling-preview preview -->
 
-Eine mögliche Fehlerquelle ist die automatische Formatwahl. Beim Spielstart nutzt die App die maximalen Bildschirmmaße. Im Desktop-Modus kann das aktuelle Fenster deutlich kleiner oder anders proportioniert sein. Ob das die schlechte Bildqualität verursacht, ist noch ungeprüft.
+## 3. Diorama HD abstimmen
 
-| Beobachtung | Vergleich | Mögliche Konsequenz |
-|---|---|---|
-| Alles wirkt unscharf, auch das Android-Menü | Monitorauflösung, aktives Eingangssignal, Desktop oder Spiegelung und Anschluss prüfen | Ausgabe über die Verbindung klären, bevor der Filter verändert wird |
-| Das Menü ist scharf, die Spielwelt matschig | Scharfe Pixel, xBR und Diorama bei identischer Fenstergröße vergleichen | Filterstärke oder eine weitere Skalierung untersuchen |
-| Kreise wirken oval oder Herzen fehlen | Fenster und Vollbild jeweils mit und ohne „Bildschirm ausfüllen“ vergleichen | Seitenverhältnis und Beschnitt korrigieren |
-| Muster flimmern beim Laufen | Dieselbe Strecke mit ganzzahliger und frei angepasster Vergrößerung aufnehmen | Gleichmäßigere Skalierung priorisieren |
-| Kanten sind scharf, Flächen bleiben grob | Spielbild in normalem Betrachtungsabstand beurteilen | Neu gezeichnete Details in Etappe 4 erproben |
+- [x] Scharfe Pixel, Sharp Bilinear, xBR, OmniScale und Diorama 0.2.0 als Referenz vergleichen. Bei Diorama zuerst Lichtschein und Miniatureffekt auf 0 % setzen und anschließend einzeln anheben. (Terra, niedrig) <!-- hd:diorama-reference game -->
+- [x] Direkte Skalierung sowie 2×- und 4×-Zwischenstufen bei identischer Ausgabegröße vergleichen. Jede Zwischenstufe genau einmal auf die Zeichenfläche skalieren. (Sol, mittel) <!-- hd:diorama-scaling game -->
+- [x] Eine schwache Schärfung mit Begrenzung auf benachbarte Helligkeitswerte bei Bedarf erproben. Helle Säume, Doppelkonturen, Flimmern und schwer lesbare Umlaute in Bewegung prüfen. (Sol, mittel) <!-- hd:diorama-sharpen game -->
+- [x] Volle und reduzierte Effektauflösung im Emulator nach Bildqualität, Bildzeit und Speicherverbrauch vergleichen. Zwischenspeicher bei Größenänderungen erneuern. Die Performance-Messung am Pixel für später vormerken. (Sol, mittel) <!-- hd:diorama-effects game -->
+- [x] Die bevorzugte Kombination als optionales Profil „Diorama HD“ in **Einstellungen → Anzeige** und **Pausenmenü → Bild** anbieten. Alle fünf vorhandenen Regler, gespeicherten Werte und eigene Shader beim Profilwechsel prüfen. (Sol, niedrig) <!-- hd:diorama-profile build -->
+- [x] **Abnahme:** Bodenmuster und Figuren mit der Referenz aus Etappe 1 vergleichen. Schrift, Herzen und dunkle Durchgänge prüfen. Die gewählte Einstellung samt Vergleichsaufnahmen dokumentieren. (Terra, niedrig) <!-- hd:diorama-review game -->
+- [x] Eine lokale Diorama-HD-Vorabversion samt bekannten Einschränkungen für einen späteren Test auf dem Pixel 10a erstellen. (Luna, niedrig) <!-- hd:diorama-preview preview -->
 
-Für den ersten Test Kapitel 2 vor dem Ostpalast verwenden. Ohne Bewegung zwischen den Filtern wechseln, danach dieselbe Treppe hinunterlaufen. Einen unkomprimierten Screenshot des externen Desktops und bei Abweichungen ein Foto des Monitors vergleichen. Den Test am Eingang des Skelettwalds in Kapitel 8 wiederholen. Für jeden Lauf die [Messvorlage](HD-Grafik-Tasks.md#messprotokoll) verwenden. Monitor, Anschluss und tatsächlich ausgegebene Auflösung sind noch offen.
+## 4. HD-Figuren mit einer Pose erproben
 
-## 2. Desktop-Alpha – Fenster und Skalierung
+Diorama bearbeitet das zusammengesetzte Bild. Für eine HD-Figur muss der Renderer zusätzlich wissen, wo die Figur steht und welche Spielobjekte sie verdecken. Eine einzelne Pose genügt, um diesen Darstellungsweg vor dem Zeichnen ganzer Bewegungsabläufe zu prüfen.
 
-- Eine abschaltbare Diagnoseansicht zeigt die interne Spielauflösung, die tatsächliche Zeichenfläche in Pixeln, den genutzten Bildausschnitt, den Filter und die Bildrate. Android-Fenstermaße und Monitorsignal getrennt erfassen.
-- Beim Start, Verschieben auf ein anderes Display, Maximieren und Verkleinern die Zeichenfläche neu bewerten. Änderungen der Darstellung dürfen weder die Kamera springen lassen noch den Spielstand verändern. Wenn ein anderes internes Breitbildformat einen Neustart erfordert, die laufende Szene im bisherigen Format vollständig einpassen.
-- Drei Optionen vergleichen. **Einpassen** zeigt das vollständige Bild mit möglichen Balken. **Pixelgenau** verwendet den größten passenden ganzzahligen Faktor. **Ausfüllen** erhält den bisherigen bewussten Beschnitt. Bei zu kleinen Fenstern automatisch einpassen.
-- Für den externen Bildschirm zunächst „Einpassen“ vorschlagen. Die bisherige Telefonansicht beibehalten. Die Wahl für Telefon und externes Display getrennt speichern und manuell umschaltbar machen.
+### Stil und Dateiformat
 
-Bei 224 Spielzeilen und 1080 verfügbaren Pixeln Höhe ergeben vierfache Pixel 896 Zeilen. Bei ausreichender Breite bleiben oben und unten je 92 Pixel frei. Der Vergleich mit einer fensterfüllenden Skalierung zeigt, ob die ruhigeren Konturen diese Balken rechtfertigen.
+- [ ] Eine eigene 2D-Testfigur von vorn, von der Seite und von hinten entwerfen. Zwei Detailstufen bei normaler Spielgröße in beiden Vergleichsszenen prüfen. Konturstärke, Palette und Schattenstufen für Figuren und Umgebung festhalten. (Sol, niedrig) <!-- hd:figures-style build -->
+- [ ] Eine Standpose in 2× und 4× am gleichen Fußpunkt vergleichen. Bei der vorhandenen Vorschau mit 16 × 24 Spielpixeln entspricht das 32 × 48 bzw. 64 × 96 Bildpixeln. Die Figur belegt bei beiden Varianten dieselbe Spielfläche. (Terra, niedrig) <!-- hd:figures-resolution game -->
+- [ ] Ein transparentes PNG und eine JSON-Beschreibung mit Formatversion, Maßstab, Bildausschnitten, Posen, Richtungen, Fußpunkten und gegebenenfalls separater Ausrüstung anlegen. Positionen in Spielpixeln und Bildausschnitte in PNG-Pixeln angeben. (Sol, niedrig) <!-- hd:figures-format build -->
+- [ ] Größen- und Speichergrenzen, ungültige Maße, doppelte Kennungen, fehlende Bilder und unvollständige Aktionen automatisiert prüfen. Bei unklarer Zuordnung oder einem Ladefehler die vollständige Pose mit der bisherigen Grafik einschließlich ZSPR darstellen. (Sol, mittel) <!-- hd:figures-validation build -->
 
-**Abnahme:** In „Einpassen“ bleiben alle Herzen und Bildränder sichtbar. Das Bild ist zentriert und behält seine Proportionen. Nach mehreren Fensterwechseln stimmen Darstellung und Touchpositionen weiterhin überein. Das Spiel läuft nach dem Trennen des Monitors auf dem Telefon weiter.
+### Darstellung und Verdeckung
 
-## 3. Diorama HD – das bestehende Bild verbessern
+- [ ] Für die Standpose Körperteile, Ausrüstung, Schatten, Blickrichtung, Position und Zeichenpriorität protokollieren. In einer Diagnoseansicht sichtbare und verdeckte Bereiche markieren. (Sol, mittel) <!-- hd:figures-priority game -->
+- [ ] Die ersetzten Teile beim Zeichnen auslassen und den Hintergrund darunter erhalten. Die HD-Pose in Bildschirmauflösung am Fußpunkt einfügen. Verdeckung durch Bäume, Türrahmen und andere Figuren testen. Der vorhandene Bodenschatten erscheint einmal. (Astra, hoch) <!-- hd:figures-occlusion game -->
+- [ ] Bisherige Grafik, HD-Figur allein, Diorama allein und beide zusammen aus demselben Spielstand vergleichen. Die Welt wie bisher glätten, HD-Zeichnungen ohne erneute Glättung einfügen und Farben, Schatten und Miniatureffekt gemeinsam anwenden. Bei 0 %, 80 % und 100 % Kantenglättung nach Resten der ersetzten Figur suchen. (Astra, mittel) <!-- hd:figures-composition game -->
+- [ ] **Abnahme der ersten Pose:** Die Figur bleibt beim Scrollen am richtigen Ort, wird in der richtigen Reihenfolge verdeckt und zeigt weder doppelte Konturen noch Löcher. Erst danach weitere Posen zeichnen. (Terra, niedrig) <!-- hd:figures-pose-review game -->
 
-1. Scharfe Pixel, Sharp Bilinear, xBR, OmniScale und die bestehende Diorama-Beta als Vergleich sichern. Für einen ersten Desktop-Test Miniatureffekt und Lichtschein auf 0 % setzen und die übrigen Werte unverändert lassen. Anschließend beide Effekte einzeln wieder erhöhen.
-2. Direktes Hochskalieren mit einer 2×- oder 4×-Zwischenstufe und genau einer abschließenden Anpassung an die Fenstergröße vergleichen. Keine zusätzliche Stufe übernehmen, wenn sie das Bild nur weicher oder langsamer macht.
-3. Eine zurückhaltende Schärfung mit Begrenzung auf die Helligkeitswerte benachbarter Pixel testen. Helle Säume, Doppelkonturen, Flimmern in Gras und unlesbare Umlaute sind Ausschlussgründe. Neue Verfahren wie ScaleFX nur bei erkennbarem Bedarf nach Prüfung von Lizenz, OpenGL-ES-Kompatibilität und Laufzeit testen.
-4. Eine sparsame Variante mit geringerer interner Effektauflösung gegen die volle Fensterauflösung messen. Die Ausgabe bleibt an das Fenster angepasst. Bei 4K enthält schon eine einzelne RGBA8-Zwischenfläche rund 31,6 MiB. Zwischenspeicher nur bei Größenänderungen erneuern und nach einem Displaywechsel freigeben.
-5. Die beste Kombination als optionales Profil „Diorama HD“ in Einstellungen und Pausenmenü übernehmen. Die fünf bisherigen Regler und ihre persönlichen Werte erhalten. Eine zusätzliche Schärferegelung nur bei nachweisbarem Nutzen einführen.
+### Bewegung und Bedienung
 
-**Abnahme:** Gegenüber der Beta sind Bodenmuster und Figuren auf dem Zielmonitor im Stand und beim Scrollen besser erkennbar. Schrift, Herzen und dunkle Durchgänge bleiben lesbar. Reicht ein vorhandener Filter mit angepassten Einstellungen aus, wird dieser als Profil genutzt.
+- [ ] Einen vollständigen Gehzyklus in vier Richtungen ergänzen. Beim schnellen Richtungswechsel Fußpunkt, Spiegelung, Schatten, Ausrüstung und Animationstempo prüfen. Zeichenzeit, Integration und Korrekturen getrennt erfassen. (Sol, mittel) <!-- hd:figures-walk game -->
+- [ ] Die Option „HD-Figuren“ in Anzeige und Pausenmenü synchronisieren, standardmäßig ausschalten und unabhängig vom Filter speichern. Neustart, Filterwechsel, Abschalten, SDL und fehlerhafte Pakete prüfen. Die gewählte ZSPR-Grafik muss bei der Rückkehr zur bisherigen Darstellung verfügbar sein. (Sol, niedrig) <!-- hd:figures-settings build -->
+- [ ] Fehlende Aktionen im Spiel vollständig in der bisherigen Grafik zeigen und in den Versionshinweisen festhalten. (Sol, niedrig) <!-- hd:figures-fallback build -->
+- [ ] Weitere Aktionen nach Aufwand priorisieren. Mit Laufen, Heben, Tragen, Angriff und Gegenständen beginnen. Danach Schwimmen, Springen, Trefferblinken, Verwandlungen und Kleidung prüfen. Einen Dorfbewohner und einen häufigen Gegner erproben, um Gespräche und mehrere Figuren zugleich zu testen. (Sol, mittel) <!-- hd:figures-actions game -->
 
-## 4. HD+ – erste neu gezeichnete Landschaft
+#### Abnahme der HD-Figuren
 
-**Stil:** Zweidimensionale Zeichnungen mit wenigen Farbstufen, feinen Konturen und zurückhaltenden Materialdetails. Link’s Awakening und Echoes of Wisdom dienen als Orientierung für klare Formen und gut lesbare Flächen. Perspektive, Farbkontrast und Größenverhältnisse der bisherigen Welt bleiben maßgeblich. Eigene oder zur Bearbeitung bereitgestellte Grafiken verwenden.
+- [ ] **Ostpalast:** Beim Scrollen bleiben die Füße auf derselben Stufe und feine Details wirken ruhig. (Terra, niedrig) <!-- hd:figures-palace game -->
+- [ ] **Skelettwald:** Der Türrahmen verdeckt die Figur korrekt. Ein einzelner Schatten ist sichtbar. (Terra, niedrig) <!-- hd:figures-woods game -->
+- [ ] **Wasser und Brücken:** Eintauchen und Höhenwechsel folgen der bisherigen Darstellung. (Terra, niedrig) <!-- hd:figures-water game -->
+- [ ] **Dialog, Inventar und Karte:** Texte, Herzen und Symbole bleiben sichtbar. (Terra, niedrig) <!-- hd:figures-hud game -->
+- [ ] **Speichern, Laden und Zurückspulen:** Auch bei einem Posenwechsel erscheint die richtige Pose ohne Nachbild. (Terra, niedrig) <!-- hd:figures-save game -->
+- [ ] **HD aus oder fehlerhaft:** Bisherige Grafik und eigene ZSPR-Auswahl funktionieren. (Terra, niedrig) <!-- hd:figures-disabled game -->
 
-**Testbereich:** Vor dem Ostpalast zunächst eine Bodenfläche, eine Steinkante und eine Treppe mit Übergängen zeichnen. Bei 2× wird aus einer 8 × 8 großen Kachel eine Zeichnung mit 16 × 16 Pixeln, bei 4× mit 32 × 32 Pixeln. Beide belegen im Spiel dieselbe Fläche. Den Maßstab anhand der normalen Spielansicht wählen.
+- [ ] Nach den Figurentests eine lokale HD-Figuren-Vorabversion erstellen und die abgedeckten Aktionen festhalten. (Luna, niedrig) <!-- hd:figures-preview preview -->
 
-**Technischer Versuch:**
+## 5. HD-Spielwelt mit einem kleinen Bereich erproben
 
-1. Für den Testbereich protokollieren, welche Grafikkacheln, Farbsätze, Spiegelungen, Ebenen und Animationen tatsächlich verwendet werden. Dieselbe Speicherposition kann später andere Grafiken enthalten. Eine Zuordnung über Bildinhalt, Kontext und Varianten prüfen.
-2. Ein kleines Paket aus transparenten PNG-Bildern und einer JSON-Beschreibung mit Formatversion, Maßstab, Bildausschnitten und Zuordnungen entwickeln. Größen, Speicherbedarf und Vollständigkeit vor dem Laden prüfen.
-3. Die ausgewählten Flächen in höherer Auflösung mit denselben Kamerakoordinaten zeichnen. Vordergrund, Figuren, Transparenz, Helligkeitswechsel und Verdeckung erhalten. Eine Treppe muss unter der Figur liegen, ein Türrahmen darf sie teilweise verdecken.
-4. Originalflächen weiterhin passend skalieren. HD-Flächen vor erneuter Kantenglättung schützen. Die gemeinsame Farbanpassung und Beleuchtung nur einmal auf das zusammengesetzte Bild anwenden. Schrift und Statusanzeigen bei Bedarf getrennt behandeln.
-5. Bei fehlender Zuordnung die bisherige Grafik anzeigen. Bei fehlerhaftem Paket, Speichermangel oder inkompatibler Ausgabe die Erweiterung abschalten und die bisherige Darstellung wiederherstellen. Originaldaten bleiben unverändert.
+- [ ] Vor dem Ostpalast Boden, Steinkante und Treppe als zusammenhängende Testszene festlegen. Kacheln, Farbsätze, Spiegelungen, Ebenen und Animationen erfassen. Prüfen, ob dieselbe Speicherposition je nach Szene unterschiedliche Inhalte hat. Zuordnungen anhand von Bildinhalt, Kontext und Varianten testen. (Sol, mittel) <!-- hd:world-mapping game -->
+- [ ] Eigene oder zur Bearbeitung bereitgestellte Grafiken für den Testbereich in 2× und 4× vergleichen. Eine 8 × 8 große Kachel entspricht dabei 16 × 16 bzw. 32 × 32 Bildpixeln. Perspektive, Farbkontrast und Größenverhältnisse mit den HD-Figuren abstimmen. (Terra, niedrig) <!-- hd:world-style game -->
+- [ ] Paketversion, Maßstab, Bildausschnitte, Koordinaten und Grenzen möglichst mit den Figuren teilen. Die Paketoption „HD+“ bei einem geprüften Paket anbieten und HD-Figuren separat schaltbar halten. Fehlende Zuordnungen mit der bisherigen Grafik darstellen. Bei defekten Paketen, Speichermangel oder SDL auf die bisherige Darstellung zurückfallen. (Sol, mittel) <!-- hd:world-package build -->
+- [ ] Bisherige und neue Flächen mit denselben Kamerakoordinaten zusammensetzen. Treppen unter Figuren, Türrahmen davor zeichnen. Verdeckung, Transparenz und Helligkeitswechsel prüfen. HD-Flächen vor zweiter Glättung schützen und gemeinsame Beleuchtung einmal anwenden. (Astra, hoch) <!-- hd:world-composition game -->
+- [ ] **Abnahme vor dem Ausbau:** Kamerafahrten in vier Richtungen zeigen keine Fugen, doppelten Konturen oder zitternden Übergänge. Raumwechsel, Speichern, Laden und Zurückspulen liefern die erwarteten Grafiken. Beurteilen, ob die zusätzlichen Details bei normalem Sitzabstand sichtbar sind und welcher Aufwand für eine ganze Region entsteht. (Terra, niedrig) <!-- hd:world-review game -->
+- [ ] Nach erfolgreicher Abnahme eine zusammenhängende Region ausbauen. Mit Wegen, Wiesen und Mauern beginnen, dann Bäume, Gebäude und Innenräume ergänzen. Wasser, Wetter, Animationen und wechselnde Paletten prüfen. Anzeigen und Schrift mit Zahlen, Umlauten, ß und langen Dialogen testen. Weltkarte, Zoom und Markierungen separat behandeln. (Sol, mittel) <!-- hd:world-expansion game -->
 
-**Abnahme vor weiteren Zeichnungen:** Keine Fugen bei Kamerafahrten, keine doppelten Konturen und keine falschen Grafiken nach Raumwechsel, Laden oder Zurückspulen. Der Unterschied muss aus normalem Sitzabstand sichtbar sein. Aufwand pro Grafikgruppe und Korrekturbedarf dokumentieren. Bei unzuverlässiger Zuordnung bleibt HD+ experimentell.
+## 6. Android-Vorabversion prüfen
 
-## 5. Von der Testszene zur Spielwelt
+- [ ] Deutsche, englische und portugiesische Menüs sowie schmale Fenster ab 320 dp, Querformat und 140 % Schriftgröße im Emulator prüfen. Aktive Grafikoptionen und den Weg zurück zur bisherigen Ansicht im Menü erkennbar machen. (Terra, niedrig) <!-- hd:android-ui emulator -->
+- [ ] Die [Diorama-Testszenen](Tasks.md#5-qualität-und-leistung) mit denselben Spielständen und mehreren Android-Bildgrößen wiederholen. Verhalten bei Speichern, Neustart, Zurückspulen und einem Filterwechsel kontrollieren. (Terra, niedrig) <!-- hd:android-regression game -->
+- [ ] Eine lokale HD-Vorabversion mit SHA-256 und Laufbericht erstellen. Die Installation und den Start im Emulator prüfen. (Luna, niedrig) <!-- hd:android-preview preview -->
 
-| Reihenfolge | Grafikgruppe | Besondere Prüfung |
-|---|---|---|
-| 1 | Wege, Gras, Felsen und Mauern | Wiederholungen und Übergänge zwischen Regionen |
-| 2 | Bäume, Häuser und Innenräume | Verdeckung, Dächer, Türen und wechselnde Ebenen |
-| 3 | [Figuren und Ausrüstung](HD-Figuren.md) | Ankerpunkte, Blickrichtung und vollständige Bewegungsabläufe |
-| 4 | Wasser, Regen, Licht- und Schattenwelt | Animationstakt, Farbwechsel und Transparenz |
-| 5 | Herzen, Gegenstände und Text | Lesbarkeit, deutsche Sonderzeichen, Zeilenumbrüche und Dialogtempo |
-| 6 | Weltkarte und Sonderdarstellungen | Eigener Kartenmodus, Zoom und Position der Markierungen |
+### Später auf dem Pixel 10a
 
-HD-Figuren bleiben separat schaltbar. Paketformat, Koordinaten und Verdeckungslogik möglichst gemeinsam nutzen. Eine vollständige Region mit funktionierenden Übergängen liefert eine bessere Aufwandsschätzung als die Anzahl einzelner Kacheln.
+- [ ] Die Vorabversion auf dem Pixel installieren und dieselben Szenen bei normaler Spielgröße prüfen. Touch, Pausenmenü, Spielstände und Grafikoptionen testen. (selbst am Gerät) <!-- hd:pixel-install manual -->
+- [ ] Je Profil nach kurzer Aufwärmphase zehn Minuten spielen. 60 FPS als Ziel verwenden und Bildzeit, Speicherbedarf, Erwärmung und auffällige Ruckler erfassen. (selbst am Gerät) <!-- hd:pixel-performance manual -->
 
-## 6. Menü, Leistung und Veröffentlichung
+## Messprotokoll
 
-Unter **Einstellungen → Anzeige** und im **Pausenmenü → Bild** die Bildfilter weiterhin direkt erreichbar halten. „Original“, „Diorama“ und „Diorama HD“ als schnelle Auswahl anbieten. „HD+“ bezeichnet die zusätzliche Paketfunktion und wird erst bei verfügbarem, geprüftem Paket angeboten. Aktive Pakete und Rückkehr zur bisherigen Grafik klar anzeigen. Deutsch, Englisch und Portugiesisch sowie schmale Fenster und 140 % Schriftgröße prüfen.
+Pro Emulator-Konfiguration oder Android-Gerät eine Kopie verwenden. Unbekannte Werte als „unbekannt“ markieren. Schärfe im Stand, Flimmern beim Scrollen, sichtbare Bildränder und Lesbarkeit getrennt beurteilen.
 
-Die [Diorama-Testszenen](Tasks.md#5-qualität-und-leistung) mit identischen Spielständen wiederholen. Für das Pixel 10a sind 60 Bilder pro Sekunde bei normalem Tempo das Ziel. Nach einer kurzen Aufwärmphase mindestens zehn Minuten mit Bewegung testen. Durchschnitt, langsame Einzelbilder, Speicher und Erwärmung festhalten. Full HD, WQHD und 4K nur bei tatsächlich verfügbarer Ausgabe bewerten. Simulierte Fenstergrößen als solche kennzeichnen.
+| Umgebung | Eintrag |
+|---|---|
+| Emulator oder Gerät, API-Level, App-Build | Android-Emulator · offen |
+| Fenster, Auflösung und Bildwiederholrate | offen |
+| Grafik-Backend und Geräteprofil | offen |
+| Spielstand und Strecke | Kapitel 2, Ostpalast, Treppe abwärts |
+| Testdauer, Stromversorgung, Erwärmung | offen |
 
-Vor jedem Vorabrelease automatische Tests, Update von der bisherigen Beta und Erhalt von Spielständen, Sprache und Grafikprofilen prüfen. APK mit gleicher App-ID und Signatur sowie höherem Versionscode bauen. Getestete Auflösungen und bekannte Einschränkungen veröffentlichen. Download mit der getesteten Datei vergleichen.
+| Variante | Fenster und Zeichenfläche in px | Spielgröße und Bildausschnitt in px | Filter und Werte | FPS, Bildzeit im 95. Perzentil, Speicher, Ladezeit | Beobachtung und Bilddatei |
+|---|---|---|---|---|---|
+| Diorama 0.2.0 | | | | | |
+| Einpassen oder Pixelgenau | | | | | |
+| Diorama HD | | | | | |
+| HD-Figur | | | | | |
+| HD-Spielwelt | | | | | |
 
-## Einstiegspunkte im Projekt
+**Auswertung:** Gewählte Variante, verbleibende Fehler und nächste Änderung eintragen.
 
-- [AspectRatio.kt](../../app/src/main/java/io/github/doutorraposo/moonpearl/AspectRatio.kt) und [GameActivity.kt](../../app/src/main/java/io/github/doutorraposo/moonpearl/GameActivity.kt) für Formatwahl und Spielstart
-- [OpenGL-Ausgabe](../../external/zelda3/src/opengl.c) und [Android-Anpassungen](../../patches/zelda3/0007-opengl-es-output.patch) für Fenstergröße und Beschnitt
-- [Diorama-Preset](../../app/src/main/assets/shaders/diorama/diorama.glslp) und [Lichtfilter](../../app/src/main/assets/shaders/diorama/lighting.glsl) für den Filtervergleich
-- [Darstellung der Spielebenen](../../external/zelda3/snes/ppu.c) für spätere HD-Pakete. Native Änderungen als [Patches](../../patches/zelda3) pflegen.
+## Workflow starten
+
+Vorausgesetzt sind Python 3, eine angemeldete Codex-CLI und die Android-Buildumgebung des Projekts. Der Workflow sucht Codex im `PATH` und auf macOS auch in der VS-Code-Erweiterung. Mit `--codex` kannst du den Programmpfad direkt angeben. Einmalig ein Android-Emulatorprofil im Android Studio Device Manager anlegen. Mit `--avd` startet und beendet der Workflow dieses Profil bei Bedarf. Einen bereits laufenden Emulator kannst du mit `--emulator emulator-5554` auswählen.
+
+```sh
+python3 scripts/hd_workflow.py --plan
+python3 scripts/hd_workflow.py --avd MoonPearlQA --assets ../zelda3_assets.dat
+```
+
+`--plan` zeigt die Reihenfolge und Modellwahl ohne Modellaufrufe. Verwende bei `--avd` den Namen deines Emulatorprofils. `--assets` verweist auf eigene lokale Spieldaten und wird nur für Spielszenen benötigt, wenn sie in der Preview-App noch fehlen. Du kannst sie auch über die App im Emulator importieren.
+
+Der Workflow arbeitet im aktuellen Entwicklungscheckout in der Reihenfolge der Checkliste. Den abschließenden Gradle-Build und die Unit-Tests führt der Runner außerhalb der Codex-Sandbox aus. Ein Häkchen setzt er erst nach erfolgreicher Prüfung. Bei Szenen- und UI-Aufgaben stellt der Runner den laufenden Emulator bereit. Codex führt die jeweilige Prüfung aus und legt eine Aufnahme ab. Laufberichte, Prüfaufnahmen, APKs und Prüfsummen liegen unter `build/hd-workflow/`. Die **Moon Pearl HD Preview** hat eine eigene App-ID und eigene Spieldaten. Installationen, Commits, Pushes und Veröffentlichungen auf externen Zielen erfolgen separat.
+
+Mit `--max-tasks 1` kannst du einen Schritt einzeln ausführen. `--token-budget 100000` setzt eine Schwelle für ungecachte Input-Tokens plus Output-Tokens eines Aufrufs. Der Runner weist gecachte Input-Tokens separat aus. Die Schwelle wird nach jeder Aufgabe geprüft, sodass der letzte Schritt sie überschreiten kann. Bei einem Fehler bleiben der aktuelle Arbeitsstand und die Protokolle erhalten. Ein neuer Aufruf setzt beim ersten offenen Automatikpunkt fort. Die späteren Geräteabnahmen kannst du direkt hier abhaken.
+
+## Einstiegspunkte im Code
+
+- Formatwahl und Spielstart über [AspectRatio.kt](../../app/src/main/java/io/github/doutorraposo/moonpearl/AspectRatio.kt) und [GameActivity.kt](../../app/src/main/java/io/github/doutorraposo/moonpearl/GameActivity.kt).
+- Fenstergröße und Beschnitt in der [OpenGL-Ausgabe](../../external/zelda3/src/opengl.c) und im [Android-Patch](../../patches/zelda3/0007-opengl-es-output.patch).
+- Filtervergleich mit dem [Diorama-Preset](../../app/src/main/assets/shaders/diorama/diorama.glslp) und dem [Lichtfilter](../../app/src/main/assets/shaders/diorama/lighting.glsl).
+- Figurenvorschau in [LinkSprites.kt](../../app/src/main/java/io/github/doutorraposo/moonpearl/LinkSprites.kt), Posen in [player_oam.c](../../external/zelda3/src/player_oam.c) sowie Ebenen und Verdeckung in [ppu.c](../../external/zelda3/snes/ppu.c). Native Änderungen im Ordner [patches/zelda3](../../patches/zelda3) pflegen.

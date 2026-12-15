@@ -92,8 +92,9 @@ android {
     buildTypes {
         debug {
             // Installs next to the release build, so testing never wipes the real saves.
-            applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "Moon Pearl debug")
+            val hdPreview = providers.gradleProperty("hdPreview").orNull == "true"
+            applicationIdSuffix = if (hdPreview) ".hdpreview" else ".debug"
+            resValue("string", "app_name", if (hdPreview) "Moon Pearl HD Preview" else "Moon Pearl debug")
         }
         release {
             // The fork's earlier APKs shipped with the debug package ID.

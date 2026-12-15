@@ -228,6 +228,9 @@
     <string name="shader_omniscale">OmniScale</string>
     <string name="shader_omniscale_desc">Suaviza a pixel art mantendo os contornos nítidos.</string>
     <string name="shader_diorama">Diorama</string>
+    <string name="shader_diorama_2x">Diorama 2×</string>
+    <string name="shader_diorama_4x">Diorama 4×</string>
+    <string name="shader_diorama_stage_desc">Comparação do Diorama com resolução intermediária fixa.</string>
     <string name="diorama_smooth">Suavização de bordas</string>
     <string name="diorama_color">Intensidade das cores</string>
     <string name="diorama_bloom">Brilho difuso</string>
@@ -301,4 +304,6 @@
     <string name="hold_speed_desc">Vale para o botão de avanço rápido na tela e, se escolhido abaixo, para o L3. O menu define a velocidade que fica.</string>
     <string name="l3_hold">L3 acelera enquanto estiver pressionado</string>
     <string name="l3_hold_desc">Desligado: cada toque no L3 alterna a velocidade (1×, 2×, 3×, máx).</string>
+    <string name="shader_diorama_hd">Diorama HD</string>
+    <string name="shader_diorama_hd_desc">Suavização 4×, nitidez suave e iluminação em meia resolução.</string>
 </resources>

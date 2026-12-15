@@ -1,0 +1,85 @@
+--- a/src/glsl_shader.c
++++ b/src/glsl_shader.c
+@@ -620,26 +620,39 @@
+     }
+ 
+     if (!last_pass) {
+-      // output to a texture
+-      glBindTexture(GL_TEXTURE_2D, p->gl_texture);
+-      if (g_glsl_opengl_es) {
+-        if (p->srgb_framebuffer)
+-          glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+-        else if (p->float_framebuffer)
+-          glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, p->width, p->height, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+-        else
+-          glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+-      } else if (p->srgb_framebuffer) {
++      // Keep the attachment between frames. Redefine its storage when the pass size changes.
++      if (!p->width)
++        p->width = 1;
++      if (!p->height)
++        p->height = 1;
++      glBindFramebuffer(GL_FRAMEBUFFER, p->gl_fbo);
++      if (p->width != p->target_width || p->height != p->target_height) {
++        glBindTexture(GL_TEXTURE_2D, p->gl_texture);
++        if (g_glsl_opengl_es) {
++          if (p->srgb_framebuffer)
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++          else if (p->float_framebuffer)
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, p->width, p->height, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
++          else
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++        } else if (p->srgb_framebuffer) {
++          glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_INT_8_8_8_8, NULL);
++        } else {
++          glTexImage2D(GL_TEXTURE_2D, 0, p->float_framebuffer ? GL_RGBA32F : GL_RGBA,
++                       p->width, p->height, 0, GL_RGBA,
++                       p->float_framebuffer ? GL_FLOAT : GL_UNSIGNED_INT_8_8_8_8, NULL);
++        }
++        if (!p->target_width)
++          glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->gl_texture, 0);
++        p->target_width = p->width;
++        p->target_height = p->height;
++#ifdef __ANDROID__
++        p->target_allocations++;
++#endif
++      }
++      if (p->srgb_framebuffer && !g_glsl_opengl_es)
+         glEnable(GL_FRAMEBUFFER_SRGB);
+-        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_INT_8_8_8_8, NULL);
+-      } else {
+-        glTexImage2D(GL_TEXTURE_2D, 0, p->float_framebuffer ? GL_RGBA32F : GL_RGBA,
+-                     p->width, p->height, 0, GL_RGBA,
+-                     p->float_framebuffer ? GL_FLOAT : GL_UNSIGNED_INT_8_8_8_8, NULL);
+-      }
+       glViewport(0, 0, p->width, p->height);
+-      glBindFramebuffer(GL_FRAMEBUFFER, p->gl_fbo);
+-      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->gl_texture, 0);
+     } else {
+       // output to screen
+       glBindFramebuffer(GL_FRAMEBUFFER, previous_framebuffer);
+@@ -651,6 +664,11 @@
+     uint filter = p->filter ? p->filter : (last_pass && g_config.linear_filtering) ? GL_LINEAR : GL_NEAREST;
+ #ifdef __ANDROID__
+     extern bool g_render_diagnostic_sample;
++    if (g_render_diagnostic_sample && !last_pass) {
++      size_t bytes_per_pixel = !p->srgb_framebuffer && p->float_framebuffer ? 8 : 4;
++      printf("baseline-render shader_target=%d allocations=%u payload_bytes=%zu\n",
++             pass, p->target_allocations, (size_t)p->width * p->height * bytes_per_pixel);
++    }
+     if (g_render_diagnostic_sample)
+       printf("baseline-render shader_pass=%d input_px=%dx%d target=%s target_px=%dx%d mag=%s min=%s%s\n",
+              pass, p[-1].width, p[-1].height, last_pass ? "viewport" : "texture",
+--- a/src/glsl_shader.h
++++ b/src/glsl_shader.h
+@@ -49,6 +49,10 @@
+   uint filter;
+   uint gl_texture;
+   uint16 width, height;
++  uint16 target_width, target_height;
++#ifdef __ANDROID__
++  unsigned target_allocations;
++#endif
+   GlslUniforms unif;
+ } GlslPass;
+ 

@@ -113,13 +113,14 @@ fun ShaderSettings(ini: Ini, gameDir: File, edit: (Ini.() -> Unit) -> Unit) {
     if (!openGl) return
     Hint(stringResource(R.string.filter_gpu_hint), Modifier.padding(horizontal = 4.dp))
     Section(R.string.filter_shaders) {
-        for (b in Shaders.Builtin.entries) {
-            ChoiceRow(stringResource(b.label), stringResource(b.description), current == Shaders.Choice.Shader(b.path)) {
-                choose(Shaders.Choice.Shader(b.path))
+        for (b in Shaders.availableBuiltins) {
+            val choice = Shaders.Choice.Shader(b.path)
+            ChoiceRow(stringResource(b.label), stringResource(b.description), current == choice) {
+                choose(choice)
             }
-            if (b == Shaders.Builtin.DIORAMA && current == Diorama.choice) {
-                DioramaControls(gameDir, live = false)
-            }
+        }
+        if (Diorama.appliesTo(current)) {
+            DioramaControls(gameDir)
         }
     }
     Section(R.string.filter_imported) {
@@ -149,7 +150,7 @@ fun ShaderSettings(ini: Ini, gameDir: File, edit: (Ini.() -> Unit) -> Unit) {
 }
 
 @Composable
-private fun ChoiceRow(label: String, description: String?, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(label: String, description: String?, selected: Boolean, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(label) },
         supportingContent = description?.let { { Text(it) } },

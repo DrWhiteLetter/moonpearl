@@ -1,0 +1,187 @@
+--- a/src/config.h
++++ b/src/config.h
+@@ -112,5 +112,8 @@
+ extern Config g_config;
+ 
+ void ParseConfigFile(const char *filename);
++#ifdef __ANDROID__
++void ZeldaSetAndroidGameWidth(int game_width);
++#endif
+ int FindCmdForSdlKey(SDL_Keycode code, SDL_Keymod mod);
+ int FindCmdForGamepadButton(int button, uint32 modifiers);
+--- a/src/config.c
++++ b/src/config.c
+@@ -14,6 +14,18 @@
+ };
+ 
+ Config g_config;
++
++#ifdef __ANDROID__
++#define ANDROID_ASPECT_FEATURES (kFeatures0_ExtendScreen64 | kFeatures0_WidescreenVisualFixes)
++static uint32 g_android_aspect_features = ANDROID_ASPECT_FEATURES;
++
++void ZeldaSetAndroidGameWidth(int game_width) {
++  g_config.extended_aspect_ratio = (game_width - 256) / 2;
++  g_config.features0 &= ~ANDROID_ASPECT_FEATURES;
++  if (g_config.extended_aspect_ratio)
++    g_config.features0 |= g_android_aspect_features;
++}
++#endif
+ 
+ #define REMAP_SDL_KEYCODE(key) ((key) & SDLK_SCANCODE_MASK ? kKeyMod_ScanCode : 0) | (key) & (kKeyMod_ScanCode - 1)
+ #define _(x) REMAP_SDL_KEYCODE(x)
+@@ -445,6 +457,10 @@
+         else
+           return false;
+       }
++#ifdef __ANDROID__
++      g_android_aspect_features = (nospr ? 0 : kFeatures0_ExtendScreen64) |
++                                  (novis ? 0 : kFeatures0_WidescreenVisualFixes);
++#endif
+       if (g_config.extended_aspect_ratio && !nospr)
+         g_config.features0 |= kFeatures0_ExtendScreen64;
+       if (g_config.extended_aspect_ratio && !novis)
+--- a/src/main.c
++++ b/src/main.c
+@@ -278,16 +278,43 @@
+ static SDL_Rect g_sdl_renderer_rect;
+ 
+ #ifdef __ANDROID__
++static bool g_android_auto_format;
++
++static int AndroidPreferredGameWidth(int width, int height) {
++  return MoonPearlGameWidthForDrawable(width, height, g_snes_height, 256 + kPpuExtraLeftRight * 2);
++}
++
++static void AndroidSelectGameFormat(SDL_Window *window) {
++  const char *logical_size_mode = SDL_GetHint(SDL_HINT_RENDER_LOGICAL_SIZE_MODE);
++  g_android_auto_format = logical_size_mode && SDL_strcasecmp(logical_size_mode, "overscan") == 0;
++  if (g_android_auto_format) {
++    // On Android the created SDL window tracks the SurfaceView buffer in pixels.
++    int width = 0, height = 0;
++    SDL_GetWindowSizeInPixels(window, &width, &height);
++    int preferred_width = AndroidPreferredGameWidth(width, height);
++    if (preferred_width != 0) {
++      ZeldaSetAndroidGameWidth(preferred_width);
++      g_snes_width = preferred_width;
++    }
++  }
++}
++
+ MoonPearlViewport ZeldaGetAndroidViewport(int width, int height) {
+-  if (g_config.ignore_aspect_ratio)
++  int preferred_width = g_android_auto_format ? AndroidPreferredGameWidth(width, height) : g_snes_width;
++  bool restart_required = preferred_width != 0 && preferred_width != g_snes_width;
++  if (g_render_diagnostic_sample)
++    printf("baseline-render active_game=%dx%d preferred_game_width=%d restart_required=%d\n",
++           g_snes_width, g_snes_height, preferred_width, restart_required);
++
++  // The PPU and textures keep the format selected at startup.
++  if (!restart_required && g_config.ignore_aspect_ratio)
+     return (MoonPearlViewport){0, 0, width, height};
+ 
+   MoonPearlScaleMode mode = g_config.scaling_mode;
+-  if (mode == kMoonPearlScaleDefault) {
+-    // The existing Android fill-screen preference supplies the default.
+-    const char *hint = SDL_GetHint(SDL_HINT_RENDER_LOGICAL_SIZE_MODE);
+-    mode = hint && SDL_strcasecmp(hint, "overscan") == 0 ? kMoonPearlScaleFill : kMoonPearlScaleFit;
+-  }
++  if (restart_required)
++    mode = kMoonPearlScaleFit;
++  else if (mode == kMoonPearlScaleDefault)
++    mode = g_android_auto_format ? kMoonPearlScaleFill : kMoonPearlScaleFit;
+   // Enhanced Mode 7 can render a 4x texture. Scale using logical game pixels
+   // so switching to that texture does not change the picture's geometry.
+   return MoonPearlCalculateViewport(width, height, g_snes_width, g_snes_height, mode);
+@@ -451,13 +478,8 @@
+   LoadLinkGraphics();
+ 
+   ZeldaInitialize();
+-  g_zenv.ppu->extraLeftRight = UintMin(g_config.extended_aspect_ratio, kPpuExtraLeftRight);
+   g_snes_width = (g_config.extended_aspect_ratio * 2 + 256);
+   g_snes_height = (g_config.extend_y ? 240 : 224);
+-
+-
+-  // Delay actually setting those features in ram until any snapshots finish playing.
+-  g_wanted_zelda_features = g_config.features0;
+ 
+   g_ppu_render_flags = g_config.new_renderer * kPpuRenderFlags_NewRenderer |
+                        g_config.enhanced_mode7 * kPpuRenderFlags_4x4Mode7 |
+@@ -513,7 +535,12 @@
+ #ifdef __ANDROID__
+   if (g_render_diagnostic)
+     printf("baseline-render requested_window=%dx%d\n", window_width, window_height);
+-#endif
++  AndroidSelectGameFormat(window);
++#endif
++  g_zenv.ppu->extraLeftRight = UintMin(g_config.extended_aspect_ratio, kPpuExtraLeftRight);
++  // Delay actually setting those features in ram until any snapshots finish playing.
++  g_wanted_zelda_features = g_config.features0;
++
+   SDL_SetWindowHitTest(window, HitTestCallback, NULL);
+ 
+   if (!g_renderer_funcs.Initialize(window))
+@@ -566,8 +593,19 @@
+ 
+   while(running) {
+     g_main_loop_count++;
++    bool surface_redraw = false;
+     while(SDL_PollEvent(&event)) {
+       switch(event.type) {
++#ifdef __ANDROID__
++      case SDL_APP_DIDENTERFOREGROUND:
++        surface_redraw = true;
++        break;
++      case SDL_WINDOWEVENT:
++        if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
++            event.window.event == SDL_WINDOWEVENT_EXPOSED)
++          surface_redraw = true;
++        break;
++#endif
+       case SDL_CONTROLLERDEVICEADDED:
+         OpenOneGamepad(event.cdevice.which);
+         break;
+@@ -618,21 +656,16 @@
+         SDL_PauseAudioDevice(device, audiopaused);
+     }
+ 
+-    bool redraw = ApplyPendingImageFilter();
++    bool filter_changed = ApplyPendingImageFilter();
+     extern bool OpenGLRenderer_ApplyDiorama(void);
+-    if ((OpenGLRenderer_ApplyDiorama() || redraw) && (g_paused || rewinding))
+-      DrawPpuFrameWithPerf();
+-
+-    if (rewinding) {
+-      if (rewinding == 2)
++    bool diorama_changed = OpenGLRenderer_ApplyDiorama();
++
++    if (g_paused || rewinding) {
++      // Refresh a paused scene from the current drawable without advancing the game.
++      if (surface_redraw || filter_changed || diorama_changed || rewinding == 2)
+         DrawPpuFrameWithPerf();
+-      else
++      if (rewinding != 2)
+         SDL_Delay(16);
+-      continue;
+-    }
+-
+-    if (g_paused) {
+-      SDL_Delay(16);
+       continue;
+     }
+ 
+@@ -650,11 +683,12 @@
+ 
+     frameCtr++;
+ 
+-    if ((g_turbo ^ (is_replay & g_replay_turbo)) && (frameCtr & (g_turbo ? 0xf : 0x7f)) != 0) {
++    if (!surface_redraw && (g_turbo ^ (is_replay & g_replay_turbo)) &&
++        (frameCtr & (g_turbo ? 0xf : 0x7f)) != 0) {
+       continue;
+     }
+     // Like turbo, but at a fixed rate: draw (and pace) only every g_speed-th frame.
+-    if (g_speed > 1 && frameCtr % g_speed != 0) {
++    if (!surface_redraw && g_speed > 1 && frameCtr % g_speed != 0) {
+       continue;
+     }
+ 

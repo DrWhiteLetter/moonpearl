@@ -1,6 +1,6 @@
 # Moon Pearl – Umsetzungsplan für den Diorama-Modus
 
-Zielversion **0.2.0** · [Aufgaben und Testliste](Tasks.md) · [Weiterentwicklung: HD-Figuren](HD-Figuren.md) · [HD-Grafik für die gesamte Spielwelt](HD-Grafik.md)
+Zielversion **0.2.0** · [Aufgaben und Testliste](Tasks.md) · [Arbeitsplan für HD-Grafik und HD-Figuren](HD-Grafik.md)
 
 Der optionale Bildfilter soll der Spielwelt den Charakter einer kleinen, warm beleuchteten Miniatur geben. Runde Konturen, sanftes Licht und eine leichte Unschärfe am oberen und unteren Rand sollen diesen Eindruck erzeugen. Die Spielfläche in der Mitte, Dialoge und Statusanzeigen sollen gut lesbar bleiben.
 
