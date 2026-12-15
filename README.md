@@ -166,6 +166,11 @@ the signed APK (version taken from the tag) and publishes a GitHub release. It n
 repository secrets `MOONPEARL_KEYSTORE_BASE64`, `MOONPEARL_KEYSTORE_PASSWORD`,
 `MOONPEARL_KEY_ALIAS` and `MOONPEARL_KEY_PASSWORD`.
 
+The Diorama fork builds its 0.2.0 APK with
+`./gradlew testDebugUnitTest assembleRelease -PforkUpgrade=true -PversionName=0.2.0 -PversionCode=200`.
+The flag keeps the package ID of the fork's earlier APKs. Use the same signing key as those APKs
+to allow Android to install the release as an update.
+
 ## How it fits together
 
 zelda3 is pinned as a git submodule and left untouched. The few changes the game code needs

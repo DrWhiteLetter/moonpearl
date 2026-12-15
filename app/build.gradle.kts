@@ -96,6 +96,10 @@ android {
             resValue("string", "app_name", "Moon Pearl debug")
         }
         release {
+            // The fork's earlier APKs shipped with the debug package ID.
+            if (providers.gradleProperty("forkUpgrade").orNull == "true") {
+                applicationIdSuffix = ".debug"
+            }
             resValue("string", "app_name", "Moon Pearl")
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
