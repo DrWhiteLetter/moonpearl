@@ -1,6 +1,6 @@
 # Moon Pearl – Aufgaben für den Diorama-Modus
 
-[Zum Umsetzungsplan](Umsetzungsplan.md) · Zielversion **0.2.0**
+[Zum Umsetzungsplan](Umsetzungsplan.md) · Zielversion **0.2.0** · [Weiterentwicklung: HD-Figuren](HD-Figuren-Tasks.md) · [HD-Grafik für die gesamte Spielwelt](HD-Grafik-Tasks.md)
 
 ## 0.2.0-alpha
 
