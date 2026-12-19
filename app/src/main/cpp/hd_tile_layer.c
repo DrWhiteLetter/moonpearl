@@ -1211,6 +1211,7 @@ static HdTileRegistry g_reg;
 static bool g_reg_loaded;
 static HdTileFrameState g_frame;
 static HdTileSceneGroup g_active_scene = kHdScene_None;
+static bool g_tile_enabled = true;
 static bool g_tile_active;
 static bool g_force_blank;
 static float g_brightness = 1.0f;
@@ -1284,6 +1285,18 @@ static void EnsureProvBuffer(int w, int h) {
   g_prov_h = g_prov_buf ? h : 0;
 }
 
+void HdTile_SetEnabled(bool enabled) {
+  g_tile_enabled = enabled;
+  if (!enabled) {
+    g_tile_active = false;
+    g_prov_dirty = false;
+  }
+}
+
+bool HdTile_IsEnabled(void) {
+  return g_tile_enabled;
+}
+
 void HdTile_SyncFrame(const HdTileFrameState *state) {
   if (!state) return;
   g_frame = *state;
@@ -1308,7 +1321,7 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   bool gl_ok = true;
 #endif
 
-  g_tile_active = gl_ok && g_reg_loaded && g_reg.entry_count > 0 &&
+  g_tile_active = g_tile_enabled && gl_ok && g_reg_loaded && g_reg.entry_count > 0 &&
                   !g_force_blank && g_brightness > 0.001f &&
                   (g_active_scene == kHdScene_OverworldLightWorld ||
                    g_active_scene == kHdScene_IndoorLinksHouse ||

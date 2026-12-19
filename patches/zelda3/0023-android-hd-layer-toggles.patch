@@ -1,0 +1,56 @@
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -458,6 +458,39 @@
+     SDL_SetTextureScaleMode(g_texture, g_config.linear_filtering ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+   return true;
+ }
++
++#ifdef __ANDROID__
++#include "hd_tile_layer.h"
++#include "hd_sprite_layer.h"
++
++static SDL_SpinLock g_hd_layers_lock;
++static bool g_hd_layers_pending;
++static bool g_hd_world_tiles_enabled = true;
++static bool g_hd_sprites_enabled = true;
++
++void ZeldaSetHdLayers(bool world_tiles, bool sprites) {
++  SDL_AtomicLock(&g_hd_layers_lock);
++  g_hd_world_tiles_enabled = world_tiles;
++  g_hd_sprites_enabled = sprites;
++  g_hd_layers_pending = true;
++  SDL_AtomicUnlock(&g_hd_layers_lock);
++}
++
++static bool ApplyPendingHdLayers(void) {
++  if (!g_hd_layers_pending)
++    return false;
++  SDL_AtomicLock(&g_hd_layers_lock);
++  g_hd_layers_pending = false;
++  bool world_tiles = g_hd_world_tiles_enabled;
++  bool sprites = g_hd_sprites_enabled;
++  SDL_AtomicUnlock(&g_hd_layers_lock);
++  HdTile_SetEnabled(world_tiles);
++  HdSprite_SetEnabled(sprites);
++  return true;
++}
++#else
++static inline bool ApplyPendingHdLayers(void) { return false; }
++#endif
+ 
+ #undef main
+ int main(int argc, char** argv) {
+@@ -658,10 +691,11 @@
+     bool filter_changed = ApplyPendingImageFilter();
+     extern bool OpenGLRenderer_ApplyDiorama(void);
+     bool diorama_changed = OpenGLRenderer_ApplyDiorama();
++    bool hd_layers_changed = ApplyPendingHdLayers();
+ 
+     if (g_paused || rewinding) {
+       // Refresh a paused scene from the current drawable without advancing the game.
+-      if (surface_redraw || filter_changed || diorama_changed || rewinding == 2)
++      if (surface_redraw || filter_changed || diorama_changed || hd_layers_changed || rewinding == 2)
+         DrawPpuFrameWithPerf();
+       if (rewinding != 2)
+         SDL_Delay(16);

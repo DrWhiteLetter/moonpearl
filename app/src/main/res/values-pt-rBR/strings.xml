@@ -306,4 +306,11 @@
     <string name="l3_hold_desc">Desligado: cada toque no L3 alterna a velocidade (1×, 2×, 3×, máx).</string>
     <string name="shader_diorama_hd">Diorama HD</string>
     <string name="shader_diorama_hd_desc">Suavização 4×, nitidez suave e iluminação em meia resolução.</string>
+    <string name="hd_graphics_section">Gráficos HD</string>
+    <string name="hd_world_tiles">Mundo HD (Tilesets)</string>
+    <string name="hd_world_tiles_desc">Usa blocos HD 4× no mapa e nas dungeons; desligue para voltar ao SNES clássico.</string>
+    <string name="hd_sprites">Personagens HD</string>
+    <string name="hd_sprites_desc">Usa sprites HD 4× para o Link; volta com segurança ao gráfico clássico ou .zspr.</string>
+    <string name="hd_sprites_zspr_note">Um sprite .zspr personalizado está ativo e tem prioridade sobre Personagens HD.</string>
+    <string name="hd_layers_sdl_note">Saída SDL ativa: os gráficos clássicos serão exibidos até ativar a saída OpenGL.</string>
 </resources>

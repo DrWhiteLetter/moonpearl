@@ -330,7 +330,7 @@ private fun GameMenu(
                     }
                     MenuTab.CHEATS -> CheatsTab(prefs)
                     // At the right edge, so the middle of the game (where Link is) stays in view.
-                    MenuTab.IMAGE -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { ImageTab() }
+                    MenuTab.IMAGE -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { ImageTab(prefs) }
                     MenuTab.CHAPTERS -> Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(
                             stringResource(R.string.menu_chapters_hint),
@@ -424,13 +424,15 @@ private fun SlotCard(slot: SaveStates.Slot, onSave: () -> Unit, onLoad: () -> Un
  * game is caught the same way as at startup (Shaders.markGameStart).
  */
 @Composable
-private fun ImageTab() {
+private fun ImageTab(prefs: AppPrefs) {
     val context = LocalContext.current
     val data = remember { GameData(context) }
     var ini by remember { mutableStateOf(data.readIni()) }
     var imported by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(Unit) { imported = withContext(Dispatchers.IO) { Shaders.imported(data.dir) } }
     var diorama by remember { mutableStateOf(Diorama.load(data.dir)) }
+    var hdLayers by remember { mutableStateOf(HdLayers.load(data.dir)) }
+    val hasCustomZspr = remember(ini) { LinkSprites(data.dir).selected(ini) != null }
     val current = Shaders.current(ini)
     // The game picked its output at startup; switching it takes a restart.
     val openGl = Shaders.usesOpenGl(ini)
@@ -448,6 +450,21 @@ private fun ImageTab() {
     val panel = Color(0xD90B0F0C)
     Column(Modifier.width(280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val shape = RoundedCornerShape(12.dp)
+        @Composable
+        fun hdSwitch(label: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+            ListItem(
+                headlineContent = { Text(label) },
+                supportingContent = { Text(description, style = MaterialTheme.typography.bodySmall) },
+                trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(panel)
+                    .focusRing(shape)
+                    .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+            )
+        }
         @Composable
         fun row(label: String, choice: Shaders.Choice) {
             val selected = current == choice
@@ -467,13 +484,31 @@ private fun ImageTab() {
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        hdSwitch(
+            label = stringResource(R.string.hd_world_tiles),
+            description = stringResource(R.string.hd_world_tiles_desc),
+            checked = hdLayers.worldTilesEnabled,
+        ) { enabled ->
+            prefs.hdWorldTilesEnabled = enabled
+            hdLayers = hdLayers.withWorldTiles(enabled)
+            hdLayers.syncNative()
+        }
+        hdSwitch(
+            label = stringResource(R.string.hd_sprites),
+            description = stringResource(if (hasCustomZspr) R.string.hd_sprites_zspr_note else R.string.hd_sprites_desc),
+            checked = hdLayers.spritesEnabled,
+        ) { enabled ->
+            prefs.hdSpritesEnabled = enabled
+            hdLayers = hdLayers.withSprites(enabled)
+            hdLayers.syncNative()
+        }
         row(stringResource(R.string.filter_sharp), Shaders.Choice.Sharp)
         row(stringResource(R.string.filter_smooth), Shaders.Choice.Smooth)
         if (!openGl) {
             Text(
-                stringResource(R.string.menu_image_sdl),
+                stringResource(R.string.menu_image_sdl) + "\n" + stringResource(R.string.hd_layers_sdl_note),
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.background(panel, shape).padding(12.dp),
+                modifier = Modifier.fillMaxWidth().background(panel, shape).padding(12.dp),
             )
             return@Column
         }

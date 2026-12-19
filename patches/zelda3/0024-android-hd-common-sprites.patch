@@ -1,0 +1,57 @@
+diff --git a/snes/ppu.c b/snes/ppu.c
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -1034,7 +1034,7 @@
+   // Render main screen
+   PpuDrawBackgrounds(ppu, y, false);
+ #ifdef __ANDROID__
+-  if (HdSprite_LineHasLink()) {
++  if (HdSprite_LineHasAny()) {
+     HdSprite_ResolveLineMask((int)(y - 1), 256 + ppu->extraLeftRight * 2,
+                              kPpuExtraLeftRight - ppu->extraLeftRight,
+                              ppu->bgBuffers[0].data);
+@@ -1485,7 +1485,7 @@
+     spritesLeft = tilesLeft = 1024;
+   int tilesLeftOrg = tilesLeft;
+ #ifdef __ANDROID__
+-  bool hd_spr_active = HdSprite_IsLinkActive();
++  bool hd_spr_active = HdSprite_IsAnyActive();
+ #endif
+ 
+   do {
+diff --git a/src/zelda_rtl.c b/src/zelda_rtl.c
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -283,6 +283,32 @@
+     }
+     HdTile_SyncFrame(&ts);
+   }
++  {
++    HdCommonFrameInput cs;
++    memset(&cs, 0, sizeof(cs));
++    cs.enabled = true;
++    cs.main_mod = main_module_index;
++    cs.sub_mod = submodule_index;
++    cs.saved_mod = saved_module_for_menu;
++    cs.inidisp = INIDISP_copy;
++    cs.extra_lr = g_zenv.ppu->extraLeftRight;
++    cs.snes_w = snes_w;
++    cs.snes_h = snes_h;
++    cs.bank_spr_gfx[0] = 0;
++    cs.bank_spr_gfx[1] = misc_sprites_graphics_index;
++    cs.bank_spr_gfx[2] = (main_module_index != 1) ? 6 : 94;
++    cs.bank_spr_gfx[3] = (main_module_index != 1) ? 7 : 95;
++    cs.bank_spr_gfx[4] = sprite_gfx_subset_0;
++    cs.bank_spr_gfx[5] = sprite_gfx_subset_1;
++    cs.bank_spr_gfx[6] = sprite_gfx_subset_2;
++    cs.bank_spr_gfx[7] = sprite_gfx_subset_3;
++    cs.oam = g_zenv.ppu->oam;
++    cs.obj_size = g_zenv.ppu->objSize;
++    cs.obj_tile_adr1 = g_zenv.ppu->objTileAdr1;
++    cs.obj_tile_adr2 = g_zenv.ppu->objTileAdr2;
++    cs.cgram = g_zenv.ppu->cgram;
++    HdSprite_SyncCommonFrame(&cs);
++  }
+   HdSprite_PrepareMask(snes_w, snes_h);
+ #endif
+   PpuBeginDrawing(g_zenv.ppu, pixel_buffer, pitch, render_flags);

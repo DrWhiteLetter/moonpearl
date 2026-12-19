@@ -431,6 +431,27 @@ static void TestLightingParamsAndLifecycle(void) {
   assert(!HdTile_DidCompositePostXbr());
 }
 
+static void TestEnableDisableToggleAndSync(void) {
+  assert(HdTile_IsEnabled());
+  HdTile_SetEnabled(false);
+  assert(!HdTile_IsEnabled());
+  assert(!HdTile_IsActive());
+
+  HdTileFrameState fs;
+  memset(&fs, 0, sizeof(fs));
+  fs.main_mod = 9;
+  fs.main_tile_theme = 0x20;
+  fs.overworld_screen = 0x2c;
+  fs.inidisp = 0x0f;
+  fs.snes_w = 256;
+  fs.snes_h = 224;
+  HdTile_SyncFrame(&fs);
+  assert(!HdTile_IsActive());
+
+  HdTile_SetEnabled(true);
+  assert(HdTile_IsEnabled());
+}
+
 static void TestAnimationsAndDynamicPropTransitions(void) {
   HdTileRegistry reg;
   HdTile_RegistryInit(&reg);
@@ -576,6 +597,7 @@ int main(void) {
   TestCompositeModeSelection();
   TestMaterialAndTileMeanHelpers();
   TestLightingParamsAndLifecycle();
+  TestEnableDisableToggleAndSync();
   TestAnimationsAndDynamicPropTransitions();
   printf("hd_tile_layer_test: ALL PASSED\n");
   return 0;

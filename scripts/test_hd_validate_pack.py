@@ -102,7 +102,24 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
         self.assertEqual(res.terrain_tile_count, 280)
+        self.assertEqual(res.sprite_sheet_count, 13)
         self.assertEqual(res.alpha_metrics["hud_items"]["halo_pixels"], 0)
+        self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
+        for spr_id in (
+            "spr_000_items_weapons",
+            "spr_001_ow_drops_bushes_lw",
+            "spr_006_drops_bushes_a",
+            "spr_007_drops_bushes_b",
+            "spr_019_green_knife_guard",
+            "spr_070_red_knight",
+            "spr_071_uncle_priest_knights",
+            "spr_072_palace_guard",
+            "spr_073_soldier_bodies",
+            "spr_074_villagers_kakariko",
+            "spr_080_old_woman_villagers",
+            "spr_081_uncle_house",
+        ):
+            self.assertEqual(res.alpha_metrics[spr_id]["halo_pixels"], 0, f"{spr_id} halo")
         self.assertIn("ow_grass", res.seam_metrics)
         self.assertIn("ow_water", res.seam_metrics)
         self.assertIn("ow_water_shallow", res.seam_metrics)
@@ -297,6 +314,128 @@ class TestHdValidatePack(unittest.TestCase):
             res = validator.validate_pack(root)
             self.assertFalse(res.ok)
             self.assertTrue(any("missing PNG" in e for e in res.errors))
+
+    def test_valid_sprite_sheet_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            make_png(root / "sprites/link_core.png", 512, 384, make_clean_cutout_sheet(512, 384))
+            m["sprites"] = [
+                {
+                    "id": "link_core",
+                    "path": "sprites/link_core.png",
+                    "cols": 4,
+                    "rows": 3,
+                    "cell_size": [128, 128],
+                    "alpha_cutout": True,
+                }
+            ]
+            m["max_total_decoded_bytes"] = 2 * 1024 * 1024
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertTrue(res.ok, f"Expected valid sprite sheet pack: {res.errors}")
+            self.assertEqual(res.sprite_sheet_count, 1)
+            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 * 2 + 512 * 384 * 4)
+            self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
+
+    def test_sprite_sheet_wrong_dims_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            make_png(root / "sprites/link_core.png", 256, 192, make_clean_cutout_sheet(256, 192))
+            m["sprites"] = [
+                {
+                    "id": "link_core",
+                    "path": "sprites/link_core.png",
+                    "cols": 4,
+                    "rows": 3,
+                    "cell_size": [128, 128],
+                    "alpha_cutout": True,
+                }
+            ]
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("512x384" in e for e in res.errors))
+
+    def test_sprite_sheet_alpha_halo_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            buf = make_clean_cutout_sheet(128, 128)
+            for x in range(16, 112):
+                i = (16 * 128 + x) * 4
+                buf[i:i + 4] = bytes((255, 255, 255, 110))
+            make_png(root / "sprites/link_core.png", 128, 128, buf)
+            m["sprites"] = [
+                {
+                    "id": "link_core",
+                    "path": "sprites/link_core.png",
+                    "cols": 1,
+                    "rows": 1,
+                    "cell_size": [128, 128],
+                    "alpha_cutout": True,
+                }
+            ]
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("alpha halo" in e for e in res.errors))
+
+    def test_sprite_sheet_budget_exceeded_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            make_png(root / "sprites/link_core.png", 512, 384, make_clean_cutout_sheet(512, 384))
+            m["sprites"] = [
+                {
+                    "id": "link_core",
+                    "path": "sprites/link_core.png",
+                    "cols": 4,
+                    "rows": 3,
+                    "cell_size": [128, 128],
+                    "alpha_cutout": True,
+                }
+            ]
+            m["max_total_decoded_bytes"] = 65536
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("max_total_decoded_bytes" in e for e in res.errors))
+
+    def test_sprite_sheet_duplicate_spr_gfx_id_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            make_png(root / "sprites/common/a.png", 512, 128, make_clean_cutout_sheet(512, 128))
+            make_png(root / "sprites/common/b.png", 512, 128, make_clean_cutout_sheet(512, 128))
+            m["sprites"] = [
+                {
+                    "id": "spr_a",
+                    "path": "sprites/common/a.png",
+                    "spr_gfx_id": 73,
+                    "high_3bit": False,
+                    "cols": 16,
+                    "rows": 4,
+                    "cell_size": [32, 32],
+                    "alpha_cutout": True,
+                },
+                {
+                    "id": "spr_b",
+                    "path": "sprites/common/b.png",
+                    "spr_gfx_id": 73,
+                    "high_3bit": False,
+                    "cols": 16,
+                    "rows": 4,
+                    "cell_size": [32, 32],
+                    "alpha_cutout": True,
+                },
+            ]
+            m["max_total_decoded_bytes"] = 4 * 1024 * 1024
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("duplicate spr_gfx_id" in e for e in res.errors))
 
 
 if __name__ == "__main__":

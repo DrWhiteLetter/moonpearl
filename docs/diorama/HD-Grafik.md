@@ -50,16 +50,16 @@ Ziel ist eine reproduzierbare Arbeitsgrundlage: Statt fertige Szenenbilder zu ze
 
 ## 7. HD-Link & häufige Figuren über Original-Sprite-Sheets
 
-- [ ] Einheitliches 4×-HD-Sprite-Sheet für Link direkt am Original-OAM-/Tile-Index-Layout (`player_oam.c` / `zelda3_assets.dat`) einbinden, inklusive automatischer Tunika-/Schild-Anpassung und lückenlosem Rückfall auf die bisherige Grafik (inkl. ZSPR) für nicht abgedeckte Posen. (Astra, hoch) <!-- hd:sprites-link-core game -->
-- [ ] Korrekte PPU-/OAM-Verdeckung (Bäume, Türrahmen, Dächer), Höhenwechsel (Treppen, Brücken, Eintauchen ins Wasser) und genau einen sauberen Bodenschatten für HD-Sprites in Haus, Ostpalast, Skelettwald und Wasserbereichen verifizieren. (Terra, niedrig) <!-- hd:sprites-occlusion game -->
-- [ ] Häufigste wiederkehrende Sprites (Soldaten, Herzen/Rubine, Vasen-/Buscheffekte, Dorfbewohner) über dasselbe Sprite-ID-System anbinden und mit mehreren Figuren gleichzeitig sowie in Gesprächen testen. (Sol, mittel) <!-- hd:sprites-common game -->
+- [x] Einheitliches 4×-HD-Sprite-Sheet für Link direkt am Original-OAM-/Tile-Index-Layout (`player_oam.c` / `zelda3_assets.dat`) einbinden, inklusive automatischer Tunika-/Schild-Anpassung und lückenlosem Rückfall auf die bisherige Grafik (inkl. ZSPR) für nicht abgedeckte Posen. (Astra, hoch) <!-- hd:sprites-link-core game -->
+- [x] Korrekte PPU-/OAM-Verdeckung (Bäume, Türrahmen, Dächer), Höhenwechsel (Treppen, Brücken, Eintauchen ins Wasser) und genau einen sauberen Bodenschatten für HD-Sprites in Haus, Ostpalast, Skelettwald und Wasserbereichen verifizieren. (Terra, niedrig) <!-- hd:sprites-occlusion game -->
+- [x] Häufigste wiederkehrende Sprites (Soldaten, Herzen/Rubine, Vasen-/Buscheffekte, Dorfbewohner) über dasselbe Sprite-ID-System anbinden und mit mehreren Figuren gleichzeitig sowie in Gesprächen testen. (Sol, mittel) <!-- hd:sprites-common game -->
 
 ## 8. Bedienung, Android-Vorabversion & Pixel 10a
 
-- [ ] Getrennte Schalter für „HD-Welt (Tilesets)“ und „HD-Figuren“ in **Einstellungen → Anzeige** und **Pausenmenü → Bild** sauber synchronisieren (standardmäßig sicher abschaltbar, DE/EN/PT-Texte, SDL- und ZSPR-Rückfall getestet). (Sol, niedrig) <!-- hd:hd-settings build -->
-- [ ] Deutsche, englische und portugiesische Menüs sowie schmale Fenster ab 320 dp, Querformat und 140 % Schriftgröße im Emulator prüfen. Aktive Grafikoptionen und den Weg zurück zur bisherigen Ansicht erkennbar machen. (Terra, niedrig) <!-- hd:android-ui emulator -->
-- [ ] Die [Diorama-Testszenen](Tasks.md#5-qualität-und-leistung) mit denselben Spielständen und mehreren Android-Bildgrößen wiederholen (Speichern, Neustart, Zurückspulen, Filterwechsel, Dialoge, Inventar). (Terra, niedrig) <!-- hd:android-regression game -->
-- [ ] Eine lokale HD-Vorabversion mit SHA-256, abgedeckten Tilesets/Sprites und Laufbericht erstellen. Installation und Start im Emulator prüfen. (Luna, niedrig) <!-- hd:android-preview preview -->
+- [x] Getrennte Schalter für „HD-Welt (Tilesets)“ und „HD-Figuren“ in **Einstellungen → Anzeige** und **Pausenmenü → Bild** sauber synchronisieren (standardmäßig sicher abschaltbar, DE/EN/PT-Texte, SDL- und ZSPR-Rückfall getestet). (Sol, niedrig) <!-- hd:hd-settings build -->
+- [x] Deutsche, englische und portugiesische Menüs sowie schmale Fenster ab 320 dp, Querformat und 140 % Schriftgröße im Emulator prüfen. Aktive Grafikoptionen und den Weg zurück zur bisherigen Ansicht erkennbar machen. (Terra, niedrig) <!-- hd:android-ui emulator -->
+- [x] Die [Diorama-Testszenen](Tasks.md#5-qualität-und-leistung) mit denselben Spielständen und mehreren Android-Bildgrößen wiederholen (Speichern, Neustart, Zurückspulen, Filterwechsel, Dialoge, Inventar). (Terra, niedrig) <!-- hd:android-regression game -->
+- [x] Eine lokale HD-Vorabversion mit SHA-256, abgedeckten Tilesets/Sprites und Laufbericht erstellen. Installation und Start im Emulator prüfen. (Luna, niedrig) <!-- hd:android-preview preview -->
 
 ### Später auf dem Pixel 10a
 

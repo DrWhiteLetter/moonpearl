@@ -50,6 +50,7 @@ add_library(main SHARED
   cheats.c
   hd_dialogue_font.c
   hd_hud_icons.c
+  hd_sprite_layer.c
   hd_tile_layer.c
   moonpearl_viewport.c
   rewind.c

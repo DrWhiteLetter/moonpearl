@@ -223,8 +223,19 @@ private fun SettingsScreen(data: GameData, prefs: AppPrefs, onClose: () -> Unit)
 @Composable
 private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) -> Unit, onImageFilter: () -> Unit) {
     val context = LocalContext.current
+    val data = remember { GameData(context) }
     var fillScreen by remember { mutableStateOf(prefs.fillScreen) }
     val screenRatio = remember { AspectRatio.screenRatio(context) }
+    var hdLayers by remember { mutableStateOf(HdLayers.load(data.dir)) }
+    var hasCustomZspr by remember(ini) { mutableStateOf(LinkSprites(data.dir).selected(ini) != null) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, ini) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            hdLayers = withContext(Dispatchers.IO) { HdLayers.load(data.dir) }
+            hasCustomZspr = withContext(Dispatchers.IO) { LinkSprites(data.dir).selected(data.readIni()) != null }
+        }
+    }
+    val openGl = Shaders.openGlEnabled(context)
     Section(null) {
         SwitchRow(stringResource(R.string.fill_screen), fillScreen) {
             fillScreen = it
@@ -271,7 +282,7 @@ private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) ->
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier.fillMaxWidth().clickable(onClick = onImageFilter),
         )
-        if (Shaders.openGlEnabled(context)) {
+        if (openGl) {
             val profile = Shaders.Builtin.DIORAMA_HD
             val choice = Shaders.Choice.Shader(profile.path)
             ChoiceRow(stringResource(profile.label), stringResource(profile.description), Shaders.current(ini) == choice) {
@@ -279,6 +290,30 @@ private fun DisplaySettings(ini: Ini, prefs: AppPrefs, edit: (Ini.() -> Unit) ->
             }
         }
         IniSwitch(ini, "Graphics", "DimFlashes", R.string.dim_flashes, edit, R.string.dim_flashes_desc)
+    }
+    Section(R.string.hd_graphics_section) {
+        if (!openGl) {
+            Hint(
+                stringResource(R.string.hd_layers_sdl_note),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            )
+        }
+        SwitchRow(
+            label = stringResource(R.string.hd_world_tiles),
+            checked = hdLayers.worldTilesEnabled,
+            description = stringResource(R.string.hd_world_tiles_desc),
+        ) { enabled ->
+            prefs.hdWorldTilesEnabled = enabled
+            hdLayers = hdLayers.withWorldTiles(enabled)
+        }
+        SwitchRow(
+            label = stringResource(R.string.hd_sprites),
+            checked = hdLayers.spritesEnabled,
+            description = stringResource(if (hasCustomZspr) R.string.hd_sprites_zspr_note else R.string.hd_sprites_desc),
+        ) { enabled ->
+            prefs.hdSpritesEnabled = enabled
+            hdLayers = hdLayers.withSprites(enabled)
+        }
     }
 }
 

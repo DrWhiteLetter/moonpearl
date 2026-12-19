@@ -42,6 +42,7 @@ class ValidationResult:
     pack_id: str | None = None
     hud_sheet_count: int = 0
     terrain_tile_count: int = 0
+    sprite_sheet_count: int = 0
     total_decoded_bytes: int = 0
     max_total_decoded_bytes: int = 0
     errors: list[str] = field(default_factory=list)
@@ -55,6 +56,7 @@ class ValidationResult:
             "pack_id": self.pack_id,
             "hud_sheet_count": self.hud_sheet_count,
             "terrain_tile_count": self.terrain_tile_count,
+            "sprite_sheet_count": self.sprite_sheet_count,
             "total_decoded_bytes": self.total_decoded_bytes,
             "max_total_decoded_bytes": self.max_total_decoded_bytes,
             "errors": self.errors,
@@ -307,15 +309,19 @@ def validate_pack(
 
     hud_sheets = manifest.get("hud_sheets", [])
     terrain_tiles = manifest.get("terrain_tiles", [])
+    sprites = manifest.get("sprites", [])
     if not isinstance(hud_sheets, list):
         result.errors.append("hud_sheets must be a JSON array")
         hud_sheets = []
     if not isinstance(terrain_tiles, list):
         result.errors.append("terrain_tiles must be a JSON array")
         terrain_tiles = []
+    if not isinstance(sprites, list):
+        result.errors.append("sprites must be a JSON array")
+        sprites = []
 
-    if len(hud_sheets) + len(terrain_tiles) == 0:
-        result.errors.append("pack must declare at least one HUD sheet or terrain tile")
+    if len(hud_sheets) + len(terrain_tiles) + len(sprites) == 0:
+        result.errors.append("pack must declare at least one HUD sheet, terrain tile, or sprite sheet")
 
     seen_ids: set[str] = set()
     total_bytes = 0
@@ -535,6 +541,106 @@ def validate_pack(
         if entry_ok:
             result.terrain_tile_count += 1
 
+    # 4. Validate sprite sheets
+    seen_spr_gfx_ids: set[int] = set()
+    for idx, entry in enumerate(sprites):
+        ctx = f"sprites[{idx}]"
+        if not isinstance(entry, dict):
+            result.errors.append(f"{ctx}: must be an object")
+            continue
+
+        entry_id = entry.get("id")
+        if not isinstance(entry_id, str) or not entry_id.strip():
+            result.errors.append(f"{ctx}: id must be a non-empty string")
+            continue
+        if entry_id in seen_ids:
+            result.errors.append(f"{ctx}: duplicate id {entry_id!r}")
+            continue
+        seen_ids.add(entry_id)
+
+        rel_path = entry.get("path")
+        if not is_safe_rel_path(rel_path):
+            result.errors.append(f"{ctx} ({entry_id}): unsafe or invalid path {rel_path!r}")
+            continue
+
+        cols = entry.get("cols")
+        rows = entry.get("rows")
+        cell_size = entry.get("cell_size")
+        alpha_cutout = entry.get("alpha_cutout")
+
+        if type(cols) is not int or type(rows) is not int or cols <= 0 or rows <= 0:
+            result.errors.append(f"{ctx} ({entry_id}): cols and rows must be positive integers")
+            continue
+        if (
+            not isinstance(cell_size, list)
+            or len(cell_size) != 2
+            or type(cell_size[0]) is not int
+            or type(cell_size[1]) is not int
+            or cell_size[0] <= 0
+            or cell_size[1] <= 0
+            or cell_size[0] % REQUIRED_SUBTILE_SIZE != 0
+            or cell_size[1] % REQUIRED_SUBTILE_SIZE != 0
+        ):
+            result.errors.append(
+                f"{ctx} ({entry_id}): cell_size must be [w, h] positive multiples of {REQUIRED_SUBTILE_SIZE}"
+            )
+            continue
+        if type(alpha_cutout) is not bool:
+            result.errors.append(f"{ctx} ({entry_id}): alpha_cutout must be a boolean")
+            continue
+
+        spr_gfx_id = entry.get("spr_gfx_id")
+        if spr_gfx_id is not None:
+            if type(spr_gfx_id) is not int or not (0 <= spr_gfx_id <= 255):
+                result.errors.append(f"{ctx} ({entry_id}): spr_gfx_id must be an integer in 0..255")
+                continue
+            if spr_gfx_id in seen_spr_gfx_ids:
+                result.errors.append(f"{ctx} ({entry_id}): duplicate spr_gfx_id {spr_gfx_id}")
+                continue
+            seen_spr_gfx_ids.add(spr_gfx_id)
+
+        high_3bit = entry.get("high_3bit")
+        if high_3bit is not None and type(high_3bit) is not bool:
+            result.errors.append(f"{ctx} ({entry_id}): high_3bit must be a boolean")
+            continue
+
+        cw, ch = cell_size[0], cell_size[1]
+        img_path = pack_path / rel_path
+        if not img_path.is_file():
+            result.errors.append(f"{ctx} ({entry_id}): missing PNG {rel_path}")
+            continue
+
+        try:
+            w, h, pix = decode_rgba_png(img_path)
+        except ValueError as exc:
+            result.errors.append(f"{ctx} ({entry_id}): invalid PNG {rel_path}: {exc}")
+            continue
+
+        exp_w, exp_h = cols * cw, rows * ch
+        if w != exp_w or h != exp_h:
+            result.errors.append(
+                f"{ctx} ({entry_id}): dimensions {w}x{h} != expected grid {exp_w}x{exp_h} ({cols}x{rows} of {cw}x{ch})"
+            )
+        if w > max_atlas_dim or h > max_atlas_dim:
+            result.errors.append(
+                f"{ctx} ({entry_id}): dimensions {w}x{h} exceed max_atlas_dimension {max_atlas_dim}"
+            )
+
+        total_bytes += w * h * 4
+        result.sprite_sheet_count += 1
+
+        if alpha_cutout:
+            metrics = measure_alpha_halo(w, h, pix)
+            result.alpha_metrics[entry_id] = metrics
+            if metrics["halo_pixels"] > max_halo_pixels:
+                result.errors.append(
+                    f"{ctx} ({entry_id}): alpha halo check failed ({metrics['halo_pixels']} bright fringe pixels > {max_halo_pixels})"
+                )
+            if metrics["transparent_pixels"] == 0 or metrics["opaque_pixels"] == 0:
+                result.errors.append(
+                    f"{ctx} ({entry_id}): alpha_cutout sprite sheet must contain both transparent and opaque pixels"
+                )
+
     result.total_decoded_bytes = total_bytes
     if total_bytes > max_decoded_bytes:
         result.errors.append(
@@ -583,6 +689,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"  pack_id={res.pack_id} hud_sheets={res.hud_sheet_count} "
         f"terrain_tiles={res.terrain_tile_count} "
+        f"sprites={res.sprite_sheet_count} "
         f"decoded_bytes={res.total_decoded_bytes}/{res.max_total_decoded_bytes}"
     )
     for asset_id, m in sorted(res.alpha_metrics.items()):

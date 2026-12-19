@@ -233,6 +233,8 @@ void HdTile_ComputeAtlasUv(int slot_0based, int atlas_cols,
                            uint8_t flags, float *out_u, float *out_v);
 
 // Runtime hooks called from zelda3 (zelda_rtl.c / snes/ppu.c / opengl.c).
+void HdTile_SetEnabled(bool enabled);
+bool HdTile_IsEnabled(void);
 void HdTile_SyncFrame(const HdTileFrameState *state);
 bool HdTile_IsActive(void);
 void HdTile_BeginLine(int line);

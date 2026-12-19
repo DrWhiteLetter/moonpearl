@@ -322,4 +322,11 @@
     <string name="l3_hold_desc">Off: each L3 press cycles the speed (1×, 2×, 3×, max).</string>
     <string name="shader_diorama_hd">Diorama HD</string>
     <string name="shader_diorama_hd_desc">4× smoothing, subtle sharpening and half-resolution lighting.</string>
+    <string name="hd_graphics_section">HD Graphics</string>
+    <string name="hd_world_tiles">HD World (Tilesets)</string>
+    <string name="hd_world_tiles_desc">Uses 4× HD tiles for world and dungeons; turn off for classic SNES tiles.</string>
+    <string name="hd_sprites">HD Characters</string>
+    <string name="hd_sprites_desc">Uses 4× HD sprites for Link; falls back cleanly to classic or .zspr sprites.</string>
+    <string name="hd_sprites_zspr_note">A custom .zspr sprite is active and takes priority over HD Characters.</string>
+    <string name="hd_layers_sdl_note">SDL output is active: classic graphics are rendered until OpenGL output is enabled.</string>
 </resources>

@@ -62,6 +62,18 @@ object HdPack {
         val frames: List<String> = listOf(file),
     )
 
+    data class SpriteSheet(
+        val id: String,
+        val path: String,
+        val cols: Int,
+        val rows: Int,
+        val cellWidth: Int,
+        val cellHeight: Int,
+        val width: Int,
+        val height: Int,
+        val alphaCutout: Boolean,
+    )
+
     data class Pack(
         val packId: String,
         val name: String,
@@ -73,10 +85,12 @@ object HdPack {
         val totalDecodedBytes: Long,
         val hudSheets: List<HudSheet>,
         val terrainTiles: List<TerrainTile>,
+        val sprites: List<SpriteSheet> = emptyList(),
     ) {
         fun hudSheetById(id: String): HudSheet? = hudSheets.firstOrNull { it.id == id }
         fun terrainById(id: String): TerrainTile? = terrainTiles.firstOrNull { it.id == id }
         fun terrainByMap16Id(map16Id: Int): List<TerrainTile> = terrainTiles.filter { map16Id in it.map16Ids }
+        fun spriteById(id: String): SpriteSheet? = sprites.firstOrNull { it.id == id }
     }
 
     sealed interface Resolution {
@@ -177,13 +191,19 @@ object HdPack {
             is List<*> -> v
             else -> return Resolution.Fallback("terrain_tiles must be a JSON array")
         }
-        if (rawHudSheets.isEmpty() && rawTerrainTiles.isEmpty()) {
-            return Resolution.Fallback("HD pack declares no HUD sheets or terrain tiles")
+        val rawSprites = when (val v = root["sprites"]) {
+            null -> emptyList<Any?>()
+            is List<*> -> v
+            else -> return Resolution.Fallback("sprites must be a JSON array")
+        }
+        if (rawHudSheets.isEmpty() && rawTerrainTiles.isEmpty() && rawSprites.isEmpty()) {
+            return Resolution.Fallback("HD pack declares no HUD sheets, terrain tiles, or sprites")
         }
 
         val seenIds = HashSet<String>()
         val hudSheets = ArrayList<HudSheet>(rawHudSheets.size)
         val terrainTiles = ArrayList<TerrainTile>(rawTerrainTiles.size)
+        val sprites = ArrayList<SpriteSheet>(rawSprites.size)
         var totalDecodedBytes = 0L
 
         for ((idx, item) in rawHudSheets.withIndex()) {
@@ -373,6 +393,74 @@ object HdPack {
             )
         }
 
+        for ((idx, item) in rawSprites.withIndex()) {
+            val obj = item as? Map<*, *>
+                ?: return Resolution.Fallback("sprites[$idx] must be a JSON object")
+            val id = obj.nonBlankString("id")
+                ?: return Resolution.Fallback("sprites[$idx] missing id")
+            if (!seenIds.add(id)) {
+                return Resolution.Fallback("Duplicate asset id '$id'")
+            }
+            val path = obj.nonBlankString("path")
+                ?: return Resolution.Fallback("sprites[$idx] ($id) missing path")
+            if (!isSafeRelativePath(path)) {
+                return Resolution.Fallback("Unsafe relative path '$path' for '$id'")
+            }
+            val cols = obj.intField("cols")
+                ?: return Resolution.Fallback("sprites[$idx] ($id) missing cols")
+            val rows = obj.intField("rows")
+                ?: return Resolution.Fallback("sprites[$idx] ($id) missing rows")
+            val rawCellSize = obj["cell_size"] as? List<*>
+                ?: return Resolution.Fallback("sprites[$idx] ($id) missing cell_size")
+            if (rawCellSize.size != 2) {
+                return Resolution.Fallback("sprites[$idx] ($id) cell_size must have 2 elements")
+            }
+            val cellW = (rawCellSize[0] as? Long)?.toInt()
+                ?: return Resolution.Fallback("sprites[$idx] ($id) invalid cell_size width")
+            val cellH = (rawCellSize[1] as? Long)?.toInt()
+                ?: return Resolution.Fallback("sprites[$idx] ($id) invalid cell_size height")
+            val alphaCutout = obj["alpha_cutout"] as? Boolean
+                ?: return Resolution.Fallback("sprites[$idx] ($id) missing alpha_cutout")
+
+            if (cols <= 0 || rows <= 0) {
+                return Resolution.Fallback("Invalid grid ${cols}x$rows for '$id'")
+            }
+            if (cellW <= 0 || cellH <= 0 || cellW % subtileSize != 0 || cellH % subtileSize != 0) {
+                return Resolution.Fallback("Invalid cell size ${cellW}x$cellH for '$id'")
+            }
+            val png = readPngInfo(source, path)
+                ?: return Resolution.Fallback("Missing or invalid RGBA PNG '$path' for '$id'")
+            val expectedW = cols * cellW
+            val expectedH = rows * cellH
+            if (png.width != expectedW || png.height != expectedH) {
+                return Resolution.Fallback(
+                    "Sprite sheet '$id' dimensions ${png.width}x${png.height} != expected ${expectedW}x$expectedH",
+                )
+            }
+            if (png.width > maxAtlasDim || png.height > maxAtlasDim) {
+                return Resolution.Fallback(
+                    "Sprite sheet '$id' dimensions ${png.width}x${png.height} exceed max_atlas_dimension $maxAtlasDim",
+                )
+            }
+            totalDecodedBytes += png.width.toLong() * png.height.toLong() * 4L
+            if (totalDecodedBytes > maxDecodedBytes) {
+                return Resolution.Fallback(
+                    "Decoded pack bytes $totalDecodedBytes exceed max_total_decoded_bytes $maxDecodedBytes",
+                )
+            }
+            sprites += SpriteSheet(
+                id = id,
+                path = path,
+                cols = cols,
+                rows = rows,
+                cellWidth = cellW,
+                cellHeight = cellH,
+                width = png.width,
+                height = png.height,
+                alphaCutout = alphaCutout,
+            )
+        }
+
         return Resolution.Ready(
             Pack(
                 packId = packId,
@@ -385,6 +473,7 @@ object HdPack {
                 totalDecodedBytes = totalDecodedBytes,
                 hudSheets = hudSheets,
                 terrainTiles = terrainTiles,
+                sprites = sprites,
             ),
         )
     }

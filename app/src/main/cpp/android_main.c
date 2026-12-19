@@ -259,3 +259,12 @@ Java_io_github_doutorraposo_moonpearl_GameActivity_nativeSetDiorama(
     JNIEnv *env, jclass cls, jfloat smooth, jfloat color, jfloat bloom, jfloat shadow, jfloat miniature) {
   ZeldaSetDiorama(smooth, color, bloom, shadow, miniature);
 }
+
+// patches/zelda3/0023-android-hd-layer-toggles.patch
+void ZeldaSetHdLayers(bool world_tiles, bool sprites);
+
+JNIEXPORT void JNICALL
+Java_io_github_doutorraposo_moonpearl_GameActivity_nativeSetHdLayersEnabled(
+    JNIEnv *env, jclass cls, jboolean world_tiles, jboolean sprites) {
+  ZeldaSetHdLayers(world_tiles != JNI_FALSE, sprites != JNI_FALSE);
+}

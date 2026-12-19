@@ -117,6 +117,7 @@ class GameActivity : SDLActivity() {
         rewindEnabled = prefs.rewind
         nativeRewindEnable(rewindEnabled)
         nativeSetWidescreenHud(prefs.widescreenHud)
+        nativeSetHdLayersEnabled(prefs.hdWorldTilesEnabled, prefs.hdSpritesEnabled)
         if (Diorama.appliesTo(Shaders.current(ini))) Diorama.load(data.dir).preview()
 
         startChapter = intent.getIntExtra(EXTRA_CHAPTER, 0).takeIf { it in 1..GameKeys.chapterKeys.size } ?: 0
@@ -263,6 +264,7 @@ class GameActivity : SDLActivity() {
         AppPrefs(this).let {
             holdSpeed = it.holdSpeed
             l3Hold = it.l3Hold
+            nativeSetHdLayersEnabled(it.hdWorldTilesEnabled, it.hdSpritesEnabled)
         }
         setSpeed(data.getIntExtra(GameMenuActivity.EXTRA_SPEED, speed))
         applyCheats()
@@ -543,6 +545,10 @@ class GameActivity : SDLActivity() {
 
         @JvmStatic
         external fun nativeSetDiorama(smooth: Float, color: Float, bloom: Float, shadow: Float, miniature: Float)
+
+        /** android_main.c, backed by patches/zelda3/0023-android-hd-layer-toggles.patch. */
+        @JvmStatic
+        external fun nativeSetHdLayersEnabled(worldTiles: Boolean, sprites: Boolean)
 
         /** rewind.c (patches/zelda3/0009-rewind-hooks.patch): keep snapshots to rewind through. */
         @JvmStatic

@@ -148,6 +148,7 @@ class GameData(private val context: Context) {
         val files = buildList {
             add(HdPack.MANIFEST_FILE)
             for (sheet in pack.hudSheets) add(sheet.file)
+            for (sprite in pack.sprites) add(sprite.path)
             for (tile in pack.terrainTiles) {
                 add(tile.file)
                 addAll(tile.frames)

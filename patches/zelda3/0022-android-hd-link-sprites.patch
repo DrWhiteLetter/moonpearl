@@ -1,0 +1,311 @@
+diff --git aa/snes/ppu.c bb/snes/ppu.c
+index 3707122..f45e415 100644
+--- aa/snes/ppu.c
++++ bb/snes/ppu.c
+@@ -11,6 +11,7 @@
+ #include "hd_dialogue_font.h"
+ #include "hd_hud_icons.h"
+ #include "hd_tile_layer.h"
++#include "hd_sprite_layer.h"
+ #endif
+ 
+ static const uint8 kSpriteSizes[8][2] = {
+@@ -175,6 +176,9 @@ void ppu_runLine(Ppu *ppu, int line) {
+     }
+     // evaluate sprites
+     ClearBackdrop(&ppu->objBuffer);
++#ifdef __ANDROID__
++    HdSprite_BeginLine(line - 1);
++#endif
+     ppu->lineHasSprites = !ppu->forcedBlank && ppu_evaluateSprites(ppu, line - 1);
+ 
+     // outside of visible range?
+@@ -182,6 +186,7 @@ void ppu_runLine(Ppu *ppu, int line) {
+       memset(&ppu->renderBuffer[(line - 1) * ppu->renderPitch], 0, sizeof(uint32) * (256 + ppu->extraLeftRight * 2));
+ #ifdef __ANDROID__
+       HdTile_ClearLine(line - 1);
++      HdSprite_ClearLine(line - 1);
+ #endif
+       return;
+     }
+@@ -1006,6 +1011,7 @@ static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
+     memset(dst, 0, n);
+ #ifdef __ANDROID__
+     HdTile_ClearLine((int)(y - 1));
++    HdSprite_ClearLine((int)(y - 1));
+ #endif
+     return;
+   }
+@@ -1014,6 +1020,7 @@ static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
+     PpuDrawMode7Upsampled(ppu, y);
+ #ifdef __ANDROID__
+     HdTile_ClearLine((int)(y - 1));
++    HdSprite_ClearLine((int)(y - 1));
+ #endif
+     return;
+   }
+@@ -1026,6 +1033,13 @@ static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
+ 
+   // Render main screen
+   PpuDrawBackgrounds(ppu, y, false);
++#ifdef __ANDROID__
++  if (HdSprite_LineHasLink()) {
++    HdSprite_ResolveLineMask((int)(y - 1), 256 + ppu->extraLeftRight * 2,
++                             kPpuExtraLeftRight - ppu->extraLeftRight,
++                             ppu->bgBuffers[0].data);
++  }
++#endif
+ 
+   // On HUD lines the HUD reaches into side area the scene does not cover: compose all of it.
+   uint8 scene_left = ppu->extraLeftCur, scene_right = ppu->extraRightCur;
+@@ -1470,6 +1484,9 @@ static bool ppu_evaluateSprites(Ppu* ppu, int line) {
+   if (ppu->renderFlags & kPpuRenderFlags_NoSpriteLimits)
+     spritesLeft = tilesLeft = 1024;
+   int tilesLeftOrg = tilesLeft;
++#ifdef __ANDROID__
++  bool hd_spr_active = HdSprite_IsLinkActive();
++#endif
+ 
+   do {
+     int yy = ppu->oam[index] >> 8;
+@@ -1517,6 +1534,25 @@ static bool ppu_evaluateSprites(Ppu* ppu, int line) {
+         int px_right = IntMin(256 + kPpuExtraLeftRight - (col + x), 8);
+         PpuZbufType *dst = ppu->objBuffer.data + col + x + px_left + kPpuExtraLeftRight;
+         
++#ifdef __ANDROID__
++        if (hd_spr_active) {
++          int hd_buf_x = col + x + px_left + kPpuExtraLeftRight;
++          int hd_oam_idx = index >> 1;
++          for (int px = px_left; px < px_right; px++, dst++, hd_buf_x++) {
++            int shift = oam1 & 0x4000 ? px : 7 - px;
++            uint32 bits = plane >> shift;
++            int pixel = (bits >> 0) & 1 | (bits >> 7) & 2 | (bits >> 14) & 4 | (bits >> 21) & 8;
++            if (pixel != 0) {
++              if ((dst[0] & 0xff) != 0) {
++                HdSprite_MarkLineSpriteOccluded(hd_oam_idx, hd_buf_x);
++              } else if (!HdSprite_TryConsumeOamPixel(hd_oam_idx, hd_buf_x, (uint16)(z + pixel))) {
++                if (!HdSprite_IsLineOccupiedByBody(hd_buf_x))
++                  dst[0] = z + pixel;
++              }
++            }
++          }
++        } else
++#endif
+         for (int px = px_left; px < px_right; px++, dst++) {
+           int shift = oam1 & 0x4000 ? px : 7 - px;
+           uint32 bits = plane >> shift;
+diff --git aa/src/glsl_shader.c bb/src/glsl_shader.c
+index f7748aa..2c63425 100644
+--- aa/src/glsl_shader.c
++++ bb/src/glsl_shader.c
+@@ -5,6 +5,7 @@
+ #include "config.h"
+ #ifdef __ANDROID__
+ #include "hd_tile_layer.h"
++#include "hd_sprite_layer.h"
+ #endif
+ #include <stdio.h>
+ #include <assert.h>
+@@ -704,6 +705,7 @@ void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, i
+       HdTile_GlRenderPostXbr(p->width, p->height, gs->pass[0].gl_texture,
+                              gs->is_diorama_shader, gs->n_pass,
+                              gs->pass[1].filename, gs->pass[2].filename);
++      HdSprite_GlRenderPostXbr(p->width, p->height);
+       glBindBuffer(GL_ARRAY_BUFFER, gs->gl_vbo);
+     }
+ #endif
+diff --git aa/src/opengl.c bb/src/opengl.c
+index 7c2edeb..3f05d05 100644
+--- aa/src/opengl.c
++++ bb/src/opengl.c
+@@ -10,6 +10,7 @@
+ #include "hd_dialogue_font.h"
+ #include "hd_hud_icons.h"
+ #include "hd_tile_layer.h"
++#include "hd_sprite_layer.h"
+ #endif
+ 
+ #define CODE(...) #__VA_ARGS__
+@@ -188,6 +189,7 @@ static bool OpenGLRenderer_Init(SDL_Window *window) {
+   HdDialogue_GlInit(g_opengl_es);
+   HdHud_GlInit(g_opengl_es);
+   HdTile_GlInit(g_opengl_es);
++  HdSprite_GlInit(g_opengl_es);
+ #endif
+   
+   return true;
+@@ -198,6 +200,7 @@ static void OpenGLRenderer_Destroy() {
+   HdDialogue_GlDestroy();
+   HdHud_GlDestroy();
+   HdTile_GlDestroy();
++  HdSprite_GlDestroy();
+ #endif
+ }
+ 
+@@ -279,6 +282,7 @@ static void OpenGLRenderer_EndDraw() {
+ 
+ #ifdef __ANDROID__
+   HdTile_ResetFrameComposite();
++  HdSprite_ResetFrameComposite();
+ #endif
+   if (g_glsl_shader == NULL) {
+     glViewport(viewport_x, viewport_y, viewport_width, viewport_height);
+@@ -296,6 +300,8 @@ static void OpenGLRenderer_EndDraw() {
+   HdTile_GlRenderWithSnes(drawable_width, drawable_height,
+                           viewport_x, viewport_y, viewport_width, viewport_height,
+                           g_texture.gl_texture);
++  HdSprite_GlRender(drawable_width, drawable_height,
++                    viewport_x, viewport_y, viewport_width, viewport_height);
+   HdHud_GlRender(drawable_width, drawable_height,
+                  viewport_x, viewport_y, viewport_width, viewport_height);
+   HdDialogue_GlRender(drawable_width, drawable_height,
+diff --git aa/src/player_oam.c bb/src/player_oam.c
+index 72dfabd..8f03ad7 100644
+--- aa/src/player_oam.c
++++ bb/src/player_oam.c
+@@ -4,6 +4,12 @@
+ #include "snes/snes_regs.h"
+ #include "player.h"
+ #include "misc.h"
++#ifdef __ANDROID__
++#include <string.h>
++#include "config.h"
++#include "snes/ppu.h"
++#include "hd_sprite_layer.h"
++#endif
+ 
+ static const int8 kPlayerOam_StairsOffsY[] = {
+   0, -2, -3, 0, -2, -3, 0, 0, 0, 0, 0, 0, 0, -2, -3, 0,
+@@ -1035,6 +1041,10 @@ continue_after_set:
+     }
+   }
+ 
++#ifdef __ANDROID__
++  int hd_shadow_oam_pos = -1;
++  bool hd_has_shadow = false;
++#endif
+   if (link_visibility_status != 12 && link_player_handler_state != kPlayerState_AsleepInBed) {
+     if (value_computed_for_player_oam != 5 && draw_water_ripples_or_grass) {
+       LinkOam_DrawFootObject(r4loc, xcoord, ycoord);
+@@ -1051,6 +1061,10 @@ continue_after_set:
+         if (oam_y < 256) {
+           uint8 oam_x = xcoord + kOffsToShadowGivenDir_X[link_direction_facing_mirror >> 1];
+           int oam_pos = ((scratch_0_var ? kShadow_oam_indexes_1 : kShadow_oam_indexes_0)[r4loc] + sort_sprites_offset_into_oam_buffer)>>2;
++#ifdef __ANDROID__
++          hd_shadow_oam_pos = oam_pos;
++          hd_has_shadow = true;
++#endif
+ 
+           uint16 td = kLinkShadows_Chardata[shadow_idx*2] & ~0x3000 | oam_priority_value_2;
+           if (!link_palette_bits_of_oam)
+@@ -1066,6 +1080,9 @@ continue_after_set:
+     }
+   }
+ 
++#ifdef __ANDROID__
++  int hd_body_oam_pos = ((scratch_0_var ? kLinkBody_oam_index_1 : kLinkBody_oam_index_0)[r4loc] + sort_sprites_offset_into_oam_buffer)>>2;
++#endif
+   {
+     int oam_pos = ((scratch_0_var ? kLinkBody_oam_index_1 : kLinkBody_oam_index_0)[r4loc] + sort_sprites_offset_into_oam_buffer)>>2;
+ 
+@@ -1097,11 +1114,17 @@ continue_after_set:
+ 
+   uint16 t;
+   bool hide_shadow = true;
++#ifdef __ANDROID__
++  bool hd_hidden = false;
++#endif
+   if (is_standing_in_doorway && ((t = link_x_coord - BG2HOFS_copy2) < 4 || t >= 252 || (t = link_y_coord - BG2VOFS_copy2) < 4 || t >= 224) ||
+       (hide_shadow = false,
+       submodule_index == 0 && countdown_for_blink && --countdown_for_blink >= 4 && (countdown_for_blink & 1) == 0 ||
+       link_visibility_status == 12 ||
+       link_cape_mode != 0)) {
++#ifdef __ANDROID__
++    hd_hidden = true;
++#endif
+     int shadow_oam_pos = (!hide_shadow && link_visibility_status != 12) ?
+         (scratch_0_var ? kShadow_oam_indexes_1 : kShadow_oam_indexes_0)[r4loc] >> 2 : -10;
+ 
+@@ -1127,6 +1150,52 @@ continue_after_set:
+     }
+   }
+ 
++#ifdef __ANDROID__
++  {
++    HdLinkPoseInput hd_in;
++    memset(&hd_in, 0, sizeof(hd_in));
++    hd_in.enabled = true;
++    hd_in.custom_zspr = (g_config.link_graphics != NULL && g_config.link_graphics[0] != '\0');
++    hd_in.asset_ready = true;
++    hd_in.main_mod = main_module_index;
++    hd_in.sub_mod = submodule_index;
++    hd_in.saved_mod = saved_module_for_menu;
++    hd_in.inidisp = INIDISP_copy;
++    hd_in.player_state = link_player_handler_state;
++    hd_in.pose_yt = value_computed_for_player_oam;
++    hd_in.direction_facing = link_direction_facing;
++    hd_in.anim_step = link_animation_steps;
++    hd_in.state_bits = link_state_bits;
++    hd_in.pick_throw_state = link_picking_throw_state;
++    hd_in.draw_ripples_or_grass = draw_water_ripples_or_grass;
++    hd_in.is_bunny = link_is_bunny_mirror;
++    hd_in.near_pit_state = player_near_pit_state;
++    hd_in.pose_for_item = link_pose_for_item;
++    hd_in.force_hold_sword_up = link_force_hold_sword_up;
++    hd_in.visibility_status = link_visibility_status;
++    hd_in.cape_mode = link_cape_mode;
++    hd_in.aux_state = link_auxiliary_state;
++    hd_in.hidden = hd_hidden;
++    hd_in.link_x = (int16)link_x_coord;
++    hd_in.link_y = (int16)link_y_coord;
++    hd_in.link_z = (int16)link_z_coord;
++    hd_in.bg2_hofs = (int16)BG2HOFS_copy2;
++    hd_in.bg2_vofs = (int16)BG2VOFS_copy2;
++    hd_in.extra_lr = g_zenv.ppu ? (int)g_zenv.ppu->extraLeftRight : 0;
++    hd_in.snes_w = 256 + hd_in.extra_lr * 2;
++    hd_in.snes_h = g_config.extend_y ? 240 : 224;
++    hd_in.armor = link_armor;
++    hd_in.shield = link_shield_type;
++    hd_in.body_oam_first = (uint8)hd_body_oam_pos;
++    hd_in.body_oam_last = (uint8)(hd_body_oam_pos + 1);
++    hd_in.has_shadow = hd_has_shadow;
++    if (hd_has_shadow) {
++      hd_in.shadow_oam_first = (uint8)hd_shadow_oam_pos;
++      hd_in.shadow_oam_last = (uint8)(hd_shadow_oam_pos + 1);
++    }
++    HdSprite_SetLinkState(&hd_in);
++  }
++#endif
+   if (submodule_index == 18 || submodule_index == 19)
+     link_y_coord = y_coord_backup;
+ }
+diff --git aa/src/zelda_rtl.c bb/src/zelda_rtl.c
+index f226c51..5219035 100644
+--- aa/src/zelda_rtl.c
++++ bb/src/zelda_rtl.c
+@@ -17,6 +17,7 @@
+ #include "hd_dialogue_font.h"
+ #include "hd_hud_icons.h"
+ #include "hd_tile_layer.h"
++#include "hd_sprite_layer.h"
+ extern const uint8 kMaxBombsForLevel[];
+ extern const uint8 kMaxArrowsForLevel[];
+ #endif
+@@ -282,6 +283,7 @@ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
+     }
+     HdTile_SyncFrame(&ts);
+   }
++  HdSprite_PrepareMask(snes_w, snes_h);
+ #endif
+   PpuBeginDrawing(g_zenv.ppu, pixel_buffer, pitch, render_flags);
+ 
+@@ -368,6 +370,9 @@ static void ClearOamBuffer() {  // 80841e
+ static void ZeldaRunGameLoop() {
+   frame_counter++;
+   ClearOamBuffer();
++#ifdef __ANDROID__
++  HdSprite_BeginFrame();
++#endif
+   Module_MainRouting();
+   NMI_PrepareSprites();
+   nmi_boolean = 0;

@@ -5,6 +5,7 @@ import android.content.Context
 /** App-side options that zelda3.ini knows nothing about. */
 class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+    private val filesDir = context.filesDir
 
     var touchControls: Boolean
         get() = prefs.getBoolean("touch_controls", true)
@@ -100,4 +101,20 @@ class AppPrefs(context: Context) {
     var touchOpacity: Float
         get() = prefs.getFloat("touch_opacity", 0.5f)
         set(value) { prefs.edit().putFloat("touch_opacity", value).commit() }
+
+    /** Whether 4x HD world & dungeon tilesets are enabled (toggleable back to classic SNES). */
+    var hdWorldTilesEnabled: Boolean
+        get() = HdLayers.load(filesDir).worldTilesEnabled
+        set(value) {
+            HdLayers.load(filesDir).withWorldTiles(value).save(filesDir)
+            prefs.edit().putBoolean("hd_world_tiles_enabled", value).commit()
+        }
+
+    /** Whether 4x HD Link character sprites are enabled (falls back to classic or active .zspr). */
+    var hdSpritesEnabled: Boolean
+        get() = HdLayers.load(filesDir).spritesEnabled
+        set(value) {
+            HdLayers.load(filesDir).withSprites(value).save(filesDir)
+            prefs.edit().putBoolean("hd_sprites_enabled", value).commit()
+        }
 }

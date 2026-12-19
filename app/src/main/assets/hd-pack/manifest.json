@@ -19,6 +19,175 @@
       "alpha_cutout": true
     }
   ],
+  "sprites": [
+    {
+      "id": "link_core",
+      "path": "sprites/link/link_core.png",
+      "cols": 4,
+      "rows": 3,
+      "cell_size": [
+        128,
+        128
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_000_items_weapons",
+      "path": "sprites/common/spr_000_items_weapons.png",
+      "spr_gfx_id": 0,
+      "high_3bit": true,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_001_ow_drops_bushes_lw",
+      "path": "sprites/common/spr_001_ow_drops_bushes_lw.png",
+      "spr_gfx_id": 1,
+      "high_3bit": true,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_006_drops_bushes_a",
+      "path": "sprites/common/spr_006_drops_bushes_a.png",
+      "spr_gfx_id": 6,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_007_drops_bushes_b",
+      "path": "sprites/common/spr_007_drops_bushes_b.png",
+      "spr_gfx_id": 7,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_019_green_knife_guard",
+      "path": "sprites/common/spr_019_green_knife_guard.png",
+      "spr_gfx_id": 19,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_070_red_knight",
+      "path": "sprites/common/spr_070_red_knight.png",
+      "spr_gfx_id": 70,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_072_palace_guard",
+      "path": "sprites/common/spr_072_palace_guard.png",
+      "spr_gfx_id": 72,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_073_soldier_bodies",
+      "path": "sprites/common/spr_073_soldier_bodies.png",
+      "spr_gfx_id": 73,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_071_uncle_priest_knights",
+      "path": "sprites/common/spr_071_uncle_priest_knights.png",
+      "spr_gfx_id": 71,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_074_villagers_kakariko",
+      "path": "sprites/common/spr_074_villagers_kakariko.png",
+      "spr_gfx_id": 74,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_080_old_woman_villagers",
+      "path": "sprites/common/spr_080_old_woman_villagers.png",
+      "spr_gfx_id": 80,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    },
+    {
+      "id": "spr_081_uncle_house",
+      "path": "sprites/common/spr_081_uncle_house.png",
+      "spr_gfx_id": 81,
+      "high_3bit": false,
+      "cols": 16,
+      "rows": 4,
+      "cell_size": [
+        32,
+        32
+      ],
+      "alpha_cutout": true
+    }
+  ],
   "terrain_tiles": [
     {
       "id": "ow_bush_cut",
