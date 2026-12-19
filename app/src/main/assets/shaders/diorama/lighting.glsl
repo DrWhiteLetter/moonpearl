@@ -40,7 +40,10 @@ vec3 highlight(vec3 c) {
 }
 
 void main() {
-    vec3 center = mix(texture(OrigTexture, uv).rgb, texture(Texture, uv).rgb, DIORAMA_SMOOTH);
+    vec4 pass0 = texture(Texture, uv);
+    // HD tiles composited after xBR drive alpha to 0 so OrigTexture never ghosts through them.
+    float smoothMix = mix(1.0, DIORAMA_SMOOTH, pass0.a);
+    vec3 center = mix(texture(OrigTexture, uv).rgb, pass0.rgb, smoothMix);
 
     // Reuse the bloom samples for a 3x3 Gaussian blur in game-pixel units.
     vec2 d = 0.85 / OrigTextureSize;

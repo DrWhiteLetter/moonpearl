@@ -48,6 +48,9 @@ file(GLOB ZELDA3_SOURCES
 add_library(main SHARED
   android_main.c
   cheats.c
+  hd_dialogue_font.c
+  hd_hud_icons.c
+  hd_tile_layer.c
   moonpearl_viewport.c
   rewind.c
   ${ZELDA3_SOURCES}

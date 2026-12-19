@@ -1,0 +1,108 @@
+--- a/src/glsl_shader.c
++++ b/src/glsl_shader.c
+@@ -2,7 +2,10 @@
+ #include "third_party/gl_core/gl_core_3_1.h"
+ #include "glsl_shader.h"
+ #include "util.h"
+-#include "config.h"
++#include "config.h"
++#ifdef __ANDROID__
++#include "hd_tile_layer.h"
++#endif
+ #include <stdio.h>
+ #include <assert.h>
+ #include <string.h>
+@@ -695,8 +698,16 @@
+     for(int i = 0; i < ctx.num_vaos; i++)
+       glDisableVertexAttribArray(ctx.vaos[i]);
+     if (p->srgb_framebuffer && !g_glsl_opengl_es)
+-      glDisable(GL_FRAMEBUFFER_SRGB);
+-  }
++      glDisable(GL_FRAMEBUFFER_SRGB);
++#ifdef __ANDROID__
++    if (pass == 1 && !last_pass && gs->is_diorama_shader && gs->n_pass >= 2) {
++      HdTile_GlRenderPostXbr(p->width, p->height, gs->pass[0].gl_texture,
++                             gs->is_diorama_shader, gs->n_pass,
++                             gs->pass[1].filename, gs->pass[2].filename);
++      glBindBuffer(GL_ARRAY_BUFFER, gs->gl_vbo);
++    }
++#endif
++  }
+ 
+   glBindFramebuffer(GL_FRAMEBUFFER, previous_framebuffer);
+   glUseProgram(0);
+--- a/src/glsl_shader.h
++++ b/src/glsl_shader.h
+@@ -92,7 +92,10 @@
+   uint gl_vbo;
+   uint frame_count;
+   int max_prev_frame;
+-  GlTextureWithSize prev_frame[8];
++  GlTextureWithSize prev_frame[8];
++#ifdef __ANDROID__
++  bool is_diorama_shader;
++#endif
+ } GlslShader;
+ 
+ GlslShader *GlslShader_CreateFromFile(const char *filename, bool opengl_es);
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -277,7 +277,10 @@
+   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+   glClear(GL_COLOR_BUFFER_BIT);
+ 
+-  if (g_glsl_shader == NULL) {
++#ifdef __ANDROID__
++  HdTile_ResetFrameComposite();
++#endif
++  if (g_glsl_shader == NULL) {
+     glViewport(viewport_x, viewport_y, viewport_width, viewport_height);
+     glUseProgram(g_program);
+     int filter = g_config.linear_filtering ? GL_LINEAR : GL_NEAREST;
+@@ -290,8 +293,9 @@
+     GlslShader_Render(g_glsl_shader, &g_texture, viewport_x, viewport_y, viewport_width, viewport_height);
+   }
+ #ifdef __ANDROID__
+-  HdTile_GlRender(drawable_width, drawable_height,
+-                  viewport_x, viewport_y, viewport_width, viewport_height);
++  HdTile_GlRenderWithSnes(drawable_width, drawable_height,
++                          viewport_x, viewport_y, viewport_width, viewport_height,
++                          g_texture.gl_texture);
+   HdHud_GlRender(drawable_width, drawable_height,
+                  viewport_x, viewport_y, viewport_width, viewport_height);
+   HdDialogue_GlRender(drawable_width, drawable_height,
+@@ -321,9 +325,14 @@
+     GlslShader_Destroy(g_glsl_shader);
+     g_glsl_shader = NULL;
+   }
+-  if (filename != NULL && filename[0] != 0)
++  if (filename != NULL && filename[0] != 0) {
+     g_glsl_shader = GlslShader_CreateFromFile(filename, g_opengl_es);
+ #ifdef __ANDROID__
++    if (g_glsl_shader)
++      g_glsl_shader->is_diorama_shader = g_diorama_shader;
++#endif
++  }
++#ifdef __ANDROID__
+   if (g_glsl_shader) {
+     const char *basename = strrchr(filename, '/');
+     snprintf(g_diagnostic_shader_name, sizeof(g_diagnostic_shader_name), "%s",
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -270,6 +270,16 @@
+     ts.inidisp = INIDISP_copy;
+     ts.snes_w = snes_w;
+     ts.snes_h = snes_h;
++    ts.has_lamp = link_item_torch ? 1 : 0;
++    ts.dark_room = hdr_dungeon_dark_with_lantern ? 1 : 0;
++    ts.lit_torches = dung_num_lit_torches;
++    ts.anim_frame = frame_counter;
++    {
++      int16 lx = (int16)(link_x_coord - BG2HOFS_copy2) + 8 + g_zenv.ppu->extraLeftRight;
++      int16 ly = (int16)(link_y_coord - BG2VOFS_copy2) + 12;
++      ts.link_u = snes_w > 0 ? (float)lx / (float)snes_w : 0.5f;
++      ts.link_v = snes_h > 0 ? (float)ly / (float)snes_h : 0.5f;
++    }
+     HdTile_SyncFrame(&ts);
+   }
+ #endif

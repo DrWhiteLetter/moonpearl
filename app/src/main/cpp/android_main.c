@@ -25,6 +25,8 @@ void ZeldaSetFrameHook(void (*hook)(void));                            // patche
 void ZeldaSetRewindHook(int (*hook)(void));                            // patches/zelda3/0009-rewind-hooks.patch
 void ZeldaSetStateJumpHook(void (*hook)(void));                        // patches/zelda3/0009-rewind-hooks.patch
 void ZeldaSetWidescreenHud(bool enabled);                              // patches/zelda3/0010-widescreen-hud.patch
+#include "hd_dialogue_font.h"
+
 void CheatsOnFrame(void);  // cheats.c
 void RewindOnFrame(void);  // rewind.c
 int RewindHook(void);      // rewind.c
@@ -180,6 +182,11 @@ static void OnDie(const char *error) {
 // single MSU file open at a time, so the shared file position is not an issue.
 // Runs on the game thread before every frame. The cheats stay on even with everything off, so
 // walking through walls gets switched back.
+static void OnStateJump(void) {
+  RewindOnStateJump();
+  HdDialogue_OnStateJump();
+}
+
 static void OnFrame(void) {
   CheatsOnFrame();
   RewindOnFrame();
@@ -233,7 +240,7 @@ int SDL_main(int argc, char *argv[]) {
   ZeldaSetMsuOpenHook(OpenMsuTrack);
   ZeldaSetFrameHook(OnFrame);
   ZeldaSetRewindHook(RewindHook);
-  ZeldaSetStateJumpHook(RewindOnStateJump);
+  ZeldaSetStateJumpHook(OnStateJump);
   StartShaderCheck();
   int result = main(argc, argv);
   if (result != 0 && access(kLastErrorFile, F_OK) != 0) {

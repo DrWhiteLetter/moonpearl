@@ -1,0 +1,582 @@
+// Host unit tests for hd_tile_layer.c (manifest loading & validation, Map16 &
+// 2x2 Map8 lookup, flip/palette/priority/scene-group isolation, alignment rules,
+// tilemap wraparound, provenance packing, atlas dimensions, and subpixel UV math).
+//
+// Compile & run (from moonpearl/):
+//   cc -std=c11 -Wall -Wextra -Werror -DHD_TILE_NO_GL -Iapp/src/main/cpp \
+//     app/src/main/cpp/hd_tile_layer.c app/src/test/cpp/hd_tile_layer_test.c -lm \
+//     -o /tmp/hd_tile_layer_test && /tmp/hd_tile_layer_test
+
+#include "hd_tile_layer.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void AssertNear(float actual, float expected, float eps, const char *label) {
+  if (fabsf(actual - expected) > eps) {
+    fprintf(stderr, "FAIL %s: expected %.6f, got %.6f\n", label, expected, actual);
+    assert(0);
+  }
+}
+
+static void WriteTilemap(uint16_t *vram, uint16_t adr, bool wider, bool higher,
+                         int tx, int ty, uint16_t word) {
+  tx &= wider ? 0x3f : 0x1f;
+  ty &= higher ? 0x3f : 0x1f;
+  int addr = (int)adr + ((ty & 0x1f) << 5) + (tx & 0x1f);
+  if (tx & 0x20) addr += 0x400;
+  if (ty & 0x20) addr += wider ? 0x800 : 0x400;
+  vram[addr & 0x7fff] = word;
+}
+
+static void TestLoadBundledManifestAndLookups(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  char err[192] = {0};
+  bool ok = HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", err, sizeof(err));
+  if (!ok) {
+    fprintf(stderr, "Manifest load failed: %s\n", err);
+    assert(ok);
+  }
+  assert(reg.entry_count == 280);
+  // 280 entries + 3 (water) + 3 (water_shallow) + 2 (in_torch) + 2 (dungeon_torch) = 290 atlas slots
+  assert(HdTile_TotalAtlasSlots(&reg) == 290);
+
+  // Map16 lookup in Light World vs Dark World vs Indoors
+  uint16_t s_grass = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 52);
+  uint16_t s_bush = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 54);
+  uint16_t s_dirt = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 198);
+  assert(s_grass > 0 && strcmp(reg.entries[s_grass - 1].id, "ow_grass") == 0);
+  assert(s_bush > 0 && strcmp(reg.entries[s_bush - 1].id, "ow_bush") == 0);
+  assert(s_dirt > 0 && strcmp(reg.entries[s_dirt - 1].id, "ow_dirt") == 0);
+  assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 9999) == 0);
+  assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldDarkWorld, 52) == 0);
+  assert(HdTile_LookupByMap16(&reg, kHdScene_IndoorLinksHouse, 52) == 0);
+  assert(HdTile_LookupByMap16(&reg, kHdScene_Dungeon, 52) == 0);
+  // Full 0x104 room grid lookup (14x11 = 154 cells starting at map16_id 10000)
+  assert(HdTile_LookupByMap16(&reg, kHdScene_IndoorLinksHouse, 10000) > 0);
+  assert(HdTile_LookupByMap16(&reg, kHdScene_IndoorLinksHouse, 10153) > 0);
+
+  // Palette and priority mismatch MUST miss.
+  assert(!HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                   0x0caa, 0x08aa, 0x08aa, 0x08aa, NULL));  // wrong palette
+  assert(!HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                   0x28aa, 0x08aa, 0x08aa, 0x08aa, NULL));  // wrong priority
+
+  // Scene isolation on 2x2 word lookup.
+  assert(!HdTile_LookupByMap8Block(&reg, kHdScene_OverworldDarkWorld,
+                                   0x08aa, 0x08aa, 0x08aa, 0x08aa, NULL));
+  assert(!HdTile_LookupByMap8Block(&reg, kHdScene_Dungeon,
+                                   0x0d28, 0x4d28, 0x0d38, 0x4d38, NULL));
+  assert(!HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                   0x0d28, 0x4d28, 0x0d38, 0x4d38, NULL));
+
+  HdTileMatch m_pot;
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_IndoorLinksHouse,
+                                  0x0d28, 0x4d28, 0x0d38, 0x4d38, &m_pot));
+  assert(strcmp(reg.entries[m_pot.slot - 1].id, "in_pot") == 0 && m_pot.flags == 0);
+
+  HdTile_RegistryFree(&reg);
+}
+
+static void TestAutoFlipVariantsAndPrecedence(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  HdTileEntry e;
+  memset(&e, 0, sizeof(e));
+  strcpy(e.id, "synth_corner");
+  strcpy(e.file, "tiles/overworld/synth.png");
+  e.scene_group = kHdScene_OverworldLightWorld;
+  e.align_even_only = true;
+  e.map8_words[0] = 0x0101;
+  e.map8_words[1] = 0x0102;
+  e.map8_words[2] = 0x0103;
+  e.map8_words[3] = 0x0104;
+  assert(HdTile_RegistryAddTile(&reg, &e));
+
+  HdTileMatch m;
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0x0101, 0x0102, 0x0103, 0x0104, &m));
+  assert(m.slot == 1 && m.flags == 0);
+
+  // H-flip
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0x4102, 0x4101, 0x4104, 0x4103, &m));
+  assert(m.slot == 1 && m.flags == kHdTileFlag_HFlip);
+
+  // V-flip
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0x8103, 0x8104, 0x8101, 0x8102, &m));
+  assert(m.slot == 1 && m.flags == kHdTileFlag_VFlip);
+
+  // HV-flip
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0xc104, 0xc103, 0xc102, 0xc101, &m));
+  assert(m.slot == 1 && m.flags == (kHdTileFlag_HFlip | kHdTileFlag_VFlip));
+
+  // Adding explicit H-flipped tile later overrides auto-flip with flags == 0.
+  HdTileEntry eh = e;
+  strcpy(eh.id, "synth_corner_h");
+  strcpy(eh.file, "tiles/overworld/synth_h.png");
+  eh.map8_words[0] = 0x4102;
+  eh.map8_words[1] = 0x4101;
+  eh.map8_words[2] = 0x4104;
+  eh.map8_words[3] = 0x4103;
+  assert(HdTile_RegistryAddTile(&reg, &eh));
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0x4102, 0x4101, 0x4104, 0x4103, &m));
+  assert(m.slot == 2 && m.flags == 0);
+
+  // Adding duplicate ID fails cleanly.
+  assert(!HdTile_RegistryAddTile(&reg, &e));
+
+  HdTile_RegistryFree(&reg);
+}
+
+static void TestManifestValidationRejections(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  char err[128];
+
+  const char *bad_scale =
+      "{\"schema_version\":1,\"scale\":2,\"tile_size\":64,\"subtile_size\":32,"
+      "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":16777216,\"terrain_tiles\":[]}";
+  assert(!HdTile_RegistryLoadManifestString(&reg, bad_scale, err, sizeof(err)));
+
+  const char *bad_path =
+      "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
+      "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":16777216,"
+      "\"terrain_tiles\":[{\"id\":\"x\",\"file\":\"../evil.png\","
+      "\"scene_group\":\"overworld_lightworld\",\"map16_ids\":[1],"
+      "\"map8_words\":[\"0x0001\",\"0x0002\",\"0x0003\",\"0x0004\"],"
+      "\"repeatable\":false,\"alpha_cutout\":false}]}";
+  assert(!HdTile_RegistryLoadManifestString(&reg, bad_path, err, sizeof(err)));
+
+  const char *bad_word =
+      "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
+      "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":16777216,"
+      "\"terrain_tiles\":[{\"id\":\"x\",\"file\":\"tiles/a.png\","
+      "\"scene_group\":\"overworld_lightworld\",\"map16_ids\":[1],"
+      "\"map8_words\":[\"0xZZZZ\",\"0x0002\",\"0x0003\",\"0x0004\"],"
+      "\"repeatable\":false,\"alpha_cutout\":false}]}";
+  assert(!HdTile_RegistryLoadManifestString(&reg, bad_word, err, sizeof(err)));
+
+  assert(!HdTile_IsSafeRelativePath("/abs.png"));
+  assert(!HdTile_IsSafeRelativePath("a\\b.png"));
+  assert(!HdTile_IsSafeRelativePath("a/../b.png"));
+  assert(HdTile_IsSafeRelativePath("tiles/overworld/ow_grass.png"));
+}
+
+static void TestSceneClassification(void) {
+  HdTileFrameState fs;
+  memset(&fs, 0, sizeof(fs));
+  fs.main_mod = 9;
+  fs.main_tile_theme = 0x20;
+  fs.overworld_screen = 0x1e;
+  fs.inidisp = 0x0f;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+
+  // Dark World must never classify as Light World.
+  fs.overworld_screen = 0x40;
+  fs.main_tile_theme = 0x21;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldDarkWorld);
+  fs.overworld_screen = 0x5b;
+  fs.main_tile_theme = 0x20;  // even if theme happens to differ
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldDarkWorld);
+
+  // Special Overworld area >= 0x80.
+  fs.overworld_screen = 0x80;
+  fs.main_tile_theme = 0x20;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_Other);
+
+  // Indoors Link's House (0x104) vs Dungeon (0x002).
+  fs.main_mod = 7;
+  fs.is_indoors = 1;
+  fs.dungeon_room = 0x104;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_IndoorLinksHouse);
+  fs.dungeon_room = 0x002;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_Dungeon);
+
+  // Pause inventory / maps disable terrain; dialogue over Light World preserves it.
+  fs.main_mod = 14;
+  fs.sub_mod = 1;
+  fs.saved_mod = 9;
+  fs.is_indoors = 0;
+  fs.overworld_screen = 0x2c;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
+  fs.sub_mod = 7;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
+  fs.sub_mod = 2;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+}
+
+static void TestVramAlignmentAndWraparound(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+
+  uint16_t *vram = (uint16_t *)calloc(0x8000, sizeof(uint16_t));
+  assert(vram != NULL);
+  const uint16_t tm = 0x0000;
+
+  // Overworld even-aligned ow_bush at (4, 6).
+  WriteTilemap(vram, tm, true, true, 4, 6, 0x1980);
+  WriteTilemap(vram, tm, true, true, 5, 6, 0x5980);
+  WriteTilemap(vram, tm, true, true, 4, 7, 0x1990);
+  WriteTilemap(vram, tm, true, true, 5, 7, 0x5990);
+
+  HdTileMatch m;
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, tm,
+                                    true, true, 5, 7, 0x5990, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "ow_bush") == 0);
+  assert(m.origin_x == 1 && m.origin_y == 1 && m.flags == 0);
+
+  // Shifted odd-aligned ow_bush at (11, 10) must NOT match on Overworld!
+  WriteTilemap(vram, tm, true, true, 11, 10, 0x1980);
+  WriteTilemap(vram, tm, true, true, 12, 10, 0x5980);
+  WriteTilemap(vram, tm, true, true, 11, 11, 0x1990);
+  WriteTilemap(vram, tm, true, true, 12, 11, 0x5990);
+  assert(!HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, tm,
+                                     true, true, 11, 10, 0x1980, &m));
+
+  // Indoor Link's House odd-aligned in_pot at (3, 5) MUST match with exact origin!
+  WriteTilemap(vram, tm, true, true, 3, 5, 0x0d28);
+  WriteTilemap(vram, tm, true, true, 4, 5, 0x4d28);
+  WriteTilemap(vram, tm, true, true, 3, 6, 0x0d38);
+  WriteTilemap(vram, tm, true, true, 4, 6, 0x4d38);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
+                                    true, true, 4, 6, 0x4d38, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "in_pot") == 0);
+  assert(m.origin_x == 1 && m.origin_y == 1 && m.flags == 0);
+
+  // 32x32 wraparound check for indoor pot pedestal at (31, 31) wrapping to (0, 0).
+  memset(vram, 0, 0x8000 * sizeof(uint16_t));
+  WriteTilemap(vram, tm, false, false, 31, 31, 0x0d0e);
+  WriteTilemap(vram, tm, false, false, 0, 31, 0x4d0e);
+  WriteTilemap(vram, tm, false, false, 31, 0, 0x0d1e);
+  WriteTilemap(vram, tm, false, false, 0, 0, 0x4d1e);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
+                                    false, false, 0, 0, 0x4d1e, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "in_pot_pedestal") == 0);
+  assert(m.origin_x == 1 && m.origin_y == 1);
+
+  free(vram);
+  HdTile_RegistryFree(&reg);
+}
+
+static void TestProvenanceAndAtlasUvMath(void) {
+  assert(HdTile_PackProvenance(0, 7, 9, kHdTileFlag_HFlip) == 0u);
+
+  uint32_t packed = HdTile_PackProvenance(305, 13, 6, kHdTileFlag_HFlip | kHdTileFlag_Bg1);
+  uint16_t slot = 0;
+  uint8_t lx = 0, ly = 0, flags = 0;
+  HdTile_UnpackProvenance(packed, &slot, &lx, &ly, &flags);
+  assert(slot == 305 && lx == 13 && ly == 6 &&
+         flags == (kHdTileFlag_HFlip | kHdTileFlag_Bg1));
+
+  // Atlas dims for 18 tiles with 64px tile + 1px gutter = 66px stride -> 5x4 grid = 330x264.
+  int cols = 0, rows = 0, aw = 0, ah = 0;
+  HdTile_ComputeAtlasDims(18, kHdTileSize, kHdTileAtlasGutter, 2048,
+                          &cols, &rows, &aw, &ah);
+  assert(cols == 5 && rows == 4 && aw == 330 && ah == 264);
+
+  // UV math stays strictly within [gutter, gutter+64] inside cell (col=1, row=2 -> slot 11).
+  float u = 0.0f, v = 0.0f;
+  HdTile_ComputeAtlasUv(11, cols, aw, ah, 0.0f, 0.0f, 0, &u, &v);
+  AssertNear(u, (66.0f + 1.0f) / 330.0f, 1e-6f, "uv min u");
+  AssertNear(v, (132.0f + 1.0f) / 264.0f, 1e-6f, "uv min v");
+
+  HdTile_ComputeAtlasUv(11, cols, aw, ah, 16.0f, 16.0f, 0, &u, &v);
+  AssertNear(u, (66.0f + 65.0f) / 330.0f, 1e-6f, "uv max u");
+  AssertNear(v, (132.0f + 65.0f) / 264.0f, 1e-6f, "uv max v");
+
+  // H/V flip mirrors smoothly inside the same cell without bleeding into neighbor slots.
+  HdTile_ComputeAtlasUv(11, cols, aw, ah, 4.0f, 12.0f,
+                        kHdTileFlag_HFlip | kHdTileFlag_VFlip, &u, &v);
+  AssertNear(u, (66.0f + 1.0f + 48.0f) / 330.0f, 1e-6f, "uv hvflip u");
+  AssertNear(v, (132.0f + 1.0f + 16.0f) / 264.0f, 1e-6f, "uv hvflip v");
+}
+
+static void TestForceBlankDisablesRuntime(void) {
+  HdTileFrameState fs;
+  memset(&fs, 0, sizeof(fs));
+  fs.main_mod = 9;
+  fs.main_tile_theme = 0x20;
+  fs.overworld_screen = 0x2c;
+  fs.inidisp = 0x8f;  // force blank bit set
+  fs.snes_w = 396;
+  fs.snes_h = 224;
+  HdTile_SyncFrame(&fs);
+  assert(!HdTile_IsActive());
+
+  fs.inidisp = 0x00;  // brightness 0
+  HdTile_SyncFrame(&fs);
+  assert(!HdTile_IsActive());
+}
+
+static void TestCompositeModeSelection(void) {
+  // Multi-pass Diorama HD (3 passes: xbr -> lighting -> present) selects PostXbr.
+  assert(HdTile_SelectCompositeMode(true, 3,
+                                    "../xbr-lv2/shaders/xbr-lv2.glsl",
+                                    "../diorama/lighting.glsl") ==
+         kHdTileComposite_PostXbr);
+  // Multi-pass Diorama (2 passes: xbr -> lighting) selects PostXbr.
+  assert(HdTile_SelectCompositeMode(true, 2,
+                                    "../xbr-lv2/shaders/xbr-lv2.glsl",
+                                    "lighting.glsl") ==
+         kHdTileComposite_PostXbr);
+  // Non-Diorama shader or single-pass shader or sharp pixels falls back cleanly.
+  assert(HdTile_SelectCompositeMode(false, 3,
+                                    "../xbr-lv2/shaders/xbr-lv2.glsl",
+                                    "../diorama/lighting.glsl") ==
+         kHdTileComposite_FinalFramebuffer);
+  assert(HdTile_SelectCompositeMode(true, 1,
+                                    "../xbr-lv2/shaders/xbr-lv2.glsl",
+                                    NULL) ==
+         kHdTileComposite_FinalFramebuffer);
+  assert(HdTile_SelectCompositeMode(true, 2,
+                                    "sharp-bilinear.glsl",
+                                    "lighting.glsl") ==
+         kHdTileComposite_FinalFramebuffer);
+  assert(HdTile_SelectCompositeMode(false, 0, NULL, NULL) ==
+         kHdTileComposite_FinalFramebuffer);
+}
+
+static void TestMaterialAndTileMeanHelpers(void) {
+  assert(HdTile_ClassifyMaterial("ow_grass") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("ow_dirt_pebble") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("ow_path_tl") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("in_wood_floor") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("ow_bush") == kHdMat_Foliage);
+  assert(HdTile_ClassifyMaterial("ow_bush_cut") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("ow_water") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("in_pot") == kHdMat_Wall);
+  assert(HdTile_ClassifyMaterial("in_pot_pedestal") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("in_chest_closed") == kHdMat_Wall);
+  assert(HdTile_ClassifyMaterial("in_chest_open") == kHdMat_Wall);
+  assert(HdTile_ClassifyMaterial("in_torch_lit") == kHdMat_Wall);
+  assert(HdTile_ClassifyMaterial("dungeon_switch_up") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("dungeon_switch_down") == kHdMat_Ground);
+  assert(HdTile_ClassifyMaterial("in_wall_top") == kHdMat_Wall);
+  assert(HdTile_ClassifyMaterial("in_wall_bot") == kHdMat_Wall);
+  assert(HdTile_ClassifyMaterial("mystery_prop") == kHdMat_Default);
+
+  // Alpha-cutout pixels (a < 128) must be excluded from tile mean RGB.
+  uint8_t px[4 * 4] = {
+    100, 150,  50, 255,
+    140, 190,  90, 255,
+    255, 255, 255,   0,
+      0,   0,   0,  64,
+  };
+  uint8_t mean[3] = {0};
+  HdTile_ComputeTileMeanRgb(px, 2, 2, mean);
+  assert(mean[0] == 120 && mean[1] == 170 && mean[2] == 70);
+
+  // All-transparent fallback returns neutral mid-gray.
+  uint8_t empty[4] = {255, 0, 0, 0};
+  HdTile_ComputeTileMeanRgb(empty, 1, 1, mean);
+  assert(mean[0] == 128 && mean[1] == 128 && mean[2] == 128);
+}
+
+static void TestLightingParamsAndLifecycle(void) {
+  HdTileFrameState fs;
+  memset(&fs, 0, sizeof(fs));
+  fs.link_u = 0.42f;
+  fs.link_v = 0.58f;
+  fs.anim_frame = 10;
+
+  HdTileLightingParams ow_post, ow_fb, ind, dng_dark, dng_lit;
+  HdTile_ComputeLightingParams(kHdScene_OverworldLightWorld, &fs, true, &ow_post);
+  assert(ow_post.harmonize_strength == 0.0f);
+  assert(ow_post.contact_shadow == 0.0f);
+  assert(ow_post.material_relief > 0.0f);
+  assert(ow_post.lamp_strength == 0.0f);
+  assert(ow_post.ambient_warmth == 0.0f);
+  assert(ow_post.post_xbr_mode == 1.0f);
+
+  HdTile_ComputeLightingParams(kHdScene_OverworldLightWorld, &fs, false, &ow_fb);
+  assert(ow_fb.post_xbr_mode == 0.0f);
+  assert(ow_fb.ambient_warmth == 0.0f);
+  assert(ow_fb.contact_shadow == 0.0f);
+
+  HdTile_ComputeLightingParams(kHdScene_IndoorLinksHouse, &fs, true, &ind);
+  assert(ind.lamp_strength >= 0.06f && ind.lamp_strength <= 0.18f);
+  AssertNear(ind.lamp_u, 0.42f, 1e-5f, "indoor lamp_u");
+  AssertNear(ind.lamp_v, 0.58f, 1e-5f, "indoor lamp_v");
+  assert(ind.contact_shadow == 0.0f);
+
+  fs.dark_room = 1;
+  fs.lit_torches = 0;
+  HdTile_ComputeLightingParams(kHdScene_Dungeon, &fs, true, &dng_dark);
+  fs.dark_room = 0;
+  fs.lit_torches = 2;
+  HdTile_ComputeLightingParams(kHdScene_Dungeon, &fs, true, &dng_lit);
+  assert(dng_dark.lamp_strength > dng_lit.lamp_strength);
+  assert(dng_dark.lamp_radius < dng_lit.lamp_radius);
+
+  // Extreme Link coordinates clamp gracefully.
+  fs.link_u = -3.0f;
+  fs.link_v = 5.0f;
+  HdTile_ComputeLightingParams(kHdScene_IndoorLinksHouse, &fs, true, &ind);
+  AssertNear(ind.lamp_u, -0.25f, 1e-5f, "clamped lamp_u");
+  AssertNear(ind.lamp_v, 1.25f, 1e-5f, "clamped lamp_v");
+
+  // Reset composite lifecycle hook starts false and resets cleanly.
+  HdTile_ResetFrameComposite();
+  assert(!HdTile_DidCompositePostXbr());
+}
+
+static void TestAnimationsAndDynamicPropTransitions(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+
+  // Verify animation metadata parsed from bundled manifest.
+  HdTileAnimKind ak = kHdAnim_None;
+  assert(HdTile_ParseAnimKind("none", &ak) && ak == kHdAnim_None);
+  assert(HdTile_ParseAnimKind("water", &ak) && ak == kHdAnim_Water);
+  assert(HdTile_ParseAnimKind("flower", &ak) && ak == kHdAnim_Flower);
+  assert(HdTile_ParseAnimKind("torch", &ak) && ak == kHdAnim_Torch);
+  assert(!HdTile_ParseAnimKind("invalid_anim", &ak));
+
+  uint16_t s_water = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 717);
+  assert(s_water > 0);
+  assert(reg.entries[s_water - 1].anim_kind == kHdAnim_Water);
+  assert(reg.entries[s_water - 1].anim_period == 16);
+  assert(reg.entries[s_water - 1].frame_count == 4);
+
+  // Frame index cycling in lockstep with anim_clock.
+  assert(HdTile_SelectAnimFrameIndex(0, 4, 16) == 0);
+  assert(HdTile_SelectAnimFrameIndex(15, 4, 16) == 0);
+  assert(HdTile_SelectAnimFrameIndex(16, 4, 16) == 1);
+  assert(HdTile_SelectAnimFrameIndex(32, 4, 16) == 2);
+  assert(HdTile_SelectAnimFrameIndex(48, 4, 16) == 3);
+  assert(HdTile_SelectAnimFrameIndex(64, 4, 16) == 0);
+  assert(HdTile_SelectAnimFrameIndex(100, 1, 16) == 0);
+
+  // Verify map16=377 right path border (unflipped 0x08ba variant).
+  HdTileMatch m;
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0x08ba, 0x488e, 0x08ba, 0x488e, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "ow_m16_0377") == 0);
+
+  // Simulate live VRAM dynamic prop transitions (zero stale cache!):
+  uint16_t *vram = (uint16_t *)calloc(0x8000, sizeof(uint16_t));
+  assert(vram != NULL);
+  const uint16_t tm = 0x0000;
+
+  // 1) Overworld bush -> cut bush immediately on VRAM update.
+  WriteTilemap(vram, tm, true, true, 8, 8, 0x1980);
+  WriteTilemap(vram, tm, true, true, 9, 8, 0x5980);
+  WriteTilemap(vram, tm, true, true, 8, 9, 0x1990);
+  WriteTilemap(vram, tm, true, true, 9, 9, 0x5990);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, tm,
+                                    true, true, 8, 8, 0x1980, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "ow_bush") == 0);
+
+  WriteTilemap(vram, tm, true, true, 8, 8, 0x198f);
+  WriteTilemap(vram, tm, true, true, 9, 8, 0x598f);
+  WriteTilemap(vram, tm, true, true, 8, 9, 0x199f);
+  WriteTilemap(vram, tm, true, true, 9, 9, 0x599f);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, tm,
+                                    true, true, 8, 8, 0x198f, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "ow_bush_cut") == 0);
+
+  // 2) Link's House pot -> empty stone pedestal immediately on VRAM update.
+  WriteTilemap(vram, tm, true, true, 5, 7, 0x0d28);
+  WriteTilemap(vram, tm, true, true, 6, 7, 0x4d28);
+  WriteTilemap(vram, tm, true, true, 5, 8, 0x0d38);
+  WriteTilemap(vram, tm, true, true, 6, 8, 0x4d38);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
+                                    true, true, 5, 7, 0x0d28, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "in_pot") == 0);
+
+  WriteTilemap(vram, tm, true, true, 5, 7, 0x0d0e);
+  WriteTilemap(vram, tm, true, true, 6, 7, 0x4d0e);
+  WriteTilemap(vram, tm, true, true, 5, 8, 0x0d1e);
+  WriteTilemap(vram, tm, true, true, 6, 8, 0x4d1e);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
+                                    true, true, 5, 7, 0x0d0e, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "in_pot_pedestal") == 0);
+
+  // 3) Link's House chest closed -> chest open immediately on VRAM update.
+  WriteTilemap(vram, tm, true, true, 10, 6, 0x19e1);
+  WriteTilemap(vram, tm, true, true, 11, 6, 0x59e1);
+  WriteTilemap(vram, tm, true, true, 10, 7, 0x19f1);
+  WriteTilemap(vram, tm, true, true, 11, 7, 0x59f1);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
+                                    true, true, 10, 6, 0x19e1, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "in_chest_closed") == 0);
+
+  WriteTilemap(vram, tm, true, true, 10, 6, 0x19e2);
+  WriteTilemap(vram, tm, true, true, 11, 6, 0x59e2);
+  WriteTilemap(vram, tm, true, true, 10, 7, 0x19f2);
+  WriteTilemap(vram, tm, true, true, 11, 7, 0x59f2);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
+                                    true, true, 10, 6, 0x19e2, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "in_chest_open") == 0);
+
+  // 4) Dungeon floor switch up -> switch down immediately on VRAM update.
+  WriteTilemap(vram, tm, true, true, 12, 10, 0x0cd2);
+  WriteTilemap(vram, tm, true, true, 13, 10, 0x0cd3);
+  WriteTilemap(vram, tm, true, true, 12, 11, 0x0ceb);
+  WriteTilemap(vram, tm, true, true, 13, 11, 0x0cfb);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_Dungeon, vram, tm,
+                                    true, true, 12, 10, 0x0cd2, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "dungeon_switch_up") == 0);
+
+  WriteTilemap(vram, tm, true, true, 12, 10, 0x0cee);
+  WriteTilemap(vram, tm, true, true, 13, 10, 0x0cef);
+  WriteTilemap(vram, tm, true, true, 12, 11, 0x0cfe);
+  WriteTilemap(vram, tm, true, true, 13, 11, 0x0cff);
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_Dungeon, vram, tm,
+                                    true, true, 12, 10, 0x0cee, &m));
+  assert(strcmp(reg.entries[m.slot - 1].id, "dungeon_switch_down") == 0);
+
+  // Reject malformed anim_kind / anim_period / empty frames in C manifest parser.
+  HdTileRegistry bad_reg;
+  HdTile_RegistryInit(&bad_reg);
+  char err[128];
+  const char *bad_anim =
+      "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
+      "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":16777216,"
+      "\"terrain_tiles\":[{\"id\":\"x\",\"file\":\"tiles/a.png\","
+      "\"scene_group\":\"overworld_lightworld\",\"map16_ids\":[1],"
+      "\"map8_words\":[\"0x0001\",\"0x0002\",\"0x0003\",\"0x0004\"],"
+      "\"repeatable\":false,\"alpha_cutout\":false,\"anim_kind\":\"bogus\"}]}";
+  assert(!HdTile_RegistryLoadManifestString(&bad_reg, bad_anim, err, sizeof(err)));
+
+  const char *empty_frames =
+      "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
+      "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":16777216,"
+      "\"terrain_tiles\":[{\"id\":\"x\",\"file\":\"tiles/a.png\","
+      "\"scene_group\":\"overworld_lightworld\",\"map16_ids\":[1],"
+      "\"map8_words\":[\"0x0001\",\"0x0002\",\"0x0003\",\"0x0004\"],"
+      "\"repeatable\":false,\"alpha_cutout\":false,\"frames\":[]}]}";
+  assert(!HdTile_RegistryLoadManifestString(&bad_reg, empty_frames, err, sizeof(err)));
+
+  free(vram);
+  HdTile_RegistryFree(&reg);
+}
+
+int main(void) {
+  TestLoadBundledManifestAndLookups();
+  TestAutoFlipVariantsAndPrecedence();
+  TestManifestValidationRejections();
+  TestSceneClassification();
+  TestVramAlignmentAndWraparound();
+  TestProvenanceAndAtlasUvMath();
+  TestForceBlankDisablesRuntime();
+  TestCompositeModeSelection();
+  TestMaterialAndTileMeanHelpers();
+  TestLightingParamsAndLifecycle();
+  TestAnimationsAndDynamicPropTransitions();
+  printf("hd_tile_layer_test: ALL PASSED\n");
+  return 0;
+}

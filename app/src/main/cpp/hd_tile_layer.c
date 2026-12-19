@@ -1,0 +1,2072 @@
+// Native OpenGL ES 3.0 deterministic BG1/BG2 4x HD tile lookup & compositor.
+//
+// Loads `hd-pack/manifest.json` and packs 64x64 RGBA terrain tiles into a single
+// GL_TEXTURE_2D atlas with 1-pixel edge-clamped gutters (zero neighbor bleed).
+// Per-pixel winning-layer provenance is recorded by snes/ppu.c into a compact
+// RGBA8 buffer (tile_slot, local_x, local_y, flags) at SNES resolution and
+// composited at native OpenGL ES output resolution with continuous subpixel UV
+// interpolation, H/V flip support, INIDISP brightness fade, and exact fallback
+// to stock/Diorama pixels for unmapped tiles, sprites, BG3 HUD, and color math.
+
+#include "hd_tile_layer.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef HD_TILE_NO_GL
+#include "third_party/gl_core/gl_core_3_1.h"
+#include "third_party/stb/stb_image.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#define HD_TILE_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "moonpearl", __VA_ARGS__)
+#define HD_TILE_LOGW(...) __android_log_print(ANDROID_LOG_WARN, "moonpearl", __VA_ARGS__)
+#else
+#define HD_TILE_LOGI(...) fprintf(stderr, __VA_ARGS__)
+#define HD_TILE_LOGW(...) fprintf(stderr, __VA_ARGS__)
+#endif
+#endif
+
+// ---------------------------------------------------------------------------
+// Hashing & key packing helpers
+// ---------------------------------------------------------------------------
+
+static uint64_t Mix64(uint64_t x) {
+  x ^= x >> 30;
+  x *= 0xbf58476d1ce4e5b9ULL;
+  x ^= x >> 27;
+  x *= 0x94d049bb133111ebULL;
+  x ^= x >> 31;
+  return x;
+}
+
+static uint64_t PackMap8Words(uint16_t tl, uint16_t tr, uint16_t bl, uint16_t br) {
+  return (uint64_t)tl |
+         ((uint64_t)tr << 16) |
+         ((uint64_t)bl << 32) |
+         ((uint64_t)br << 48);
+}
+
+static void FlipBlockH(const uint16_t in[4], uint16_t out[4]) {
+  out[0] = in[1] ^ 0x4000u;
+  out[1] = in[0] ^ 0x4000u;
+  out[2] = in[3] ^ 0x4000u;
+  out[3] = in[2] ^ 0x4000u;
+}
+
+static void FlipBlockV(const uint16_t in[4], uint16_t out[4]) {
+  out[0] = in[2] ^ 0x8000u;
+  out[1] = in[3] ^ 0x8000u;
+  out[2] = in[0] ^ 0x8000u;
+  out[3] = in[1] ^ 0x8000u;
+}
+
+static inline uint16_t ReadTilemapWord(const uint16_t *vram, uint16_t tilemap_adr,
+                                       bool wider, bool higher, int tx, int ty) {
+  tx &= wider ? 0x3f : 0x1f;
+  ty &= higher ? 0x3f : 0x1f;
+  int addr = (int)tilemap_adr + ((ty & 0x1f) << 5) + (tx & 0x1f);
+  if (tx & 0x20) addr += 0x400;
+  if (ty & 0x20) addr += wider ? 0x800 : 0x400;
+  return vram[addr & 0x7fff];
+}
+
+// ---------------------------------------------------------------------------
+// Scene group & path validation
+// ---------------------------------------------------------------------------
+
+HdTileSceneGroup HdTile_ParseSceneGroup(const char *name) {
+  if (!name || !name[0]) return kHdScene_None;
+  if (strcmp(name, "overworld_lightworld") == 0) return kHdScene_OverworldLightWorld;
+  if (strcmp(name, "overworld_darkworld") == 0) return kHdScene_OverworldDarkWorld;
+  if (strcmp(name, "indoor_links_house") == 0) return kHdScene_IndoorLinksHouse;
+  if (strcmp(name, "dungeon") == 0) return kHdScene_Dungeon;
+  return kHdScene_Other;
+}
+
+bool HdTile_ParseAnimKind(const char *name, HdTileAnimKind *out_kind) {
+  if (!name || !name[0]) return false;
+  HdTileAnimKind kind;
+  if (strcmp(name, "none") == 0) kind = kHdAnim_None;
+  else if (strcmp(name, "water") == 0) kind = kHdAnim_Water;
+  else if (strcmp(name, "flower") == 0) kind = kHdAnim_Flower;
+  else if (strcmp(name, "torch") == 0) kind = kHdAnim_Torch;
+  else return false;
+  if (out_kind) *out_kind = kind;
+  return true;
+}
+
+int HdTile_TotalAtlasSlots(const HdTileRegistry *reg) {
+  if (!reg || reg->entry_count <= 0) return 0;
+  int total = 0;
+  for (int i = 0; i < reg->entry_count; i++) {
+    uint8_t fc = reg->entries[i].frame_count;
+    total += (fc > 0) ? (int)fc : 1;
+  }
+  return total;
+}
+
+int HdTile_SelectAnimFrameIndex(uint32_t anim_clock, uint8_t frame_count,
+                                uint8_t anim_period) {
+  if (frame_count <= 1) return 0;
+  uint32_t period = (anim_period > 0) ? (uint32_t)anim_period : 16u;
+  return (int)((anim_clock / period) % (uint32_t)frame_count);
+}
+
+bool HdTile_IsSafeRelativePath(const char *path) {
+  if (!path || !path[0]) return false;
+  if (path[0] == '/') return false;
+  size_t len = strlen(path);
+  if (isspace((unsigned char)path[0]) || isspace((unsigned char)path[len - 1]))
+    return false;
+  const char *seg = path;
+  for (const char *p = path;; p++) {
+    if (*p == '\\') return false;
+    if (*p == '/' || *p == '\0') {
+      size_t slen = (size_t)(p - seg);
+      if (slen == 0) return false;
+      if (slen == 1 && seg[0] == '.') return false;
+      if (slen == 2 && seg[0] == '.' && seg[1] == '.') return false;
+      if (*p == '\0') break;
+      seg = p + 1;
+    }
+  }
+  return true;
+}
+
+HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
+  if (!state) return kHdScene_None;
+  int eff_mod = (int)state->main_mod;
+  if (eff_mod == 14) {
+    // Only allow HD terrain behind overlays that keep gameplay terrain visible.
+    switch (state->sub_mod) {
+      case 2:   // dialogue
+      case 4:   // potion/text overlay
+      case 5:   // desert prayer / overlay
+      case 8:   // save & quit box
+      case 9:
+      case 11:
+        eff_mod = (int)state->saved_mod;
+        break;
+      default:
+        return kHdScene_None;
+    }
+  }
+
+  if (eff_mod == 9 && !state->is_indoors) {
+    if (state->overworld_screen < 0x40 && state->main_tile_theme == 0x20)
+      return kHdScene_OverworldLightWorld;
+    if (state->overworld_screen >= 0x40 && state->overworld_screen < 0x80)
+      return kHdScene_OverworldDarkWorld;
+    return kHdScene_Other;
+  }
+
+  if (eff_mod == 7 && state->is_indoors) {
+    if (state->dungeon_room == 0x104)
+      return kHdScene_IndoorLinksHouse;
+    return kHdScene_Dungeon;
+  }
+
+  return kHdScene_None;
+}
+
+// ---------------------------------------------------------------------------
+// Lighting & shader composition helpers (pure, host-testable)
+// ---------------------------------------------------------------------------
+
+static bool StrContainsNoCase(const char *haystack, const char *needle) {
+  if (!haystack || !needle || !needle[0]) return false;
+  size_t nlen = strlen(needle);
+  for (const char *h = haystack; *h; h++) {
+    size_t i = 0;
+    while (i < nlen && h[i] &&
+           tolower((unsigned char)h[i]) == tolower((unsigned char)needle[i])) {
+      i++;
+    }
+    if (i == nlen) return true;
+  }
+  return false;
+}
+
+HdTileCompositeMode HdTile_SelectCompositeMode(bool is_diorama_shader,
+                                               int n_pass,
+                                               const char *pass0_file,
+                                               const char *pass1_file) {
+  if (is_diorama_shader && n_pass >= 2 && pass0_file && pass1_file &&
+      StrContainsNoCase(pass0_file, "xbr") &&
+      StrContainsNoCase(pass1_file, "lighting.glsl")) {
+    return kHdTileComposite_PostXbr;
+  }
+  return kHdTileComposite_FinalFramebuffer;
+}
+
+HdTileMaterialClass HdTile_ClassifyMaterial(const char *tile_id) {
+  if (!tile_id || !tile_id[0]) return kHdMat_Default;
+  // Flat cut/empty/floor prop states stay on the ground plane (never cast tall shadows).
+  if (StrContainsNoCase(tile_id, "bush_cut") ||
+      StrContainsNoCase(tile_id, "stump") ||
+      StrContainsNoCase(tile_id, "pedestal") ||
+      StrContainsNoCase(tile_id, "water") ||
+      StrContainsNoCase(tile_id, "switch")) {
+    return kHdMat_Ground;
+  }
+  if (StrContainsNoCase(tile_id, "bush") ||
+      StrContainsNoCase(tile_id, "tree") ||
+      StrContainsNoCase(tile_id, "hedge") ||
+      StrContainsNoCase(tile_id, "leaf")) {
+    return kHdMat_Foliage;
+  }
+  if (StrContainsNoCase(tile_id, "wall") ||
+      StrContainsNoCase(tile_id, "cliff") ||
+      StrContainsNoCase(tile_id, "pillar") ||
+      StrContainsNoCase(tile_id, "door") ||
+      StrContainsNoCase(tile_id, "pot") ||
+      StrContainsNoCase(tile_id, "chest") ||
+      StrContainsNoCase(tile_id, "torch")) {
+    return kHdMat_Wall;
+  }
+  if (StrContainsNoCase(tile_id, "grass") ||
+      StrContainsNoCase(tile_id, "dirt") ||
+      StrContainsNoCase(tile_id, "path") ||
+      StrContainsNoCase(tile_id, "floor") ||
+      StrContainsNoCase(tile_id, "sand") ||
+      StrContainsNoCase(tile_id, "road") ||
+      StrContainsNoCase(tile_id, "tile")) {
+    return kHdMat_Ground;
+  }
+  return kHdMat_Default;
+}
+
+static float ClampF(float v, float lo, float hi) {
+  if (v < lo) return lo;
+  if (v > hi) return hi;
+  return v;
+}
+
+void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
+                                  const HdTileFrameState *state,
+                                  bool post_xbr_mode,
+                                  HdTileLightingParams *out_params) {
+  if (!out_params) return;
+  memset(out_params, 0, sizeof(*out_params));
+  out_params->post_xbr_mode = post_xbr_mode ? 1.0f : 0.0f;
+  out_params->lamp_u = 0.5f;
+  out_params->lamp_v = 0.5f;
+  out_params->lamp_radius = 0.40f;
+
+  uint8_t fc = state ? state->anim_frame : 0;
+  float lit = state ? (float)(state->lit_torches > 3 ? 3 : state->lit_torches) : 0.0f;
+  bool dark = state && state->dark_room != 0;
+  float shimmer = 0.010f * sinf((float)fc * 0.14f) +
+                  0.005f * sinf((float)fc * 0.37f);
+
+  if (state && (state->link_u != 0.0f || state->link_v != 0.0f)) {
+    out_params->lamp_u = ClampF(state->link_u, -0.25f, 1.25f);
+    out_params->lamp_v = ClampF(state->link_v, -0.25f, 1.25f);
+  }
+
+  switch (scene) {
+    case kHdScene_OverworldLightWorld:
+      out_params->harmonize_strength = 0.0f;
+      out_params->contact_shadow = 0.0f;
+      out_params->material_relief = 0.08f;
+      out_params->lamp_strength = 0.0f;
+      out_params->ambient_warmth = 0.0f;
+      break;
+    case kHdScene_OverworldDarkWorld:
+      out_params->harmonize_strength = 0.86f;
+      out_params->contact_shadow = post_xbr_mode ? 0.28f : 0.24f;
+      out_params->material_relief = 0.26f;
+      out_params->lamp_strength = 0.0f;
+      out_params->ambient_warmth = post_xbr_mode ? 0.0f : 0.02f;
+      break;
+    case kHdScene_IndoorLinksHouse:
+      out_params->harmonize_strength = 0.0f;
+      out_params->contact_shadow = 0.0f;
+      out_params->material_relief = 0.08f;
+      out_params->lamp_strength = ClampF(0.12f + shimmer, 0.06f, 0.18f);
+      out_params->lamp_radius = 0.48f;
+      out_params->ambient_warmth = 0.0f;
+      break;
+    case kHdScene_Dungeon:
+      out_params->harmonize_strength = 0.56f;
+      out_params->contact_shadow = post_xbr_mode ? 0.32f : 0.28f;
+      out_params->material_relief = 0.26f;
+      if (dark) {
+        out_params->lamp_strength = ClampF(0.28f - 0.04f * lit + shimmer * 1.4f, 0.14f, 0.34f);
+        out_params->lamp_radius = 0.34f;
+      } else if (lit > 0.0f) {
+        out_params->lamp_strength = ClampF(0.13f + 0.03f * lit + shimmer, 0.10f, 0.25f);
+        out_params->lamp_radius = 0.42f;
+      } else {
+        out_params->lamp_strength = 0.07f;
+        out_params->lamp_radius = 0.46f;
+      }
+      out_params->ambient_warmth = post_xbr_mode ? 0.02f : 0.04f;
+      break;
+    default:
+      out_params->harmonize_strength = 0.0f;
+      out_params->contact_shadow = 0.0f;
+      out_params->material_relief = 0.0f;
+      out_params->lamp_strength = 0.0f;
+      out_params->ambient_warmth = 0.0f;
+      break;
+  }
+}
+
+void HdTile_ComputeTileMeanRgb(const uint8_t *rgba, int width, int height,
+                               uint8_t out_rgb[3]) {
+  if (!out_rgb) return;
+  if (!rgba || width <= 0 || height <= 0) {
+    out_rgb[0] = 128;
+    out_rgb[1] = 128;
+    out_rgb[2] = 128;
+    return;
+  }
+  uint64_t rs = 0, gs = 0, bs = 0, count = 0;
+  size_t total = (size_t)width * (size_t)height;
+  for (size_t i = 0; i < total; i++) {
+    uint8_t a = rgba[i * 4 + 3];
+    if (a >= 128) {
+      rs += rgba[i * 4 + 0];
+      gs += rgba[i * 4 + 1];
+      bs += rgba[i * 4 + 2];
+      count++;
+    }
+  }
+  if (count == 0) {
+    out_rgb[0] = 128;
+    out_rgb[1] = 128;
+    out_rgb[2] = 128;
+    return;
+  }
+  out_rgb[0] = (uint8_t)((rs + count / 2) / count);
+  out_rgb[1] = (uint8_t)((gs + count / 2) / count);
+  out_rgb[2] = (uint8_t)((bs + count / 2) / count);
+}
+
+// ---------------------------------------------------------------------------
+// Registry & hash table management
+// ---------------------------------------------------------------------------
+
+void HdTile_RegistryInit(HdTileRegistry *reg) {
+  memset(reg, 0, sizeof(*reg));
+  reg->schema_version = 1;
+  reg->scale = kHdTileScale;
+  reg->tile_size = kHdTileSize;
+  reg->subtile_size = kHdTileSubtileSize;
+  reg->max_atlas_dim = 2048;
+  reg->max_decoded_bytes = 16 * 1024 * 1024;
+}
+
+void HdTile_RegistryFree(HdTileRegistry *reg) {
+  if (!reg) return;
+  free(reg->entries);
+  free(reg->map16_table);
+  free(reg->map8_table);
+  free(reg->corner_table);
+  memset(reg, 0, sizeof(*reg));
+}
+
+static bool EnsureMap16Capacity(HdTileRegistry *reg, int needed) {
+  if (reg->map16_cap >= needed * 2) return true;
+  int new_cap = reg->map16_cap ? reg->map16_cap * 2 : 64;
+  while (new_cap < needed * 2) new_cap *= 2;
+  HdTileMap16Slot *nt = (HdTileMap16Slot *)calloc((size_t)new_cap, sizeof(*nt));
+  if (!nt) return false;
+  int mask = new_cap - 1;
+  for (int i = 0; i < reg->map16_cap; i++) {
+    if (!reg->map16_table[i].used) continue;
+    int idx = (int)(Mix64(reg->map16_table[i].key) & (uint64_t)mask);
+    while (nt[idx].used) idx = (idx + 1) & mask;
+    nt[idx] = reg->map16_table[i];
+  }
+  free(reg->map16_table);
+  reg->map16_table = nt;
+  reg->map16_cap = new_cap;
+  return true;
+}
+
+static bool EnsureMap8Capacity(HdTileRegistry *reg, int needed) {
+  if (reg->map8_cap >= needed * 2) return true;
+  int new_cap = reg->map8_cap ? reg->map8_cap * 2 : 256;
+  while (new_cap < needed * 2) new_cap *= 2;
+  HdTileMap8Slot *nt = (HdTileMap8Slot *)calloc((size_t)new_cap, sizeof(*nt));
+  if (!nt) return false;
+  int mask = new_cap - 1;
+  for (int i = 0; i < reg->map8_cap; i++) {
+    if (!reg->map8_table[i].used) continue;
+    uint64_t h = Mix64(reg->map8_table[i].words_key ^ ((uint64_t)reg->map8_table[i].scene * 0x9e3779b97f4a7c15ULL));
+    int idx = (int)(h & (uint64_t)mask);
+    while (nt[idx].used) idx = (idx + 1) & mask;
+    nt[idx] = reg->map8_table[i];
+  }
+  free(reg->map8_table);
+  reg->map8_table = nt;
+  reg->map8_cap = new_cap;
+  return true;
+}
+
+static bool EnsureCornerCapacity(HdTileRegistry *reg, int needed) {
+  if (reg->corner_cap >= needed * 2) return true;
+  int new_cap = reg->corner_cap ? reg->corner_cap * 2 : 256;
+  while (new_cap < needed * 2) new_cap *= 2;
+  HdTileCornerSlot *nt = (HdTileCornerSlot *)calloc((size_t)new_cap, sizeof(*nt));
+  if (!nt) return false;
+  int mask = new_cap - 1;
+  for (int i = 0; i < reg->corner_cap; i++) {
+    if (!reg->corner_table[i].used) continue;
+    int idx = (int)(Mix64((uint64_t)reg->corner_table[i].key) & (uint64_t)mask);
+    while (nt[idx].used) idx = (idx + 1) & mask;
+    nt[idx] = reg->corner_table[i];
+  }
+  free(reg->corner_table);
+  reg->corner_table = nt;
+  reg->corner_cap = new_cap;
+  return true;
+}
+
+static void InsertMap16(HdTileRegistry *reg, HdTileSceneGroup scene,
+                        uint16_t map16_id, uint16_t slot) {
+  uint64_t key = ((uint64_t)scene << 32) | (uint64_t)map16_id;
+  int mask = reg->map16_cap - 1;
+  int idx = (int)(Mix64(key) & (uint64_t)mask);
+  while (reg->map16_table[idx].used) {
+    if (reg->map16_table[idx].key == key) {
+      // Keep the first registered tile when flip variants share a map16_id.
+      return;
+    }
+    idx = (idx + 1) & mask;
+  }
+  reg->map16_table[idx].key = key;
+  reg->map16_table[idx].slot = slot;
+  reg->map16_table[idx].used = 1;
+}
+
+static void InsertMap8(HdTileRegistry *reg, HdTileSceneGroup scene,
+                       const uint16_t words[4], uint16_t slot,
+                       uint8_t flags, uint8_t explicit_entry) {
+  uint64_t key = PackMap8Words(words[0], words[1], words[2], words[3]);
+  int mask = reg->map8_cap - 1;
+  uint64_t h = Mix64(key ^ ((uint64_t)scene * 0x9e3779b97f4a7c15ULL));
+  int idx = (int)(h & (uint64_t)mask);
+  while (reg->map8_table[idx].used) {
+    HdTileMap8Slot *s = &reg->map8_table[idx];
+    if (s->scene == (uint8_t)scene && s->words_key == key) {
+      if (explicit_entry && !s->explicit_entry) {
+        s->slot = slot;
+        s->flags = flags;
+        s->explicit_entry = 1;
+      }
+      return;
+    }
+    idx = (idx + 1) & mask;
+  }
+  reg->map8_table[idx].words_key = key;
+  reg->map8_table[idx].scene = (uint8_t)scene;
+  reg->map8_table[idx].flags = flags;
+  reg->map8_table[idx].used = 1;
+  reg->map8_table[idx].explicit_entry = explicit_entry;
+  reg->map8_table[idx].slot = slot;
+}
+
+static void InsertCornerBit(HdTileRegistry *reg, HdTileSceneGroup scene,
+                            uint16_t tile_word, uint8_t corner_bit) {
+  uint32_t key = ((uint32_t)scene << 16) | (uint32_t)tile_word;
+  int mask = reg->corner_cap - 1;
+  int idx = (int)(Mix64((uint64_t)key) & (uint64_t)mask);
+  while (reg->corner_table[idx].used) {
+    if (reg->corner_table[idx].key == key) {
+      reg->corner_table[idx].corner_mask |= corner_bit;
+      return;
+    }
+    idx = (idx + 1) & mask;
+  }
+  reg->corner_table[idx].key = key;
+  reg->corner_table[idx].corner_mask = corner_bit;
+  reg->corner_table[idx].used = 1;
+}
+
+static uint8_t LookupCornerMask(const HdTileRegistry *reg, HdTileSceneGroup scene,
+                                uint16_t tile_word) {
+  if (!reg->corner_table || reg->corner_cap <= 0) return 0;
+  uint32_t key = ((uint32_t)scene << 16) | (uint32_t)tile_word;
+  int mask = reg->corner_cap - 1;
+  int idx = (int)(Mix64((uint64_t)key) & (uint64_t)mask);
+  while (reg->corner_table[idx].used) {
+    if (reg->corner_table[idx].key == key)
+      return reg->corner_table[idx].corner_mask;
+    idx = (idx + 1) & mask;
+  }
+  return 0;
+}
+
+bool HdTile_RegistryAddTile(HdTileRegistry *reg, const HdTileEntry *entry) {
+  if (!reg || !entry || !entry->id[0] || !HdTile_IsSafeRelativePath(entry->file))
+    return false;
+  if (entry->scene_group == kHdScene_None || (int)entry->scene_group > 5)
+    return false;
+  if (reg->entry_count >= kHdTileMaxEntries)
+    return false;
+  for (int i = 0; i < reg->entry_count; i++) {
+    if (strcmp(reg->entries[i].id, entry->id) == 0)
+      return false;  // duplicate ID
+  }
+  if (reg->entry_count >= reg->entry_cap) {
+    int new_cap = reg->entry_cap ? reg->entry_cap * 2 : 32;
+    if (new_cap > kHdTileMaxEntries) new_cap = kHdTileMaxEntries;
+    HdTileEntry *ne = (HdTileEntry *)realloc(reg->entries, (size_t)new_cap * sizeof(*ne));
+    if (!ne) return false;
+    reg->entries = ne;
+    reg->entry_cap = new_cap;
+  }
+  int slot_0 = reg->entry_count;
+  uint16_t slot_1 = (uint16_t)(slot_0 + 1);
+  reg->entries[slot_0] = *entry;
+  if (reg->entries[slot_0].frame_count == 0) {
+    reg->entries[slot_0].frame_count = 1;
+    snprintf(reg->entries[slot_0].frame_files[0], kHdTileMaxPathLen, "%s", entry->file);
+  }
+  reg->entry_count++;
+
+  if (entry->map16_count > 0) {
+    if (!EnsureMap16Capacity(reg, reg->entry_count * kHdTileMaxMap16Ids))
+      return false;
+    for (int i = 0; i < entry->map16_count; i++) {
+      InsertMap16(reg, entry->scene_group, entry->map16_ids[i], slot_1);
+    }
+  }
+
+  // Exact + H/V/HV flipped 2x2 word variants (explicit entries win over auto-flips).
+  if (!EnsureMap8Capacity(reg, reg->entry_count * 4))
+    return false;
+  if (!EnsureCornerCapacity(reg, reg->entry_count * 16))
+    return false;
+
+  uint16_t variants[4][4];
+  memcpy(variants[0], entry->map8_words, sizeof(variants[0]));
+  FlipBlockH(entry->map8_words, variants[1]);
+  FlipBlockV(entry->map8_words, variants[2]);
+  FlipBlockV(variants[1], variants[3]);
+  static const uint8_t kVariantFlags[4] = {
+    0,
+    kHdTileFlag_HFlip,
+    kHdTileFlag_VFlip,
+    kHdTileFlag_HFlip | kHdTileFlag_VFlip,
+  };
+
+  for (int v = 0; v < 4; v++) {
+    InsertMap8(reg, entry->scene_group, variants[v], slot_1, kVariantFlags[v], v == 0 ? 1 : 0);
+    for (int c = 0; c < 4; c++) {
+      uint16_t w = variants[v][c];
+      uint16_t tile_idx = w & 0x3ffu;
+      reg->tile_idx_filter[entry->scene_group][tile_idx >> 5] |= (1u << (tile_idx & 31));
+      InsertCornerBit(reg, entry->scene_group, w, (uint8_t)(1u << c));
+    }
+  }
+  return true;
+}
+
+uint16_t HdTile_LookupByMap16(const HdTileRegistry *reg,
+                              HdTileSceneGroup scene, uint16_t map16_id) {
+  if (!reg || !reg->map16_table || reg->map16_cap <= 0 || scene == kHdScene_None)
+    return 0;
+  uint64_t key = ((uint64_t)scene << 32) | (uint64_t)map16_id;
+  int mask = reg->map16_cap - 1;
+  int idx = (int)(Mix64(key) & (uint64_t)mask);
+  while (reg->map16_table[idx].used) {
+    if (reg->map16_table[idx].key == key)
+      return reg->map16_table[idx].slot;
+    idx = (idx + 1) & mask;
+  }
+  return 0;
+}
+
+bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
+                              HdTileSceneGroup scene,
+                              uint16_t w_tl, uint16_t w_tr,
+                              uint16_t w_bl, uint16_t w_br,
+                              HdTileMatch *out_match) {
+  if (!reg || !reg->map8_table || reg->map8_cap <= 0 || scene == kHdScene_None)
+    return false;
+  uint64_t key = PackMap8Words(w_tl, w_tr, w_bl, w_br);
+  int mask = reg->map8_cap - 1;
+  uint64_t h = Mix64(key ^ ((uint64_t)scene * 0x9e3779b97f4a7c15ULL));
+  int idx = (int)(h & (uint64_t)mask);
+  while (reg->map8_table[idx].used) {
+    const HdTileMap8Slot *s = &reg->map8_table[idx];
+    if (s->scene == (uint8_t)scene && s->words_key == key) {
+      if (out_match) {
+        out_match->slot = s->slot;
+        out_match->flags = s->flags;
+      }
+      return true;
+    }
+    idx = (idx + 1) & mask;
+  }
+  return false;
+}
+
+bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
+                                HdTileSceneGroup scene,
+                                const uint16_t *vram,
+                                uint16_t tilemap_adr,
+                                bool wider, bool higher,
+                                int tx, int ty,
+                                uint16_t tile_word,
+                                HdTileMatch *out_match) {
+  if (!reg || !vram || scene == kHdScene_None || (int)scene > 5)
+    return false;
+  uint16_t tile_idx = tile_word & 0x3ffu;
+  if (!(reg->tile_idx_filter[scene][tile_idx >> 5] & (1u << (tile_idx & 31))))
+    return false;
+
+  // Overworld Light World uses even-aligned 16x16 Map16 blocks.
+  if (scene == kHdScene_OverworldLightWorld) {
+    int ox = tx & ~1;
+    int oy = ty & ~1;
+    uint16_t w00 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy);
+    uint16_t w10 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox + 1, oy);
+    uint16_t w01 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy + 1);
+    uint16_t w11 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox + 1, oy + 1);
+    if (HdTile_LookupByMap8Block(reg, scene, w00, w10, w01, w11, out_match)) {
+      if (out_match) {
+        out_match->origin_x = (uint8_t)(tx & 1);
+        out_match->origin_y = (uint8_t)(ty & 1);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Indoors / other scenes may align 2x2 blocks to even or odd coordinates.
+  uint8_t cmask = LookupCornerMask(reg, scene, tile_word);
+  if (!cmask) return false;
+
+  int pref_c = ((ty & 1) << 1) | (tx & 1);
+  int order[4];
+  order[0] = pref_c;
+  int oi = 1;
+  for (int k = 0; k < 4; k++) {
+    if (k != pref_c) order[oi++] = k;
+  }
+  for (int i = 0; i < 4; i++) {
+    int c = order[i];
+    if (!(cmask & (1u << c))) continue;
+    int cx = c & 1;
+    int cy = (c >> 1) & 1;
+    int ox = tx - cx;
+    int oy = ty - cy;
+    uint16_t w00 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy);
+    uint16_t w10 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox + 1, oy);
+    uint16_t w01 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy + 1);
+    uint16_t w11 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox + 1, oy + 1);
+    if (HdTile_LookupByMap8Block(reg, scene, w00, w10, w01, w11, out_match)) {
+      if (out_match) {
+        out_match->origin_x = (uint8_t)cx;
+        out_match->origin_y = (uint8_t)cy;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Provenance packing & atlas math
+// ---------------------------------------------------------------------------
+
+uint32_t HdTile_PackProvenance(uint16_t slot, uint8_t local_x,
+                               uint8_t local_y, uint8_t flags) {
+  if (slot == 0) return 0u;
+  uint32_t r = (uint32_t)(slot & 0xffu);
+  uint32_t g = (uint32_t)((local_x & 0x0fu) | ((local_y & 0x0fu) << 4));
+  uint32_t b = (uint32_t)((slot >> 8) & 0xffu);
+  uint32_t a = (uint32_t)flags;
+  return r | (g << 8) | (b << 16) | (a << 24);
+}
+
+void HdTile_UnpackProvenance(uint32_t packed, uint16_t *out_slot,
+                             uint8_t *out_local_x, uint8_t *out_local_y,
+                             uint8_t *out_flags) {
+  uint16_t slot = (uint16_t)((packed & 0xffu) | (((packed >> 16) & 0xffu) << 8));
+  uint8_t g = (uint8_t)((packed >> 8) & 0xffu);
+  uint8_t a = (uint8_t)((packed >> 24) & 0xffu);
+  if (out_slot) *out_slot = slot;
+  if (out_local_x) *out_local_x = g & 0x0fu;
+  if (out_local_y) *out_local_y = (g >> 4) & 0x0fu;
+  if (out_flags) *out_flags = a;
+}
+
+void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
+                             int max_atlas_dim, int *out_cols, int *out_rows,
+                             int *out_w, int *out_h) {
+  if (tile_count <= 0) {
+    if (out_cols) *out_cols = 0;
+    if (out_rows) *out_rows = 0;
+    if (out_w) *out_w = 0;
+    if (out_h) *out_h = 0;
+    return;
+  }
+  int stride = tile_size + gutter * 2;
+  int cols = (int)ceil(sqrt((double)tile_count));
+  if (cols < 1) cols = 1;
+  int max_cols = max_atlas_dim / stride;
+  if (max_cols > 0 && cols > max_cols) cols = max_cols;
+  int rows = (tile_count + cols - 1) / cols;
+  if (out_cols) *out_cols = cols;
+  if (out_rows) *out_rows = rows;
+  if (out_w) *out_w = cols * stride;
+  if (out_h) *out_h = rows * stride;
+}
+
+void HdTile_ComputeAtlasUv(int slot_0based, int atlas_cols,
+                           int atlas_w, int atlas_h,
+                           float local_x, float local_y,
+                           uint8_t flags, float *out_u, float *out_v) {
+  float tx = local_x * (1.0f / 16.0f);
+  float ty = local_y * (1.0f / 16.0f);
+  if (flags & kHdTileFlag_HFlip) tx = 1.0f - tx;
+  if (flags & kHdTileFlag_VFlip) ty = 1.0f - ty;
+  if (tx < 0.0f) tx = 0.0f;
+  if (tx > 1.0f) tx = 1.0f;
+  if (ty < 0.0f) ty = 0.0f;
+  if (ty > 1.0f) ty = 1.0f;
+
+  int col = slot_0based % atlas_cols;
+  int row = slot_0based / atlas_cols;
+  float px = (float)(col * kHdTileAtlasStride + kHdTileAtlasGutter) + tx * (float)kHdTileSize;
+  float py = (float)(row * kHdTileAtlasStride + kHdTileAtlasGutter) + ty * (float)kHdTileSize;
+  if (out_u) *out_u = px / (float)atlas_w;
+  if (out_v) *out_v = py / (float)atlas_h;
+}
+
+// ---------------------------------------------------------------------------
+// Minimal strict JSON manifest parser (zero external dependencies)
+// ---------------------------------------------------------------------------
+
+typedef struct JsonCursor {
+  const char *p;
+  char *err;
+  size_t err_size;
+} JsonCursor;
+
+static void JsonFail(JsonCursor *c, const char *msg) {
+  if (c->err && c->err_size > 0 && !c->err[0]) {
+    snprintf(c->err, c->err_size, "%s", msg);
+  }
+}
+
+static void JsonSkipWs(JsonCursor *c) {
+  while (*c->p == ' ' || *c->p == '\t' || *c->p == '\r' || *c->p == '\n') c->p++;
+}
+
+static bool JsonParseString(JsonCursor *c, char *out, size_t out_size) {
+  JsonSkipWs(c);
+  if (*c->p != '"') {
+    JsonFail(c, "expected string");
+    return false;
+  }
+  c->p++;
+  size_t len = 0;
+  while (*c->p && *c->p != '"') {
+    char ch = *c->p++;
+    if (ch == '\\') {
+      char e = *c->p++;
+      switch (e) {
+        case '"': case '\\': case '/': ch = e; break;
+        case 'b': ch = '\b'; break;
+        case 'f': ch = '\f'; break;
+        case 'n': ch = '\n'; break;
+        case 'r': ch = '\r'; break;
+        case 't': ch = '\t'; break;
+        default:
+          JsonFail(c, "unsupported escape sequence");
+          return false;
+      }
+    } else if ((unsigned char)ch < 0x20) {
+      JsonFail(c, "control character in string");
+      return false;
+    }
+    if (out && out_size > 0) {
+      if (len + 1 >= out_size) {
+        JsonFail(c, "string exceeds buffer limit");
+        return false;
+      }
+      out[len] = ch;
+    }
+    len++;
+  }
+  if (*c->p != '"') {
+    JsonFail(c, "unterminated string");
+    return false;
+  }
+  c->p++;
+  if (out && out_size > 0) out[len] = '\0';
+  return true;
+}
+
+static bool JsonParseInt64(JsonCursor *c, int64_t *out) {
+  JsonSkipWs(c);
+  const char *start = c->p;
+  if (*c->p == '-') c->p++;
+  if (!isdigit((unsigned char)*c->p)) {
+    JsonFail(c, "expected integer");
+    return false;
+  }
+  while (isdigit((unsigned char)*c->p)) c->p++;
+  if (*c->p == '.' || *c->p == 'e' || *c->p == 'E') {
+    JsonFail(c, "expected integer, got float");
+    return false;
+  }
+  char buf[32];
+  size_t n = (size_t)(c->p - start);
+  if (n >= sizeof(buf)) {
+    JsonFail(c, "integer too long");
+    return false;
+  }
+  memcpy(buf, start, n);
+  buf[n] = '\0';
+  *out = strtoll(buf, NULL, 10);
+  return true;
+}
+
+static bool JsonParseBool(JsonCursor *c, bool *out) {
+  JsonSkipWs(c);
+  if (strncmp(c->p, "true", 4) == 0) {
+    c->p += 4;
+    *out = true;
+    return true;
+  }
+  if (strncmp(c->p, "false", 5) == 0) {
+    c->p += 5;
+    *out = false;
+    return true;
+  }
+  JsonFail(c, "expected boolean");
+  return false;
+}
+
+static bool JsonSkipValue(JsonCursor *c, int depth) {
+  if (depth > 32) {
+    JsonFail(c, "JSON nesting too deep");
+    return false;
+  }
+  JsonSkipWs(c);
+  if (*c->p == '"') return JsonParseString(c, NULL, 0);
+  if (*c->p == '{') {
+    c->p++;
+    JsonSkipWs(c);
+    if (*c->p == '}') { c->p++; return true; }
+    for (;;) {
+      if (!JsonParseString(c, NULL, 0)) return false;
+      JsonSkipWs(c);
+      if (*c->p != ':') { JsonFail(c, "expected ':'"); return false; }
+      c->p++;
+      if (!JsonSkipValue(c, depth + 1)) return false;
+      JsonSkipWs(c);
+      if (*c->p == ',') { c->p++; continue; }
+      if (*c->p == '}') { c->p++; return true; }
+      JsonFail(c, "expected ',' or '}'");
+      return false;
+    }
+  }
+  if (*c->p == '[') {
+    c->p++;
+    JsonSkipWs(c);
+    if (*c->p == ']') { c->p++; return true; }
+    for (;;) {
+      if (!JsonSkipValue(c, depth + 1)) return false;
+      JsonSkipWs(c);
+      if (*c->p == ',') { c->p++; continue; }
+      if (*c->p == ']') { c->p++; return true; }
+      JsonFail(c, "expected ',' or ']'");
+      return false;
+    }
+  }
+  if (strncmp(c->p, "true", 4) == 0) { c->p += 4; return true; }
+  if (strncmp(c->p, "false", 5) == 0) { c->p += 5; return true; }
+  if (strncmp(c->p, "null", 4) == 0) { c->p += 4; return true; }
+  if (*c->p == '-' || isdigit((unsigned char)*c->p)) {
+    if (*c->p == '-') c->p++;
+    while (isdigit((unsigned char)*c->p)) c->p++;
+    if (*c->p == '.') { c->p++; while (isdigit((unsigned char)*c->p)) c->p++; }
+    if (*c->p == 'e' || *c->p == 'E') {
+      c->p++;
+      if (*c->p == '+' || *c->p == '-') c->p++;
+      while (isdigit((unsigned char)*c->p)) c->p++;
+    }
+    return true;
+  }
+  JsonFail(c, "unexpected JSON token");
+  return false;
+}
+
+static bool ParseHexU16(const char *s, uint16_t *out) {
+  if (!s || !s[0]) return false;
+  char *end = NULL;
+  unsigned long val = strtoul(s, &end, 0);
+  if (end == s || *end != '\0' || val > 0xffffUL) return false;
+  *out = (uint16_t)val;
+  return true;
+}
+
+static bool ParseTerrainTileObject(JsonCursor *c, HdTileEntry *entry) {
+  memset(entry, 0, sizeof(*entry));
+  JsonSkipWs(c);
+  if (*c->p != '{') { JsonFail(c, "terrain_tile must be object"); return false; }
+  c->p++;
+  char scene_str[64] = {0};
+  bool has_id = false, has_file = false, has_scene = false;
+  bool has_map16 = false, has_map8 = false, has_rep = false, has_alpha = false;
+
+  JsonSkipWs(c);
+  if (*c->p == '}') { JsonFail(c, "empty terrain_tile object"); return false; }
+  for (;;) {
+    char key[64];
+    if (!JsonParseString(c, key, sizeof(key))) return false;
+    JsonSkipWs(c);
+    if (*c->p != ':') { JsonFail(c, "expected ':'"); return false; }
+    c->p++;
+    JsonSkipWs(c);
+    if (strcmp(key, "id") == 0) {
+      if (!JsonParseString(c, entry->id, sizeof(entry->id))) return false;
+      has_id = entry->id[0] != '\0';
+    } else if (strcmp(key, "file") == 0) {
+      if (!JsonParseString(c, entry->file, sizeof(entry->file))) return false;
+      has_file = entry->file[0] != '\0';
+    } else if (strcmp(key, "scene_group") == 0) {
+      if (!JsonParseString(c, scene_str, sizeof(scene_str))) return false;
+      entry->scene_group = HdTile_ParseSceneGroup(scene_str);
+      has_scene = (entry->scene_group != kHdScene_None);
+    } else if (strcmp(key, "map16_ids") == 0) {
+      if (*c->p != '[') { JsonFail(c, "map16_ids must be array"); return false; }
+      c->p++;
+      JsonSkipWs(c);
+      has_map16 = true;
+      if (*c->p != ']') {
+        for (;;) {
+          int64_t id = 0;
+          if (!JsonParseInt64(c, &id) || id < 0 || id > 0xffff) {
+            JsonFail(c, "invalid map16_id");
+            return false;
+          }
+          if (entry->map16_count < kHdTileMaxMap16Ids) {
+            entry->map16_ids[entry->map16_count++] = (uint16_t)id;
+          }
+          JsonSkipWs(c);
+          if (*c->p == ',') { c->p++; continue; }
+          if (*c->p == ']') break;
+          JsonFail(c, "expected ',' or ']' in map16_ids");
+          return false;
+        }
+      }
+      c->p++;
+    } else if (strcmp(key, "map8_words") == 0) {
+      if (*c->p != '[') { JsonFail(c, "map8_words must be array"); return false; }
+      c->p++;
+      int count = 0;
+      for (;;) {
+        char wbuf[32];
+        if (!JsonParseString(c, wbuf, sizeof(wbuf))) return false;
+        if (count >= 4 || !ParseHexU16(wbuf, &entry->map8_words[count])) {
+          JsonFail(c, "invalid map8_words entry");
+          return false;
+        }
+        count++;
+        JsonSkipWs(c);
+        if (*c->p == ',') { c->p++; continue; }
+        if (*c->p == ']') break;
+        JsonFail(c, "expected ',' or ']' in map8_words");
+        return false;
+      }
+      c->p++;
+      if (count != 4) { JsonFail(c, "map8_words must have 4 entries"); return false; }
+      has_map8 = true;
+    } else if (strcmp(key, "repeatable") == 0) {
+      if (!JsonParseBool(c, &entry->repeatable)) return false;
+      has_rep = true;
+    } else if (strcmp(key, "alpha_cutout") == 0) {
+      if (!JsonParseBool(c, &entry->alpha_cutout)) return false;
+      has_alpha = true;
+    } else if (strcmp(key, "anim_kind") == 0) {
+      char akbuf[32];
+      if (!JsonParseString(c, akbuf, sizeof(akbuf))) return false;
+      if (!HdTile_ParseAnimKind(akbuf, &entry->anim_kind)) {
+        JsonFail(c, "invalid anim_kind");
+        return false;
+      }
+    } else if (strcmp(key, "anim_period") == 0) {
+      int64_t ap = 0;
+      if (!JsonParseInt64(c, &ap) || ap < 1 || ap > kHdTileMaxAnimPeriod) {
+        JsonFail(c, "invalid anim_period");
+        return false;
+      }
+      entry->anim_period = (uint8_t)ap;
+    } else if (strcmp(key, "frames") == 0) {
+      if (*c->p != '[') { JsonFail(c, "frames must be array"); return false; }
+      c->p++;
+      JsonSkipWs(c);
+      if (*c->p == ']') { JsonFail(c, "frames array must not be empty"); return false; }
+      int fcount = 0;
+      for (;;) {
+        char fbuf[kHdTileMaxPathLen];
+        if (!JsonParseString(c, fbuf, sizeof(fbuf))) return false;
+        if (fcount >= kHdTileMaxAnimFrames || !HdTile_IsSafeRelativePath(fbuf)) {
+          JsonFail(c, "invalid or unsafe frames entry");
+          return false;
+        }
+        snprintf(entry->frame_files[fcount], kHdTileMaxPathLen, "%s", fbuf);
+        fcount++;
+        JsonSkipWs(c);
+        if (*c->p == ',') { c->p++; continue; }
+        if (*c->p == ']') break;
+        JsonFail(c, "expected ',' or ']' in frames");
+        return false;
+      }
+      c->p++;
+      entry->frame_count = (uint8_t)fcount;
+    } else {
+      if (!JsonSkipValue(c, 1)) return false;
+    }
+    JsonSkipWs(c);
+    if (*c->p == ',') { c->p++; continue; }
+    if (*c->p == '}') { c->p++; break; }
+    JsonFail(c, "expected ',' or '}' in terrain_tile");
+    return false;
+  }
+
+  if (!has_id || !has_file || !has_scene || !has_map16 || !has_map8 || !has_rep || !has_alpha) {
+    JsonFail(c, "terrain_tile missing required field");
+    return false;
+  }
+  if (!HdTile_IsSafeRelativePath(entry->file)) {
+    JsonFail(c, "unsafe terrain_tile path");
+    return false;
+  }
+  if (entry->frame_count == 0) {
+    entry->frame_count = 1;
+    snprintf(entry->frame_files[0], kHdTileMaxPathLen, "%s", entry->file);
+  }
+  if (entry->anim_kind != kHdAnim_None && entry->anim_period == 0) {
+    entry->anim_period = 16;
+  }
+  entry->align_even_only = (entry->scene_group == kHdScene_OverworldLightWorld);
+  return true;
+}
+
+bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_text,
+                                       char *err_buf, size_t err_size) {
+  if (err_buf && err_size > 0) err_buf[0] = '\0';
+  if (!reg || !json_text) {
+    if (err_buf && err_size > 0) snprintf(err_buf, err_size, "null manifest input");
+    return false;
+  }
+  HdTile_RegistryFree(reg);
+  HdTile_RegistryInit(reg);
+
+  JsonCursor c = {json_text, err_buf, err_size};
+  JsonSkipWs(&c);
+  if (*c.p != '{') {
+    JsonFail(&c, "manifest root must be object");
+    HdTile_RegistryFree(reg);
+    return false;
+  }
+  c.p++;
+
+  bool has_schema = false, has_scale = false, has_tile_size = false;
+  bool has_subtile_size = false, has_max_atlas = false, has_max_bytes = false;
+
+  JsonSkipWs(&c);
+  if (*c.p != '}') {
+    for (;;) {
+      char key[64];
+      if (!JsonParseString(&c, key, sizeof(key))) goto fail;
+      JsonSkipWs(&c);
+      if (*c.p != ':') { JsonFail(&c, "expected ':'"); goto fail; }
+      c.p++;
+      JsonSkipWs(&c);
+      if (strcmp(key, "schema_version") == 0) {
+        int64_t v = 0;
+        if (!JsonParseInt64(&c, &v)) goto fail;
+        reg->schema_version = (int)v;
+        has_schema = true;
+      } else if (strcmp(key, "scale") == 0) {
+        int64_t v = 0;
+        if (!JsonParseInt64(&c, &v)) goto fail;
+        reg->scale = (int)v;
+        has_scale = true;
+      } else if (strcmp(key, "tile_size") == 0) {
+        int64_t v = 0;
+        if (!JsonParseInt64(&c, &v)) goto fail;
+        reg->tile_size = (int)v;
+        has_tile_size = true;
+      } else if (strcmp(key, "subtile_size") == 0) {
+        int64_t v = 0;
+        if (!JsonParseInt64(&c, &v)) goto fail;
+        reg->subtile_size = (int)v;
+        has_subtile_size = true;
+      } else if (strcmp(key, "max_atlas_dimension") == 0) {
+        int64_t v = 0;
+        if (!JsonParseInt64(&c, &v)) goto fail;
+        reg->max_atlas_dim = (int)v;
+        has_max_atlas = true;
+      } else if (strcmp(key, "max_total_decoded_bytes") == 0) {
+        int64_t v = 0;
+        if (!JsonParseInt64(&c, &v) || v < 1) {
+          JsonFail(&c, "invalid max_total_decoded_bytes");
+          goto fail;
+        }
+        reg->max_decoded_bytes = (size_t)v;
+        has_max_bytes = true;
+      } else if (strcmp(key, "terrain_tiles") == 0) {
+        if (*c.p != '[') { JsonFail(&c, "terrain_tiles must be array"); goto fail; }
+        c.p++;
+        JsonSkipWs(&c);
+        if (*c.p != ']') {
+          for (;;) {
+            HdTileEntry e;
+            if (!ParseTerrainTileObject(&c, &e)) goto fail;
+            if (!HdTile_RegistryAddTile(reg, &e)) {
+              JsonFail(&c, "duplicate or invalid terrain_tile entry");
+              goto fail;
+            }
+            JsonSkipWs(&c);
+            if (*c.p == ',') { c.p++; continue; }
+            if (*c.p == ']') break;
+            JsonFail(&c, "expected ',' or ']' in terrain_tiles");
+            goto fail;
+          }
+        }
+        c.p++;
+      } else {
+        if (!JsonSkipValue(&c, 1)) goto fail;
+      }
+      JsonSkipWs(&c);
+      if (*c.p == ',') { c.p++; continue; }
+      if (*c.p == '}') { c.p++; break; }
+      JsonFail(&c, "expected ',' or '}' in manifest root");
+      goto fail;
+    }
+  } else {
+    c.p++;
+  }
+
+  if (!has_schema || reg->schema_version != 1 ||
+      !has_scale || reg->scale != kHdTileScale ||
+      !has_tile_size || reg->tile_size != kHdTileSize ||
+      !has_subtile_size || reg->subtile_size != kHdTileSubtileSize ||
+      !has_max_atlas || reg->max_atlas_dim < kHdTileSize || reg->max_atlas_dim > kHdTileMaxAtlasDim ||
+      !has_max_bytes || reg->max_decoded_bytes > kHdTileMaxDecodedBytes) {
+    JsonFail(&c, "unsupported manifest schema/scale/budget");
+    goto fail;
+  }
+
+  return true;
+
+fail:
+  HdTile_RegistryFree(reg);
+  return false;
+}
+
+bool HdTile_RegistryLoadManifestFile(HdTileRegistry *reg, const char *path,
+                                     char *err_buf, size_t err_size) {
+  FILE *f = fopen(path, "rb");
+  if (!f) {
+    if (err_buf && err_size > 0) snprintf(err_buf, err_size, "cannot open %s", path);
+    return false;
+  }
+  fseek(f, 0, SEEK_END);
+  long sz = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (sz <= 0 || sz > 2 * 1024 * 1024) {
+    fclose(f);
+    if (err_buf && err_size > 0) snprintf(err_buf, err_size, "invalid manifest size");
+    return false;
+  }
+  char *buf = (char *)malloc((size_t)sz + 1);
+  if (!buf) {
+    fclose(f);
+    return false;
+  }
+  size_t nread = fread(buf, 1, (size_t)sz, f);
+  fclose(f);
+  if (nread != (size_t)sz) {
+    free(buf);
+    return false;
+  }
+  buf[sz] = '\0';
+  bool ok = HdTile_RegistryLoadManifestString(reg, buf, err_buf, err_size);
+  free(buf);
+  return ok;
+}
+
+// ---------------------------------------------------------------------------
+// Per-frame runtime state & provenance buffer
+// ---------------------------------------------------------------------------
+
+static HdTileRegistry g_reg;
+static bool g_reg_loaded;
+static HdTileFrameState g_frame;
+static HdTileSceneGroup g_active_scene = kHdScene_None;
+static bool g_tile_active;
+static bool g_force_blank;
+static float g_brightness = 1.0f;
+
+static uint32_t g_line_prov[kHdTileLineBufSize];
+static uint32_t *g_prov_buf;
+static int g_prov_w;
+static int g_prov_h;
+static bool g_prov_dirty;
+static bool g_composited_post_xbr;
+static uint32_t g_anim_clock;
+static uint8_t g_prev_anim_frame;
+static bool g_has_anim_frame;
+
+void HdTile_ResetFrameComposite(void) {
+  g_composited_post_xbr = false;
+}
+
+bool HdTile_DidCompositePostXbr(void) {
+  return g_composited_post_xbr;
+}
+
+#ifndef HD_TILE_NO_GL
+static int g_last_logged_mode = -1;
+typedef struct HdTileGl {
+  bool ready;
+  bool opengl_es;
+  GLuint atlas_tex;
+  GLuint prov_tex;
+  GLuint meta_tex;
+  GLuint prog;
+  GLuint vao;
+  GLuint vbo;
+  int atlas_cols;
+  int atlas_w;
+  int atlas_h;
+  int prov_tex_w;
+  int prov_tex_h;
+  int meta_count;
+  GLint u_prov_tex;
+  GLint u_atlas_tex;
+  GLint u_snes_tex;
+  GLint u_meta_tex;
+  GLint u_has_snes_tex;
+  GLint u_snes_size;
+  GLint u_atlas_size;
+  GLint u_atlas_cols;
+  GLint u_tile_size;
+  GLint u_cell_stride;
+  GLint u_brightness;
+  GLint u_flip_y;
+  GLint u_harmonize;
+  GLint u_contact_shadow;
+  GLint u_material_relief;
+  GLint u_lamp_pos;
+  GLint u_lamp_params;
+  GLint u_ambient_warmth;
+  GLint u_anim_frame;
+  GLint u_scene_group;
+} HdTileGl;
+
+static HdTileGl g_tile_gl;
+#endif
+
+static void EnsureProvBuffer(int w, int h) {
+  if (w <= 0 || h <= 0) return;
+  if (w == g_prov_w && h == g_prov_h && g_prov_buf) return;
+  free(g_prov_buf);
+  g_prov_buf = (uint32_t *)calloc((size_t)w * (size_t)h, sizeof(uint32_t));
+  g_prov_w = g_prov_buf ? w : 0;
+  g_prov_h = g_prov_buf ? h : 0;
+}
+
+void HdTile_SyncFrame(const HdTileFrameState *state) {
+  if (!state) return;
+  g_frame = *state;
+  if (!g_has_anim_frame) {
+    g_anim_clock = state->anim_frame;
+    g_prev_anim_frame = state->anim_frame;
+    g_has_anim_frame = true;
+  } else {
+    uint8_t delta = (uint8_t)(state->anim_frame - g_prev_anim_frame);
+    g_anim_clock += (uint32_t)delta;
+    g_prev_anim_frame = state->anim_frame;
+  }
+  if (g_frame.snes_w <= 0) g_frame.snes_w = 256;
+  if (g_frame.snes_h <= 0) g_frame.snes_h = 224;
+  g_force_blank = (state->inidisp & 0x80) != 0;
+  g_brightness = (float)(state->inidisp & 0x0f) / 15.0f;
+  g_active_scene = HdTile_ClassifyScene(&g_frame);
+
+#ifndef HD_TILE_NO_GL
+  bool gl_ok = g_tile_gl.ready;
+#else
+  bool gl_ok = true;
+#endif
+
+  g_tile_active = gl_ok && g_reg_loaded && g_reg.entry_count > 0 &&
+                  !g_force_blank && g_brightness > 0.001f &&
+                  (g_active_scene == kHdScene_OverworldLightWorld ||
+                   g_active_scene == kHdScene_IndoorLinksHouse ||
+                   g_active_scene == kHdScene_OverworldDarkWorld ||
+                   g_active_scene == kHdScene_Dungeon);
+  if (g_tile_active) {
+    EnsureProvBuffer(g_frame.snes_w, g_frame.snes_h);
+    if (!g_prov_buf) g_tile_active = false;
+  }
+  g_prov_dirty = g_tile_active;
+}
+
+bool HdTile_IsActive(void) {
+  return g_tile_active;
+}
+
+void HdTile_BeginLine(int line) {
+  (void)line;
+  if (!g_tile_active) return;
+  memset(g_line_prov, 0, sizeof(g_line_prov));
+}
+
+void HdTile_ClearLine(int line) {
+  if (!g_prov_buf || line < 0 || line >= g_prov_h) return;
+  memset(g_prov_buf + (size_t)line * (size_t)g_prov_w, 0,
+         (size_t)g_prov_w * sizeof(uint32_t));
+}
+
+bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
+                             bool wider, bool higher,
+                             int tx, int ty, uint16_t tile_word,
+                             HdTileMatch *out_match) {
+  if (!g_tile_active) return false;
+  if (HdTile_ResolveAtTilemapPos(&g_reg, g_active_scene, vram, tilemap_adr,
+                                 wider, higher, tx, ty, tile_word, out_match)) {
+    return true;
+  }
+  if (g_active_scene == kHdScene_IndoorLinksHouse &&
+      tx >= 34 && tx < 62 && ty >= 40 && ty < 62) {
+    int col = (tx - 34) >> 1;
+    int row = (ty - 40) >> 1;
+    uint16_t slot = HdTile_LookupByMap16(&g_reg, kHdScene_IndoorLinksHouse,
+                                         (uint16_t)(10000 + row * 14 + col));
+    if (slot > 0) {
+      if (out_match) {
+        out_match->slot = slot;
+        out_match->origin_x = (uint8_t)((tx - 34) & 1);
+        out_match->origin_y = (uint8_t)((ty - 40) & 1);
+        out_match->flags = 0;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+void HdTile_SetLinePixel(int buf_x, uint32_t packed_prov) {
+  if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
+  g_line_prov[buf_x] = packed_prov;
+}
+
+void HdTile_ClearLinePixel(int buf_x) {
+  if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
+  g_line_prov[buf_x] = 0u;
+}
+
+void HdTile_CommitLine(int line, int snes_w, int buf_base) {
+  if (!g_tile_active || !g_prov_buf || line < 0 || line >= g_prov_h) return;
+  uint32_t *dst = g_prov_buf + (size_t)line * (size_t)g_prov_w;
+  int copy_w = snes_w;
+  if (copy_w > g_prov_w) copy_w = g_prov_w;
+  if (buf_base < 0 || buf_base >= kHdTileLineBufSize || copy_w <= 0) {
+    memset(dst, 0, (size_t)g_prov_w * sizeof(uint32_t));
+    return;
+  }
+  if (buf_base + copy_w > kHdTileLineBufSize) {
+    copy_w = kHdTileLineBufSize - buf_base;
+  }
+  memcpy(dst, g_line_prov + buf_base, (size_t)copy_w * sizeof(uint32_t));
+  if (copy_w < g_prov_w) {
+    memset(dst + copy_w, 0, (size_t)(g_prov_w - copy_w) * sizeof(uint32_t));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OpenGL ES 3.0 atlas packer & compositor
+// ---------------------------------------------------------------------------
+
+#ifndef HD_TILE_NO_GL
+
+static GLuint CompileShader(GLenum type, const char *src) {
+  GLuint s = glCreateShader(type);
+  glShaderSource(s, 1, &src, NULL);
+  glCompileShader(s);
+  GLint ok = 0;
+  glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+  if (!ok) {
+    char log[512];
+    glGetShaderInfoLog(s, sizeof(log), NULL, log);
+    HD_TILE_LOGW("HD tile shader compile error: %s", log);
+    glDeleteShader(s);
+    return 0;
+  }
+  return s;
+}
+
+static GLuint LinkProgram(const char *vs_src, const char *fs_src) {
+  GLuint vs = CompileShader(GL_VERTEX_SHADER, vs_src);
+  GLuint fs = CompileShader(GL_FRAGMENT_SHADER, fs_src);
+  if (!vs || !fs) {
+    if (vs) glDeleteShader(vs);
+    if (fs) glDeleteShader(fs);
+    return 0;
+  }
+  GLuint prog = glCreateProgram();
+  glAttachShader(prog, vs);
+  glAttachShader(prog, fs);
+  glLinkProgram(prog);
+  glDeleteShader(vs);
+  glDeleteShader(fs);
+  GLint ok = 0;
+  glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+  if (!ok) {
+    char log[512];
+    glGetProgramInfoLog(prog, sizeof(log), NULL, log);
+    HD_TILE_LOGW("HD tile program link error: %s", log);
+    glDeleteProgram(prog);
+    return 0;
+  }
+  return prog;
+}
+
+static void BlitTileWithGutter(uint8_t *atlas, int atlas_w,
+                               int col, int row,
+                               const uint8_t *tile_rgba) {
+  const int ts = kHdTileSize;
+  const int stride = kHdTileAtlasStride;
+  const int ox = col * stride + kHdTileAtlasGutter;
+  const int oy = row * stride + kHdTileAtlasGutter;
+
+  // Interior 64x64 + 1px left/right clamped gutter.
+  for (int y = 0; y < ts; y++) {
+    const uint8_t *src_row = tile_rgba + (size_t)y * (size_t)ts * 4;
+    uint8_t *dst_row = atlas + ((size_t)(oy + y) * (size_t)atlas_w + (size_t)ox) * 4;
+    memcpy(dst_row, src_row, (size_t)ts * 4);
+    memcpy(dst_row - 4, src_row, 4);                      // left gutter
+    memcpy(dst_row + (size_t)ts * 4, src_row + (size_t)(ts - 1) * 4, 4);  // right gutter
+  }
+  // Top & bottom clamped gutter rows (including all 4 corners).
+  uint8_t *first_row = atlas + ((size_t)oy * (size_t)atlas_w + (size_t)(ox - 1)) * 4;
+  uint8_t *last_row = atlas + ((size_t)(oy + ts - 1) * (size_t)atlas_w + (size_t)(ox - 1)) * 4;
+  memcpy(first_row - (size_t)atlas_w * 4, first_row, (size_t)stride * 4);
+  memcpy(last_row + (size_t)atlas_w * 4, last_row, (size_t)stride * 4);
+}
+
+static const char kTileVsEs[] =
+    "#version 300 es\n"
+    "layout(location = 0) in vec2 aPos;\n"
+    "layout(location = 1) in vec2 aUv;\n"
+    "uniform float uFlipY;\n"
+    "out vec2 vUv;\n"
+    "void main() {\n"
+    "  gl_Position = vec4(aPos, 0.0, 1.0);\n"
+    "  vUv = vec2(aUv.x, uFlipY > 0.5 ? (1.0 - aUv.y) : aUv.y);\n"
+    "}\n";
+
+static const char kTileFsEs[] =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "in vec2 vUv;\n"
+    "uniform sampler2D uProvTex;\n"
+    "uniform sampler2D uAtlasTex;\n"
+    "uniform sampler2D uSnesTex;\n"
+    "uniform sampler2D uMetaTex;\n"
+    "uniform int uHasSnesTex;\n"
+    "uniform vec2 uSnesSize;\n"
+    "uniform ivec2 uAtlasSize;\n"
+    "uniform int uAtlasCols;\n"
+    "uniform int uTileSize;\n"
+    "uniform int uCellStride;\n"
+    "uniform float uBrightness;\n"
+    "uniform float uHarmonize;\n"
+    "uniform float uContactShadow;\n"
+    "uniform float uMaterialRelief;\n"
+    "uniform vec2 uLampPos;\n"
+    "uniform vec2 uLampParams;\n"   // x = strength, y = radius
+    "uniform float uAmbientWarmth;\n"
+    "uniform float uAnimFrame;\n"
+    "uniform int uSceneGroup;\n"
+    "out vec4 FragColor;\n"
+    "int unpackSlot(vec4 pr) {\n"
+    "  return int(floor(pr.r * 255.0 + 0.5)) + int(floor(pr.b * 255.0 + 0.5)) * 256;\n"
+    "}\n"
+    "int fetchMatClass(int slot) {\n"
+    "  if (slot <= 0) return 0;\n"
+    "  vec4 m = texelFetch(uMetaTex, ivec2(slot - 1, 0), 0);\n"
+    "  return int(floor(m.r * 255.0 + 0.5));\n"
+    "}\n"
+    "float luma(vec3 c) {\n"
+    "  return dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+    "}\n"
+    "void main() {\n"
+    "  ivec2 maxCoord = max(ivec2(uSnesSize) - ivec2(1), ivec2(0));\n"
+    "  vec2 snesPos = clamp(vUv, 0.0, 0.999999) * uSnesSize;\n"
+    "  ivec2 p = clamp(ivec2(floor(snesPos)), ivec2(0), maxCoord);\n"
+    "  vec2 sub = fract(snesPos);\n"
+    "  vec4 prov = texelFetch(uProvTex, p, 0);\n"
+    "  int slot = unpackSlot(prov);\n"
+    "  if (slot == 0) discard;\n"
+    "  int gByte = int(floor(prov.g * 255.0 + 0.5));\n"
+    "  int flags = int(floor(prov.a * 255.0 + 0.5));\n"
+    "  int localXInt = gByte & 15;\n"
+    "  int localYInt = (gByte >> 4) & 15;\n"
+    "  float lx = float(localXInt) + sub.x;\n"
+    "  float ly = float(localYInt) + sub.y;\n"
+    "  float tx = lx * (1.0 / 16.0);\n"
+    "  float ty = ly * (1.0 / 16.0);\n"
+    "  if ((flags & 1) != 0) tx = 1.0 - tx;\n"
+    "  if ((flags & 2) != 0) ty = 1.0 - ty;\n"
+    "  int entryIdx = slot - 1;\n"
+    "  vec4 meta = texelFetch(uMetaTex, ivec2(entryIdx, 0), 0);\n"
+    "  vec4 animMeta = texelFetch(uMetaTex, ivec2(entryIdx, 1), 0);\n"
+    "  vec4 baseMeta = texelFetch(uMetaTex, ivec2(entryIdx, 2), 0);\n"
+    "  int matClass = int(floor(meta.r * 255.0 + 0.5));\n"
+    "  vec3 hdMean = meta.gba;\n"
+    "  int animKind = int(floor(animMeta.r * 255.0 + 0.5));\n"
+    "  int animPeriod = max(int(floor(animMeta.g * 255.0 + 0.5)), 1);\n"
+    "  int frameCount = max(int(floor(animMeta.b * 255.0 + 0.5)), 1);\n"
+    "  int atlasBase = int(floor(baseMeta.r * 255.0 + 0.5)) + int(floor(baseMeta.g * 255.0 + 0.5)) * 256;\n"
+    "  int frameIdx = (frameCount > 1) ? (int(floor(uAnimFrame / float(animPeriod))) % frameCount) : 0;\n"
+    "  int idx = atlasBase + frameIdx;\n"
+    "  // Subtle per-animKind 60 FPS UV wave / wind-sway (strictly interior-clamped).\n"
+    "  if (animKind == 1) {\n"
+    "    float wave = 0.018 * sin(uAnimFrame * 0.08 + ty * 6.28318);\n"
+    "    tx = clamp(tx + wave, 0.01, 0.99);\n"
+    "  } else if (animKind == 2) {\n"
+    "    float edgeMask = smoothstep(0.06, 0.22, tx) * smoothstep(0.06, 0.22, 1.0 - tx) *\n"
+    "                     smoothstep(0.06, 0.22, ty) * smoothstep(0.06, 0.22, 1.0 - ty);\n"
+    "    float phase = float(p.x / 16) * 0.85 + float(p.y / 16) * 0.55;\n"
+    "    tx = clamp(tx + 0.022 * sin(uAnimFrame * 0.09 + phase) * edgeMask, 0.0, 1.0);\n"
+    "  }\n"
+    "  int col = idx % uAtlasCols;\n"
+    "  int row = idx / uAtlasCols;\n"
+    "  float px = float(col * uCellStride + 1) + clamp(tx, 0.0, 1.0) * float(uTileSize);\n"
+    "  float py = float(row * uCellStride + 1) + clamp(ty, 0.0, 1.0) * float(uTileSize);\n"
+    "  vec2 atlasUv = vec2(px / float(uAtlasSize.x), py / float(uAtlasSize.y));\n"
+    "  vec4 color = texture(uAtlasTex, atlasUv);\n"
+    "  if (color.a < 0.004) discard;\n"
+    "  vec3 rgb = color.rgb;\n"
+    "  float invBright = 1.0 / max(uBrightness, 0.08);\n"
+    "\n"
+    "  // 1) Palette & luminance harmonization.\n"
+    "  //    For Overworld Light World (non-water), use a single unified hue-aware palette gain\n"
+    "  //    across all grass/tuft/flower/bush/path tiles so neighboring tiles NEVER drift into\n"
+    "  //    per-tile checkerboard boxes. Other scenes keep per-cell SNES reference matching.\n"
+    "  vec3 cellSnesRef = hdMean;\n"
+    "  bool hasSnesRef = false;\n"
+    "  if (uSceneGroup == 1 && animKind != 1 && uHarmonize > 0.001) {\n"
+    "    vec3 grassRatio = vec3(0.556, 0.943, 0.889);\n"
+    "    vec3 dirtRatio  = vec3(0.678, 0.719, 0.650);\n"
+    "    float isDirt = smoothstep(0.01, 0.12, rgb.r - rgb.g);\n"
+    "    float cMin = min(rgb.r, min(rgb.g, rgb.b));\n"
+    "    float cMax = max(rgb.r, max(rgb.g, rgb.b));\n"
+    "    float isWhite = smoothstep(0.52, 0.76, cMin) * (1.0 - smoothstep(0.12, 0.30, cMax - cMin));\n"
+    "    vec3 ratio = mix(mix(grassRatio, dirtRatio, isDirt), vec3(0.95), isWhite);\n"
+    "    float hdLum = luma(rgb);\n"
+    "    float w = uHarmonize * smoothstep(0.03, 0.16, hdLum);\n"
+    "    rgb *= mix(vec3(1.0), ratio, w);\n"
+    "    cellSnesRef = mix(vec3(0.29, 0.65, 0.25), vec3(0.56, 0.48, 0.26), isDirt);\n"
+    "    hasSnesRef = true;\n"
+    "  } else if (uHasSnesTex != 0 && uHarmonize > 0.001) {\n"
+    "    ivec2 cellOrig = p - ivec2(localXInt, localYInt);\n"
+    "    vec3 sSum = vec3(0.0);\n"
+    "    float sCount = 0.0;\n"
+    "    ivec2 offsets[4] = ivec2[4](ivec2(3, 3), ivec2(12, 3), ivec2(3, 12), ivec2(12, 12));\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "      ivec2 sp = clamp(cellOrig + offsets[i], ivec2(0), maxCoord);\n"
+    "      if (unpackSlot(texelFetch(uProvTex, sp, 0)) == slot) {\n"
+    "        vec3 sc = clamp(texelFetch(uSnesTex, sp, 0).rgb * invBright, 0.0, 1.0);\n"
+    "        if (luma(sc) > 0.03) {\n"
+    "          sSum += sc;\n"
+    "          sCount += 1.0;\n"
+    "        }\n"
+    "      }\n"
+    "    }\n"
+    "    if (sCount < 0.5) {\n"
+    "      vec3 sc = clamp(texelFetch(uSnesTex, p, 0).rgb * invBright, 0.0, 1.0);\n"
+    "      if (luma(sc) > 0.03) {\n"
+    "        sSum = sc;\n"
+    "        sCount = 1.0;\n"
+    "      }\n"
+    "    }\n"
+    "    if (sCount >= 0.5) {\n"
+    "      cellSnesRef = sSum / sCount;\n"
+    "      hasSnesRef = true;\n"
+    "      float matHarm = uHarmonize;\n"
+    "      if (matClass == 2) matHarm *= 0.65;\n"   // keep foliage lively
+    "      else if (matClass == 3) matHarm *= 0.78;\n"  // gentle plaster harmony
+    "      vec3 ratio = clamp(cellSnesRef / max(hdMean, vec3(0.06)), vec3(0.50), vec3(1.14));\n"
+    "      float hdLum = luma(rgb);\n"
+    "      float w = matHarm * smoothstep(0.03, 0.20, hdLum);\n"
+    "      rgb *= mix(vec3(1.0), ratio, w);\n"
+    "    }\n"
+    "  }\n"
+    "\n"
+    "  // 2) Subtle directional micro-relief shading from the HD tile's own luma gradient.\n"
+    "  if (uMaterialRelief > 0.001) {\n"
+    "    vec2 stepUv = vec2(1.0 / float(uAtlasSize.x), 1.0 / float(uAtlasSize.y));\n"
+    "    float sx = ((flags & 1) != 0) ? -1.0 : 1.0;\n"
+    "    float sy = ((flags & 2) != 0) ? -1.0 : 1.0;\n"
+    "    float lC = luma(color.rgb);\n"
+    "    float lR = luma(texture(uAtlasTex, atlasUv + vec2(stepUv.x * sx, 0.0)).rgb);\n"
+    "    float lD = luma(texture(uAtlasTex, atlasUv + vec2(0.0, stepUv.y * sy)).rgb);\n"
+    "    float relief = clamp(((lC - lR) + (lC - lD)) * 0.7071, -0.18, 0.18);\n"
+    "    float matScale = (matClass == 2) ? 1.15 : (matClass == 3 ? 0.70 : 0.55);\n"
+    "    rgb *= (1.0 + relief * uMaterialRelief * matScale);\n"
+    "  }\n"
+    "\n"
+    "  // 3) Soft directional contact & drop shadows from walls, cliffs, bushes, trees & props.\n"
+    "  if (uContactShadow > 0.001 && matClass == 1) {\n"
+    "    vec2 edge = abs(2.0 * vUv - 1.0);\n"
+    "    float hudZone = (1.0 - smoothstep(0.17, 0.23, vUv.y)) * (1.0 - smoothstep(0.56, 0.74, edge.x));\n"
+    "    float shStr = uContactShadow * (1.0 - 0.90 * hudZone);\n"
+    "    if (shStr > 0.001) {\n"
+    "      float baseLum = hasSnesRef ? luma(cellSnesRef) : luma(hdMean);\n"
+    "      vec3 baseRef = hasSnesRef ? cellSnesRef : hdMean;\n"
+    "      // 10 directional taps (top-left key light casting soft shadows down-right + tight AO).\n"
+    "      vec2 dirs[10] = vec2[10](\n"
+    "        vec2(-1.5, -1.5), vec2( 0.0, -1.5), vec2(-1.5,  0.0),\n"
+    "        vec2( 1.5,  0.0), vec2( 0.0,  1.5),\n"
+    "        vec2(-3.0, -3.0), vec2( 0.0, -3.0), vec2(-3.0,  0.0),\n"
+    "        vec2(-1.5, -4.5), vec2(-4.5, -1.5)\n"
+    "      );\n"
+    "      float weights[10] = float[10](\n"
+    "        0.22, 0.20, 0.18,\n"
+    "        0.07, 0.06,\n"
+    "        0.10, 0.10, 0.08,\n"
+    "        0.05, 0.04\n"
+    "      );\n"
+    "      float occSum = 0.0;\n"
+    "      for (int i = 0; i < 10; i++) {\n"
+    "        ivec2 np = clamp(ivec2(floor(snesPos + dirs[i])), ivec2(0), maxCoord);\n"
+    "        int nSlot = unpackSlot(texelFetch(uProvTex, np, 0));\n"
+    "        float occ = 0.0;\n"
+    "        if (nSlot == 0) {\n"
+    "          if (uHasSnesTex != 0) {\n"
+    "            vec3 nc = clamp(texelFetch(uSnesTex, np, 0).rgb * invBright, 0.0, 1.0);\n"
+    "            float cDist = length(nc - baseRef);\n"
+    "            float lDiff = baseLum - luma(nc);\n"
+    "            // Ignore matching unmapped flat grass/floor so seams never darken.\n"
+    "            occ = clamp(smoothstep(0.08, 0.22, cDist) * 0.72 + smoothstep(0.03, 0.15, lDiff) * 0.55, 0.0, 1.0);\n"
+    "          } else {\n"
+    "            occ = 0.55;\n"
+    "          }\n"
+    "        } else {\n"
+    "          int nMat = fetchMatClass(nSlot);\n"
+    "          if (nMat == 3) occ = 0.70;\n"
+    "        }\n"
+    "        occSum += occ * weights[i];\n"
+    "      }\n"
+    "      float shadowFactor = clamp(occSum * 1.15, 0.0, 1.0);\n"
+    "      // Subtle cool shadow hue shift matching Diorama daylight/indoor shadows.\n"
+    "      vec3 shadowTint = mix(vec3(1.0), vec3(0.92, 0.94, 1.0), shadowFactor);\n"
+    "      rgb *= (1.0 - shStr * shadowFactor) * shadowTint;\n"
+    "    }\n"
+    "  }\n"
+    "\n"
+    "  // 4) Subtle warm lamp / torch pool (indoor rooms, lit torches, dark dungeons).\n"
+    "  if (uLampParams.x > 0.001) {\n"
+    "    float aspect = uSnesSize.x / max(uSnesSize.y, 1.0);\n"
+    "    vec2 d = vec2((vUv.x - uLampPos.x) * aspect, vUv.y - uLampPos.y);\n"
+    "    float rad = max(uLampParams.y, 0.08);\n"
+    "    float pool = exp(-dot(d, d) / (rad * rad));\n"
+    "    float s = uLampParams.x;\n"
+    "    vec3 warmLift = (vec3(1.0) - rgb * 0.55) * vec3(0.18, 0.10, -0.04) * pool * s;\n"
+    "    float edgeDim = 1.0 - (1.0 - pool) * s * 0.36;\n"
+    "    rgb = rgb * edgeDim + warmLift;\n"
+    "  }\n"
+    "\n"
+    "  // 5) Optional subtle warmth when not passing through Diorama lighting.glsl.\n"
+    "  if (uAmbientWarmth > 0.001) {\n"
+    "    float y = luma(rgb);\n"
+    "    rgb += vec3(0.08, 0.03, -0.06) * uAmbientWarmth * smoothstep(0.10, 0.80, y) * (1.0 - y);\n"
+    "  }\n"
+    "\n"
+    "  // 6) Animated water specular caustic shimmer & warm torch flame flicker.\n"
+    "  if (animKind == 1) {\n"
+    "    float cWave = sin(tx * 12.56637 + uAnimFrame * 0.07) * cos(ty * 9.42478 - uAnimFrame * 0.05);\n"
+    "    float caustic = pow(max(0.0, cWave), 3.0);\n"
+    "    rgb += vec3(0.09, 0.14, 0.16) * caustic;\n"
+    "  } else if (animKind == 3) {\n"
+    "    float flick = 0.08 * sin(uAnimFrame * 0.31) + 0.05 * cos(uAnimFrame * 0.57);\n"
+    "    float flameMask = smoothstep(0.38, 0.72, luma(rgb));\n"
+    "    rgb += vec3(0.15, 0.08, 0.01) * flick * flameMask;\n"
+    "  }\n"
+    "\n"
+    "  rgb = clamp(rgb, 0.0, 1.0) * uBrightness;\n"
+    "  // In post-xBR mode, write alpha=0 on opaque HD pixels so lighting.glsl skips\n"
+    "  // mixing 20% of blocky OrigTexture onto HD tiles (via glBlendFuncSeparate).\n"
+    "  FragColor = vec4(rgb, color.a);\n"
+    "}\n";
+
+void HdTile_GlInit(bool opengl_es) {
+  HdTile_GlDestroy();
+  g_tile_gl.opengl_es = opengl_es;
+  if (!opengl_es) return;
+
+  char err[192] = {0};
+  if (!HdTile_RegistryLoadManifestFile(&g_reg, "hd-pack/manifest.json", err, sizeof(err))) {
+    HD_TILE_LOGW("HD tile pack unavailable (falling back to stock): %s", err);
+    g_reg_loaded = false;
+    return;
+  }
+  if (g_reg.entry_count <= 0) {
+    HD_TILE_LOGW("HD tile pack has 0 terrain tiles");
+    HdTile_RegistryFree(&g_reg);
+    g_reg_loaded = false;
+    return;
+  }
+
+  int total_slots = HdTile_TotalAtlasSlots(&g_reg);
+  int cols = 0, rows = 0, atlas_w = 0, atlas_h = 0;
+  HdTile_ComputeAtlasDims(total_slots, kHdTileSize, kHdTileAtlasGutter,
+                          g_reg.max_atlas_dim, &cols, &rows, &atlas_w, &atlas_h);
+  if (cols <= 0 || rows <= 0 || atlas_w > g_reg.max_atlas_dim || atlas_h > g_reg.max_atlas_dim) {
+    HD_TILE_LOGW("HD tile atlas %dx%d exceeds max_atlas_dimension %d",
+                 atlas_w, atlas_h, g_reg.max_atlas_dim);
+    HdTile_RegistryFree(&g_reg);
+    g_reg_loaded = false;
+    return;
+  }
+
+  size_t atlas_bytes = (size_t)atlas_w * (size_t)atlas_h * 4;
+  if (atlas_bytes > g_reg.max_decoded_bytes) {
+    HD_TILE_LOGW("HD tile atlas bytes %zu exceed budget %zu", atlas_bytes, g_reg.max_decoded_bytes);
+    HdTile_RegistryFree(&g_reg);
+    g_reg_loaded = false;
+    return;
+  }
+
+  uint8_t *atlas_rgba = (uint8_t *)calloc(atlas_bytes, 1);
+  // 3 rows in uMetaTex:
+  //   row 0: [matClass, meanR, meanG, meanB]
+  //   row 1: [animKind, animPeriod, frameCount, 0]
+  //   row 2: [atlasBaseLo, atlasBaseHi, 0, 0]
+  uint8_t *meta_rgba = (uint8_t *)calloc((size_t)g_reg.entry_count * 3u * 4u, 1);
+  if (!atlas_rgba || !meta_rgba) {
+    free(atlas_rgba);
+    free(meta_rgba);
+    HdTile_RegistryFree(&g_reg);
+    g_reg_loaded = false;
+    return;
+  }
+
+  bool load_ok = true;
+  int cur_slot = 0;
+  const size_t row_stride = (size_t)g_reg.entry_count * 4u;
+  for (int i = 0; i < g_reg.entry_count && load_ok; i++) {
+    const HdTileEntry *e = &g_reg.entries[i];
+    int fcount = (e->frame_count > 0) ? (int)e->frame_count : 1;
+    int atlas_base = cur_slot;
+    uint8_t mean_rgb[3] = {128, 128, 128};
+
+    for (int f = 0; f < fcount; f++) {
+      const char *rel = (e->frame_count > 0) ? e->frame_files[f] : e->file;
+      char full_path[kHdTileMaxPathLen + 16];
+      snprintf(full_path, sizeof(full_path), "hd-pack/%s", rel);
+      int w = 0, h = 0, ch = 0;
+      unsigned char *pix = stbi_load(full_path, &w, &h, &ch, 4);
+      if (!pix || w != kHdTileSize || h != kHdTileSize) {
+        HD_TILE_LOGW("HD tile PNG missing or invalid size: %s (%dx%d)", full_path, w, h);
+        if (pix) stbi_image_free(pix);
+        load_ok = false;
+        break;
+      }
+      BlitTileWithGutter(atlas_rgba, atlas_w, cur_slot % cols, cur_slot / cols, pix);
+      if (f == 0) {
+        HdTile_ComputeTileMeanRgb(pix, w, h, mean_rgb);
+      }
+      stbi_image_free(pix);
+      cur_slot++;
+    }
+    if (!load_ok) break;
+
+    uint8_t *m0 = meta_rgba + (size_t)i * 4u;
+    uint8_t *m1 = meta_rgba + row_stride + (size_t)i * 4u;
+    uint8_t *m2 = meta_rgba + row_stride * 2u + (size_t)i * 4u;
+    m0[0] = (uint8_t)HdTile_ClassifyMaterial(e->id);
+    m0[1] = mean_rgb[0];
+    m0[2] = mean_rgb[1];
+    m0[3] = mean_rgb[2];
+    m1[0] = (uint8_t)e->anim_kind;
+    m1[1] = (e->anim_period > 0) ? e->anim_period : 16;
+    m1[2] = (uint8_t)fcount;
+    m1[3] = 0;
+    m2[0] = (uint8_t)(atlas_base & 0xff);
+    m2[1] = (uint8_t)((atlas_base >> 8) & 0xff);
+    m2[2] = 0;
+    m2[3] = 0;
+  }
+  if (!load_ok) {
+    free(atlas_rgba);
+    free(meta_rgba);
+    HdTile_RegistryFree(&g_reg);
+    g_reg_loaded = false;
+    return;
+  }
+
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glGenTextures(1, &g_tile_gl.atlas_tex);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.atlas_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, atlas_w, atlas_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, atlas_rgba);
+  free(atlas_rgba);
+
+  glGenTextures(1, &g_tile_gl.meta_tex);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.meta_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_reg.entry_count, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, meta_rgba);
+  free(meta_rgba);
+
+  glGenTextures(1, &g_tile_gl.prov_tex);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.prov_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+  g_tile_gl.prog = LinkProgram(kTileVsEs, kTileFsEs);
+  if (!g_tile_gl.prog) {
+    HdTile_GlDestroy();
+    return;
+  }
+  g_tile_gl.u_prov_tex = glGetUniformLocation(g_tile_gl.prog, "uProvTex");
+  g_tile_gl.u_atlas_tex = glGetUniformLocation(g_tile_gl.prog, "uAtlasTex");
+  g_tile_gl.u_snes_tex = glGetUniformLocation(g_tile_gl.prog, "uSnesTex");
+  g_tile_gl.u_meta_tex = glGetUniformLocation(g_tile_gl.prog, "uMetaTex");
+  g_tile_gl.u_has_snes_tex = glGetUniformLocation(g_tile_gl.prog, "uHasSnesTex");
+  g_tile_gl.u_snes_size = glGetUniformLocation(g_tile_gl.prog, "uSnesSize");
+  g_tile_gl.u_atlas_size = glGetUniformLocation(g_tile_gl.prog, "uAtlasSize");
+  g_tile_gl.u_atlas_cols = glGetUniformLocation(g_tile_gl.prog, "uAtlasCols");
+  g_tile_gl.u_tile_size = glGetUniformLocation(g_tile_gl.prog, "uTileSize");
+  g_tile_gl.u_cell_stride = glGetUniformLocation(g_tile_gl.prog, "uCellStride");
+  g_tile_gl.u_brightness = glGetUniformLocation(g_tile_gl.prog, "uBrightness");
+  g_tile_gl.u_flip_y = glGetUniformLocation(g_tile_gl.prog, "uFlipY");
+  g_tile_gl.u_harmonize = glGetUniformLocation(g_tile_gl.prog, "uHarmonize");
+  g_tile_gl.u_contact_shadow = glGetUniformLocation(g_tile_gl.prog, "uContactShadow");
+  g_tile_gl.u_material_relief = glGetUniformLocation(g_tile_gl.prog, "uMaterialRelief");
+  g_tile_gl.u_lamp_pos = glGetUniformLocation(g_tile_gl.prog, "uLampPos");
+  g_tile_gl.u_lamp_params = glGetUniformLocation(g_tile_gl.prog, "uLampParams");
+  g_tile_gl.u_ambient_warmth = glGetUniformLocation(g_tile_gl.prog, "uAmbientWarmth");
+  g_tile_gl.u_anim_frame = glGetUniformLocation(g_tile_gl.prog, "uAnimFrame");
+  g_tile_gl.u_scene_group = glGetUniformLocation(g_tile_gl.prog, "uSceneGroup");
+
+  static const float kQuadVerts[] = {
+    -1.0f,  1.0f,  0.0f, 0.0f,
+    -1.0f, -1.0f,  0.0f, 1.0f,
+     1.0f,  1.0f,  1.0f, 0.0f,
+     1.0f, -1.0f,  1.0f, 1.0f,
+  };
+  glGenVertexArrays(1, &g_tile_gl.vao);
+  glGenBuffers(1, &g_tile_gl.vbo);
+  glBindVertexArray(g_tile_gl.vao);
+  glBindBuffer(GL_ARRAY_BUFFER, g_tile_gl.vbo);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(kQuadVerts), kQuadVerts, GL_STATIC_DRAW);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void *)0);
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void *)(2 * sizeof(float)));
+  glEnableVertexAttribArray(1);
+  glBindVertexArray(0);
+
+  g_tile_gl.atlas_cols = cols;
+  g_tile_gl.atlas_w = atlas_w;
+  g_tile_gl.atlas_h = atlas_h;
+  g_tile_gl.meta_count = g_reg.entry_count;
+  g_tile_gl.ready = true;
+  g_reg_loaded = true;
+  g_last_logged_mode = -1;
+  HD_TILE_LOGI("HD tile layer ready (%d tiles, %d atlas slots, atlas %dx%d, %dx%d grid, 1px gutter, lighting+anim enabled)",
+               g_reg.entry_count, total_slots, atlas_w, atlas_h, cols, rows);
+}
+
+void HdTile_GlDestroy(void) {
+  if (g_tile_gl.atlas_tex) glDeleteTextures(1, &g_tile_gl.atlas_tex);
+  if (g_tile_gl.prov_tex) glDeleteTextures(1, &g_tile_gl.prov_tex);
+  if (g_tile_gl.meta_tex) glDeleteTextures(1, &g_tile_gl.meta_tex);
+  if (g_tile_gl.prog) glDeleteProgram(g_tile_gl.prog);
+  if (g_tile_gl.vao) glDeleteVertexArrays(1, &g_tile_gl.vao);
+  if (g_tile_gl.vbo) glDeleteBuffers(1, &g_tile_gl.vbo);
+  memset(&g_tile_gl, 0, sizeof(g_tile_gl));
+  HdTile_RegistryFree(&g_reg);
+  g_reg_loaded = false;
+  free(g_prov_buf);
+  g_prov_buf = NULL;
+  g_prov_w = 0;
+  g_prov_h = 0;
+  g_tile_active = false;
+  g_prov_dirty = false;
+  g_composited_post_xbr = false;
+  g_last_logged_mode = -1;
+  g_anim_clock = 0;
+  g_prev_anim_frame = 0;
+  g_has_anim_frame = false;
+}
+
+static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
+                           unsigned int snes_tex, bool post_xbr_mode) {
+  GLint prev_fbo = 0;
+  GLint prev_vao = 0;
+  GLint prev_vbo = 0;
+  GLint prev_prog = 0;
+  GLint prev_active_tex = GL_TEXTURE0;
+  GLboolean prev_blend = glIsEnabled(GL_BLEND);
+
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+  glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prev_vao);
+  glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &prev_vbo);
+  glGetIntegerv(GL_CURRENT_PROGRAM, &prev_prog);
+  glGetIntegerv(GL_ACTIVE_TEXTURE, &prev_active_tex);
+
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.prov_tex);
+  if (g_prov_dirty) {
+    if (g_tile_gl.prov_tex_w == g_prov_w && g_tile_gl.prov_tex_h == g_prov_h) {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_prov_w, g_prov_h,
+                      GL_RGBA, GL_UNSIGNED_BYTE, g_prov_buf);
+    } else {
+      g_tile_gl.prov_tex_w = g_prov_w;
+      g_tile_gl.prov_tex_h = g_prov_h;
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_prov_w, g_prov_h, 0,
+                   GL_RGBA, GL_UNSIGNED_BYTE, g_prov_buf);
+    }
+    g_prov_dirty = false;
+  }
+
+  if (!post_xbr_mode) {
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  }
+  glViewport(vp_x, vp_y, vp_w, vp_h);
+  glEnable(GL_BLEND);
+  if (post_xbr_mode) {
+    // Write HD RGB into Pass 0 FBO and drive alpha toward 0 on HD-replaced texels
+    // so lighting.glsl avoids mixing 20% of blocky OrigTexture onto HD tiles.
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+                        GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+  } else {
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  }
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_SCISSOR_TEST);
+
+  HdTileLightingParams lp;
+  HdTile_ComputeLightingParams(g_active_scene, &g_frame, post_xbr_mode, &lp);
+
+  glUseProgram(g_tile_gl.prog);
+  glUniform1i(g_tile_gl.u_prov_tex, 0);
+
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.atlas_tex);
+  glUniform1i(g_tile_gl.u_atlas_tex, 1);
+
+  glActiveTexture(GL_TEXTURE2);
+  if (snes_tex != 0) {
+    glBindTexture(GL_TEXTURE_2D, (GLuint)snes_tex);
+    glUniform1i(g_tile_gl.u_snes_tex, 2);
+    glUniform1i(g_tile_gl.u_has_snes_tex, 1);
+  } else {
+    glBindTexture(GL_TEXTURE_2D, g_tile_gl.prov_tex);
+    glUniform1i(g_tile_gl.u_snes_tex, 2);
+    glUniform1i(g_tile_gl.u_has_snes_tex, 0);
+  }
+
+  glActiveTexture(GL_TEXTURE3);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.meta_tex);
+  glUniform1i(g_tile_gl.u_meta_tex, 3);
+
+  glUniform2f(g_tile_gl.u_snes_size, (float)g_prov_w, (float)g_prov_h);
+  glUniform2i(g_tile_gl.u_atlas_size, g_tile_gl.atlas_w, g_tile_gl.atlas_h);
+  glUniform1i(g_tile_gl.u_atlas_cols, g_tile_gl.atlas_cols);
+  glUniform1i(g_tile_gl.u_tile_size, kHdTileSize);
+  glUniform1i(g_tile_gl.u_cell_stride, kHdTileAtlasStride);
+  glUniform1f(g_tile_gl.u_brightness, g_brightness);
+  glUniform1f(g_tile_gl.u_flip_y, post_xbr_mode ? 1.0f : 0.0f);
+  glUniform1f(g_tile_gl.u_harmonize, lp.harmonize_strength);
+  glUniform1f(g_tile_gl.u_contact_shadow, lp.contact_shadow);
+  glUniform1f(g_tile_gl.u_material_relief, lp.material_relief);
+  glUniform2f(g_tile_gl.u_lamp_pos, lp.lamp_u, lp.lamp_v);
+  glUniform2f(g_tile_gl.u_lamp_params, lp.lamp_strength, lp.lamp_radius);
+  glUniform1f(g_tile_gl.u_ambient_warmth, lp.ambient_warmth);
+  glUniform1f(g_tile_gl.u_anim_frame, (float)g_anim_clock);
+  glUniform1i(g_tile_gl.u_scene_group, (int)g_active_scene);
+
+  glBindVertexArray(g_tile_gl.vao);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+  int mode_id = post_xbr_mode ? 1 : 2;
+  if (g_last_logged_mode != mode_id) {
+    g_last_logged_mode = mode_id;
+    GLenum err = glGetError();
+    HD_TILE_LOGI("HD tile lighting composition: %s (%dx%d, scene=%d, harm=%.2f, shadow=%.2f, relief=%.2f, lamp=%.2f, gl_err=0x%x)",
+                 post_xbr_mode ? "post-xBR pre-lighting FBO" : "final framebuffer fallback",
+                 vp_w, vp_h, (int)g_active_scene,
+                 lp.harmonize_strength, lp.contact_shadow, lp.material_relief, lp.lamp_strength,
+                 (unsigned)err);
+  }
+
+  glBindVertexArray((GLuint)prev_vao);
+  glBindBuffer(GL_ARRAY_BUFFER, (GLuint)prev_vbo);
+  glUseProgram((GLuint)prev_prog);
+  if (!prev_blend) glDisable(GL_BLEND);
+  glActiveTexture((GLenum)prev_active_tex);
+  if (!post_xbr_mode) {
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
+  }
+}
+
+bool HdTile_GlRenderPostXbr(int fbo_w, int fbo_h, unsigned int snes_tex,
+                            bool is_diorama_shader, int n_pass,
+                            const char *pass0_file, const char *pass1_file) {
+  if (!g_tile_gl.ready || !g_tile_active || !g_prov_buf ||
+      g_prov_w <= 0 || g_prov_h <= 0 || fbo_w <= 0 || fbo_h <= 0) {
+    return false;
+  }
+  if (HdTile_SelectCompositeMode(is_diorama_shader, n_pass, pass0_file, pass1_file) !=
+      kHdTileComposite_PostXbr) {
+    return false;
+  }
+  RenderTilePass(0, 0, fbo_w, fbo_h, snes_tex, true);
+  g_composited_post_xbr = true;
+  return true;
+}
+
+void HdTile_GlRenderWithSnes(int drawable_w, int drawable_h,
+                             int vp_x, int vp_y, int vp_w, int vp_h,
+                             unsigned int snes_tex) {
+  (void)drawable_w;
+  (void)drawable_h;
+  if (g_composited_post_xbr) {
+    return;
+  }
+  if (!g_tile_gl.ready || !g_tile_active || !g_prov_buf ||
+      g_prov_w <= 0 || g_prov_h <= 0 || vp_w <= 0 || vp_h <= 0) {
+    return;
+  }
+  RenderTilePass(vp_x, vp_y, vp_w, vp_h, snes_tex, false);
+}
+
+void HdTile_GlRender(int drawable_w, int drawable_h,
+                     int vp_x, int vp_y, int vp_w, int vp_h) {
+  HdTile_GlRenderWithSnes(drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h, 0u);
+}
+
+#endif  // HD_TILE_NO_GL

@@ -358,5 +358,6 @@ void main()
     vec3 res = mix(res1, res2, step(c_df(E, res1), c_df(E, res2)));
 
     FragColor.xyz = res;
+    FragColor.a = 1.0;
 }
 #endif

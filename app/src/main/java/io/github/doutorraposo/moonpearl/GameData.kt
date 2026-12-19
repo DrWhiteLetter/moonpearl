@@ -64,7 +64,10 @@ class GameData(private val context: Context) {
         if (ini["Graphics", "LinkGraphics"] != null && LinkSprites(dir).selected(ini) == null) ini.remove("Graphics", "LinkGraphics")
         // Recopied whenever the app is installed or updated, even without a version change.
         val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        Shaders.installBuiltins(context, dir, "${BuildConfig.VERSION_CODE}-$installed")
+        val installStamp = "${BuildConfig.VERSION_CODE}-$installed"
+        Shaders.installBuiltins(context, dir, installStamp)
+        installHdHudAssets(installStamp)
+        installHdPackAssets(installStamp)
         Shaders.validate(ini, dir)
         Shaders.useOpenGl(ini, Shaders.openGlEnabled(context))
         // The touch overlay depends on this mapping, so keep it in place even if the file was edited.
@@ -110,6 +113,67 @@ class GameData(private val context: Context) {
     }
 
     fun writeIni(ini: Ini) = writeAtomically(iniFile, ini.text.toByteArray())
+
+    private fun installHdHudAssets(version: String) {
+        val hdHudDir = File(dir, "hd-hud")
+        val versionFile = File(hdHudDir, ".version")
+        val assetMap = listOf(
+            "hd-hud/dialogue_font_hd.png" to File(hdHudDir, "dialogue_font_hd.png"),
+            "hd-hud/hud_status_hd.png" to File(hdHudDir, "hud_status_hd.png"),
+            "hd-pack/hud/hud_items.png" to File(hdHudDir, "hud_items.png"),
+        )
+        val allPresent = assetMap.all { (_, target) -> target.isFile }
+        if (versionFile.isFile && allPresent && versionFile.readText() == version) return
+        hdHudDir.mkdirs()
+        runCatching {
+            for ((assetPath, target) in assetMap) {
+                context.assets.open(assetPath).use { input ->
+                    writeAtomically(target, input.readBytes())
+                }
+            }
+            versionFile.writeText(version)
+        }
+    }
+
+    private fun installHdPackAssets(version: String) {
+        val hdPackDir = File(dir, HdPack.DEFAULT_ASSET_DIR)
+        val versionFile = File(hdPackDir, ".version")
+        val pack = when (val res = HdPack.loadFromAssets(context.assets)) {
+            is HdPack.Resolution.Ready -> res.pack
+            is HdPack.Resolution.Fallback -> {
+                if (hdPackDir.exists()) hdPackDir.deleteRecursively()
+                return
+            }
+        }
+        val files = buildList {
+            add(HdPack.MANIFEST_FILE)
+            for (sheet in pack.hudSheets) add(sheet.file)
+            for (tile in pack.terrainTiles) {
+                add(tile.file)
+                addAll(tile.frames)
+            }
+        }.distinct()
+        val allPresent = files.all { File(hdPackDir, it).isFile }
+        if (versionFile.isFile && allPresent && versionFile.readText() == version) return
+        val ok = runCatching {
+            if (hdPackDir.exists()) hdPackDir.deleteRecursively()
+            hdPackDir.mkdirs()
+            for (rel in files) {
+                val target = File(hdPackDir, rel)
+                target.parentFile?.mkdirs()
+                context.assets.open("${HdPack.DEFAULT_ASSET_DIR}/$rel").use { input ->
+                    writeAtomically(target, input.readBytes())
+                }
+            }
+            if (HdPack.loadFromDirectory(hdPackDir) !is HdPack.Resolution.Ready) {
+                error("Installed HD pack failed directory validation")
+            }
+            versionFile.writeText(version)
+        }.isSuccess
+        if (!ok) {
+            hdPackDir.deleteRecursively()
+        }
+    }
 
     private fun applyAndroidDefaults(ini: Ini) {
         ini["Graphics", "Fullscreen"] = "1"

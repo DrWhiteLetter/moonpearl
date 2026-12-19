@@ -1,0 +1,226 @@
+--- a/src/messaging.c
++++ b/src/messaging.c
+@@ -16,6 +16,9 @@
+ #include "attract.h"
+ #include "nmi.h"
+ #include "assets.h"
++#ifdef __ANDROID__
++#include "hd_dialogue_font.h"
++#endif
+ 
+ static void WorldMap_AddSprite(int spr, uint8 big, uint8 flags, uint8 ch, uint16 x, uint16 y);
+ static bool WorldMap_CalculateOamCoordinates(Point16U *pt);
+@@ -2126,6 +2129,9 @@
+   dialogue_message_index = 3;
+   Text_Initialize_initModuleStateLoop();
+   text_msgbox_topleft = 0x61e8;
++#ifdef __ANDROID__
++  HdDialogue_OnPosition(text_msgbox_topleft);
++#endif
+   text_render_state = 2;
+   for (int i = 0; i < 5; i++)
+     Text_Render();
+@@ -2143,6 +2149,9 @@
+   Text_InitVwfState();
+   RenderText_SetDefaultWindowPosition();
+   text_tilemap_cur = 0x3980;
++#ifdef __ANDROID__
++  HdDialogue_OnInit(text_msgbox_topleft, text_tilemap_cur, (g_zenv.dialogue_flags & 1) != 0);
++#endif
+   Text_LoadCharacterBuffer();
+   memset(messaging_buf, 0, 0x7e0);
+   nmi_subroutine_index = 2;
+@@ -2154,6 +2163,9 @@
+   vwf_flag_next_line = 0;
+   vwf_var1 = 0;
+   vwf_line_ptr = 0;
++#ifdef __ANDROID__
++  HdDialogue_OnResetLines();
++#endif
+ }
+ 
+ enum {
+@@ -2292,9 +2304,15 @@
+     }
+     case kTextCmd_Position:
+       text_msgbox_topleft = kText_Positions[TEXTCMD_PARAM(cmd)];
++#ifdef __ANDROID__
++      HdDialogue_OnPosition(text_msgbox_topleft);
++#endif
+       break;
+     case kTextCmd_Color:
+       text_tilemap_cur = ((0x387F & 0xe300) | 0x180) | (TEXTCMD_PARAM(cmd) << 10) & 0x3c00;
++#ifdef __ANDROID__
++      HdDialogue_OnColor(text_tilemap_cur);
++#endif
+       break;
+     default:
+       // This combination is handled when rendering instead of here
+@@ -2349,6 +2367,9 @@
+   d = RenderText_DrawBorderRow(d, 12);
+   nmi_load_bg_from_vram = 1;
+   text_render_state = 2;
++#ifdef __ANDROID__
++  HdDialogue_OnBorder(8);
++#endif
+ }
+ 
+ void RenderText_Draw_BorderIncremental() {  // 8ec919
+@@ -2373,6 +2394,9 @@
+     text_incremental_state++;
+     break;
+   }
++#ifdef __ANDROID__
++  HdDialogue_OnBorder(text_incremental_state);
++#endif
+ }
+ 
+ void RenderText_Draw_CharacterTilemap() {  // 8ec97d
+@@ -2507,6 +2531,9 @@
+   messaging_module = 0;
+   submodule_index = 0;
+   main_module_index = saved_module_for_menu;
++#ifdef __ANDROID__
++  HdDialogue_OnFinish();
++#endif
+ }
+ 
+ void VWF_RenderSingle(int c) {  // 8ecab8
+@@ -2527,6 +2554,9 @@
+   int i = vwf_var1++;
+   uint8 arrval = vwf_arr[i];
+   vwf_arr[i + 1] = arrval + width;
++#ifdef __ANDROID__
++  HdDialogue_OnGlyph(vwf_curline >> 1, arrval, width, c);
++#endif
+   uint16 r10 = (c & 0x70) * 2 + (c & 0xf);
+   uint16 r0 = arrval * 2;
+   const uint16 *src2 = (uint16*)(kFontData + r10 * 16);
+@@ -2599,6 +2629,9 @@
+ }
+ 
+ void RenderText_Draw_ChooseItem() {  // 8ecd88
++#ifdef __ANDROID__
++  HdDialogue_OnChooseItem();
++#endif
+   if (text_wait_countdown2 != 0) {
+     if (--text_wait_countdown2 == 1)
+       RenderText_FindYItem_Next();
+@@ -2730,7 +2763,11 @@
+     for (int i = 0x34f; i <= 0x3ef; i += 8)
+       p[i] = 0;
+ 
+-    if ((++byte_7E1CDF & 0xf) == 0) {
++    uint8 scroll_step = ++byte_7E1CDF & 0xf;
++#ifdef __ANDROID__
++    HdDialogue_OnScrollStep(scroll_step);
++#endif
++    if (scroll_step == 0) {
+       vwf_curline = 4;
+       vwf_flag_next_line = 1;
+       return true;
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -13,6 +13,9 @@
+ #include "overworld.h"
+ #include "load_gfx.h"
+ #include "assets.h"
++#ifdef __ANDROID__
++#include "hd_dialogue_font.h"
++#endif
+ ZeldaEnv g_zenv;
+ uint8 g_ram[131072];
+ 
+@@ -200,6 +203,11 @@
+   SimpleHdma hdma_chans[2];
+ 
+   g_zenv.ppu->hudShift = g_widescreen_hud && HudIsShown() ? g_zenv.ppu->extraLeftRight : 0;
++#ifdef __ANDROID__
++  HdDialogue_SyncFrame(main_module_index, submodule_index, messaging_module, INIDISP_copy,
++                       256 + g_zenv.ppu->extraLeftRight * 2,
++                       (render_flags & kPpuRenderFlags_Height240) ? 240 : 224);
++#endif
+   PpuBeginDrawing(g_zenv.ppu, pixel_buffer, pitch, render_flags);
+ 
+   dma_startDma(g_zenv.dma, HDMAEN_copy, true);
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -7,6 +7,9 @@
+ #include <assert.h>
+ #include "ppu.h"
+ #include "src/types.h"
++#ifdef __ANDROID__
++#include "hd_dialogue_font.h"
++#endif
+ 
+ static const uint8 kSpriteSizes[8][2] = {
+   {8, 16}, {8, 32}, {8, 64}, {16, 32},
+@@ -413,6 +416,27 @@
+     span_lo[1] = kHudSplit + d, span_hi[1] = 256 + d, span_shift[1] = -d;
+     nspans = 2;
+   }
++#ifdef __ANDROID__
++  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) && nspans == 0 &&
++      bglayer->hScroll == 0 && bglayer->vScroll == 0) {
++    int sx0, sy0, sx1, sy1;
++    if (HdDialogue_ShouldSuppressSnesBox(&sx0, &sy0, &sx1, &sy1) &&
++        (int)line >= sy0 && (int)line < sy1) {
++      if (sx0 > 0) {
++        span_lo[nspans] = 0;
++        span_hi[nspans] = sx0 < 256 ? sx0 : 256;
++        span_shift[nspans++] = 0;
++      }
++      if (sx1 < 256) {
++        span_lo[nspans] = sx1 > 0 ? sx1 : 0;
++        span_hi[nspans] = 256;
++        span_shift[nspans++] = 0;
++      }
++      if (nspans == 0)
++        return;
++    }
++  }
++#endif
+ 
+   const uint16 *addr;
+   for (size_t windex = 0; windex < (nspans ? (size_t)nspans : win.nr); windex++) {
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -6,6 +6,9 @@
+ #include "util.h"
+ #include "glsl_shader.h"
+ #include "config.h"
++#ifdef __ANDROID__
++#include "hd_dialogue_font.h"
++#endif
+ 
+ #define CODE(...) #__VA_ARGS__
+ 
+@@ -179,11 +182,17 @@
+   }
+ 
+   OpenGLRenderer_SetShader(g_config.shader);
++#ifdef __ANDROID__
++  HdDialogue_GlInit(g_opengl_es);
++#endif
+   
+   return true;
+ }
+ 
+ static void OpenGLRenderer_Destroy() {
++#ifdef __ANDROID__
++  HdDialogue_GlDestroy();
++#endif
+ }
+ 
+ static void OpenGLRenderer_BeginDraw(int width, int height, uint8 **pixels, int *pitch) {
+@@ -274,6 +283,10 @@
+     glBindVertexArray(g_shader_VAO);
+     GlslShader_Render(g_glsl_shader, &g_texture, viewport_x, viewport_y, viewport_width, viewport_height);
+   }
++#ifdef __ANDROID__
++  HdDialogue_GlRender(drawable_width, drawable_height,
++                      viewport_x, viewport_y, viewport_width, viewport_height);
++#endif
+ 
+   SDL_GL_SwapWindow(g_window);
+ #ifdef __ANDROID__

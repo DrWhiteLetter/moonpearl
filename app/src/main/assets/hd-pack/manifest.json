@@ -1,0 +1,4529 @@
+{
+  "schema_version": 1,
+  "pack_id": "moonpearl-pilot-4x",
+  "name": "Moon Pearl Pilot HD Pack (4x)",
+  "scale": 4,
+  "tile_size": 64,
+  "subtile_size": 32,
+  "max_atlas_dimension": 2048,
+  "max_total_decoded_bytes": 33554432,
+  "hud_sheets": [
+    {
+      "id": "hud_items",
+      "file": "hud/hud_items.png",
+      "scene_group": "hud",
+      "cell_width": 64,
+      "cell_height": 64,
+      "columns": 6,
+      "rows": 6,
+      "alpha_cutout": true
+    }
+  ],
+  "terrain_tiles": [
+    {
+      "id": "ow_bush_cut",
+      "file": "tiles/overworld/ow_bush_cut.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3527
+      ],
+      "map8_words": [
+        "0x198f",
+        "0x598f",
+        "0x199f",
+        "0x599f"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_water",
+      "file": "tiles/overworld/ow_water.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        717
+      ],
+      "map8_words": [
+        "0x1dfe",
+        "0x1dfe",
+        "0x1dfe",
+        "0x1dfe"
+      ],
+      "repeatable": true,
+      "alpha_cutout": false,
+      "anim_kind": "water",
+      "anim_period": 16,
+      "frames": [
+        "tiles/overworld/ow_water.png",
+        "tiles/overworld/ow_water_f1.png",
+        "tiles/overworld/ow_water_f2.png",
+        "tiles/overworld/ow_water_f3.png"
+      ]
+    },
+    {
+      "id": "ow_water_shallow",
+      "file": "tiles/overworld/ow_water_shallow.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        711
+      ],
+      "map8_words": [
+        "0x1db4",
+        "0x1db4",
+        "0x1db4",
+        "0x1db4"
+      ],
+      "repeatable": true,
+      "alpha_cutout": false,
+      "anim_kind": "water",
+      "anim_period": 16,
+      "frames": [
+        "tiles/overworld/ow_water_shallow.png",
+        "tiles/overworld/ow_water_shallow_f1.png",
+        "tiles/overworld/ow_water_shallow_f2.png",
+        "tiles/overworld/ow_water_shallow_f3.png"
+      ]
+    },
+    {
+      "id": "in_pot",
+      "file": "tiles/indoor/in_pot.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [],
+      "map8_words": [
+        "0x0d28",
+        "0x4d28",
+        "0x0d38",
+        "0x4d38"
+      ],
+      "predef_byte_offset": "0x0e82",
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_pot_pedestal",
+      "file": "tiles/indoor/in_pot_pedestal.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [],
+      "map8_words": [
+        "0x0d0e",
+        "0x4d0e",
+        "0x0d1e",
+        "0x4d1e"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_chest_closed",
+      "file": "tiles/indoor/in_chest_closed.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [],
+      "map8_words": [
+        "0x19e1",
+        "0x59e1",
+        "0x19f1",
+        "0x59f1"
+      ],
+      "predef_byte_offset": "0x149c",
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_chest_open",
+      "file": "tiles/indoor/in_chest_open.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [],
+      "map8_words": [
+        "0x19e2",
+        "0x59e2",
+        "0x19f2",
+        "0x59f2"
+      ],
+      "predef_byte_offset": "0x14a4",
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_torch_lit",
+      "file": "tiles/indoor/in_torch_lit.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [],
+      "map8_words": [
+        "0x0dc0",
+        "0x4dc0",
+        "0x0dc1",
+        "0x4dc1"
+      ],
+      "predef_byte_offset": "0x0eca",
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_kind": "torch",
+      "anim_period": 8,
+      "frames": [
+        "tiles/indoor/in_torch_lit.png",
+        "tiles/indoor/in_torch_lit_f1.png",
+        "tiles/indoor/in_torch_lit_f2.png"
+      ]
+    },
+    {
+      "id": "dungeon_torch",
+      "file": "tiles/indoor/in_torch_lit.png",
+      "scene_group": "dungeon",
+      "map16_ids": [],
+      "map8_words": [
+        "0x0dc0",
+        "0x4dc0",
+        "0x0dc1",
+        "0x4dc1"
+      ],
+      "predef_byte_offset": "0x0eca",
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_kind": "torch",
+      "anim_period": 8,
+      "frames": [
+        "tiles/indoor/in_torch_lit.png",
+        "tiles/indoor/in_torch_lit_f1.png",
+        "tiles/indoor/in_torch_lit_f2.png"
+      ]
+    },
+    {
+      "id": "dungeon_switch_up",
+      "file": "tiles/dungeon/dungeon_switch_up.png",
+      "scene_group": "dungeon",
+      "map16_ids": [],
+      "map8_words": [
+        "0x0cd2",
+        "0x0cd3",
+        "0x0ceb",
+        "0x0cfb"
+      ],
+      "predef_byte_offset": "0x0eaa",
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "dungeon_switch_down",
+      "file": "tiles/dungeon/dungeon_switch_down.png",
+      "scene_group": "dungeon",
+      "map16_ids": [],
+      "map8_words": [
+        "0x0cee",
+        "0x0cef",
+        "0x0cfe",
+        "0x0cff"
+      ],
+      "predef_byte_offset": "0x0eb2",
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0000",
+      "file": "tiles/overworld/ow_m16_0000.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        0
+      ],
+      "map8_words": [
+        "0x7031",
+        "0x7030",
+        "0x7004",
+        "0x7003"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0009",
+      "file": "tiles/overworld/ow_m16_0009.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        9
+      ],
+      "map8_words": [
+        "0x7014",
+        "0x7013",
+        "0x7001",
+        "0x7000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0019",
+      "file": "tiles/overworld/ow_m16_0019.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        19
+      ],
+      "map8_words": [
+        "0x7011",
+        "0x7010",
+        "0x7021",
+        "0x7020"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_grass",
+      "file": "tiles/overworld/ow_grass.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        52
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x08aa",
+        "0x08aa",
+        "0x08aa"
+      ],
+      "repeatable": true,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0053",
+      "file": "tiles/overworld/ow_m16_0053.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        53
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x08aa",
+        "0x088b",
+        "0x488b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_bush",
+      "file": "tiles/overworld/ow_bush.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        54
+      ],
+      "map8_words": [
+        "0x1980",
+        "0x5980",
+        "0x1990",
+        "0x5990"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0113",
+      "file": "tiles/overworld/ow_m16_0113.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        113
+      ],
+      "map8_words": [
+        "0x088b",
+        "0x488b",
+        "0x08aa",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0124",
+      "file": "tiles/overworld/ow_m16_0124.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        124
+      ],
+      "map8_words": [
+        "0x702f",
+        "0x08aa",
+        "0x703f",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0130",
+      "file": "tiles/overworld/ow_m16_0130.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        130
+      ],
+      "map8_words": [
+        "0x7009",
+        "0x7008",
+        "0x5019",
+        "0x5018"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0134",
+      "file": "tiles/overworld/ow_m16_0134.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        134
+      ],
+      "map8_words": [
+        "0x5029",
+        "0x5028",
+        "0x500d",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0148",
+      "file": "tiles/overworld/ow_m16_0148.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        148
+      ],
+      "map8_words": [
+        "0x7017",
+        "0x5029",
+        "0x701f",
+        "0x500d"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0149",
+      "file": "tiles/overworld/ow_m16_0149.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        149
+      ],
+      "map8_words": [
+        "0x5028",
+        "0x08aa",
+        "0x08aa",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0158",
+      "file": "tiles/overworld/ow_m16_0158.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        158
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x088c",
+        "0x088c",
+        "0x089c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0159",
+      "file": "tiles/overworld/ow_m16_0159.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        159
+      ],
+      "map8_words": [
+        "0x088f",
+        "0x088f",
+        "0x08ba",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0163",
+      "file": "tiles/overworld/ow_m16_0163.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        163
+      ],
+      "map8_words": [
+        "0x089c",
+        "0x08ba",
+        "0x08ba",
+        "0x08bb"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0164",
+      "file": "tiles/overworld/ow_m16_0164.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        164
+      ],
+      "map8_words": [
+        "0x08ba",
+        "0x08ba",
+        "0x08ab",
+        "0xc89c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0165",
+      "file": "tiles/overworld/ow_m16_0165.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        165
+      ],
+      "map8_words": [
+        "0x08ba",
+        "0x08ba",
+        "0x888f",
+        "0x888f"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0169",
+      "file": "tiles/overworld/ow_m16_0169.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        169
+      ],
+      "map8_words": [
+        "0x088e",
+        "0x08ba",
+        "0x088e",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0171",
+      "file": "tiles/overworld/ow_m16_0171.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        171
+      ],
+      "map8_words": [
+        "0x08ab",
+        "0x08ba",
+        "0x08ba",
+        "0x08bb"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0172",
+      "file": "tiles/overworld/ow_m16_0172.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        172
+      ],
+      "map8_words": [
+        "0xc89c",
+        "0xc88c",
+        "0xc88c",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0173",
+      "file": "tiles/overworld/ow_m16_0173.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        173
+      ],
+      "map8_words": [
+        "0x888c",
+        "0x889c",
+        "0x08aa",
+        "0x888c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_dirt",
+      "file": "tiles/overworld/ow_dirt.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        198
+      ],
+      "map8_words": [
+        "0xc8ba",
+        "0x08ba",
+        "0x88ba",
+        "0xc8ba"
+      ],
+      "repeatable": true,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0204",
+      "file": "tiles/overworld/ow_m16_0204.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        204
+      ],
+      "map8_words": [
+        "0x0860",
+        "0x0861",
+        "0x10b0",
+        "0x10b1"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0206",
+      "file": "tiles/overworld/ow_m16_0206.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        206
+      ],
+      "map8_words": [
+        "0x4866",
+        "0x4864",
+        "0x4876",
+        "0x4874"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0216",
+      "file": "tiles/overworld/ow_m16_0216.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        216
+      ],
+      "map8_words": [
+        "0x700a",
+        "0x7009",
+        "0x5007",
+        "0x5019"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0217",
+      "file": "tiles/overworld/ow_m16_0217.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        217
+      ],
+      "map8_words": [
+        "0x7008",
+        "0x501d",
+        "0x5018",
+        "0x501e"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0218",
+      "file": "tiles/overworld/ow_m16_0218.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        218
+      ],
+      "map8_words": [
+        "0x088b",
+        "0x488b",
+        "0x488b",
+        "0x088b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0225",
+      "file": "tiles/overworld/ow_m16_0225.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        225
+      ],
+      "map8_words": [
+        "0x15db",
+        "0x488b",
+        "0x088b",
+        "0x15db"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_kind": "flower",
+      "anim_period": 24
+    },
+    {
+      "id": "ow_m16_0226",
+      "file": "tiles/overworld/ow_m16_0226.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        226
+      ],
+      "map8_words": [
+        "0x15db",
+        "0x08aa",
+        "0x088b",
+        "0x488b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_kind": "flower",
+      "anim_period": 24
+    },
+    {
+      "id": "ow_m16_0227",
+      "file": "tiles/overworld/ow_m16_0227.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        227
+      ],
+      "map8_words": [
+        "0x0860",
+        "0x0861",
+        "0x08b0",
+        "0x08b1"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0232",
+      "file": "tiles/overworld/ow_m16_0232.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        232
+      ],
+      "map8_words": [
+        "0x501d",
+        "0x08aa",
+        "0x501e",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0236",
+      "file": "tiles/overworld/ow_m16_0236.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        236
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x08aa",
+        "0x14bd",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0240",
+      "file": "tiles/overworld/ow_m16_0240.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        240
+      ],
+      "map8_words": [
+        "0x14ae",
+        "0x08aa",
+        "0x14ae",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0242",
+      "file": "tiles/overworld/ow_m16_0242.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        242
+      ],
+      "map8_words": [
+        "0x198a",
+        "0x08aa",
+        "0x199a",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0248",
+      "file": "tiles/overworld/ow_m16_0248.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        248
+      ],
+      "map8_words": [
+        "0x088b",
+        "0x488b",
+        "0x08aa",
+        "0x088b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0249",
+      "file": "tiles/overworld/ow_m16_0249.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        249
+      ],
+      "map8_words": [
+        "0x08c7",
+        "0x08c8",
+        "0x08d7",
+        "0x08d8"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0250",
+      "file": "tiles/overworld/ow_m16_0250.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        250
+      ],
+      "map8_words": [
+        "0x08c9",
+        "0x48c8",
+        "0x08d9",
+        "0x48d8"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0251",
+      "file": "tiles/overworld/ow_m16_0251.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        251
+      ],
+      "map8_words": [
+        "0x08e8",
+        "0x08e9",
+        "0x08f8",
+        "0x08f9"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0252",
+      "file": "tiles/overworld/ow_m16_0252.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        252
+      ],
+      "map8_words": [
+        "0x48e9",
+        "0x48e8",
+        "0x08fa",
+        "0x48f8"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0253",
+      "file": "tiles/overworld/ow_m16_0253.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        253
+      ],
+      "map8_words": [
+        "0x08c8",
+        "0x48c9",
+        "0x08d8",
+        "0x48d9"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0254",
+      "file": "tiles/overworld/ow_m16_0254.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        254
+      ],
+      "map8_words": [
+        "0x48c8",
+        "0x08e7",
+        "0x48d8",
+        "0x08f7"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0255",
+      "file": "tiles/overworld/ow_m16_0255.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        255
+      ],
+      "map8_words": [
+        "0x14ae",
+        "0x08aa",
+        "0x94bd",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0264",
+      "file": "tiles/overworld/ow_m16_0264.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        264
+      ],
+      "map8_words": [
+        "0x1988",
+        "0x08aa",
+        "0x1998",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0269",
+      "file": "tiles/overworld/ow_m16_0269.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        269
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x088b",
+        "0x088b",
+        "0x488b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0339",
+      "file": "tiles/overworld/ow_m16_0339.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        339
+      ],
+      "map8_words": [
+        "0x0842",
+        "0x0853",
+        "0x0852",
+        "0x0863"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0348",
+      "file": "tiles/overworld/ow_m16_0348.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        348
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x08aa",
+        "0x08aa",
+        "0x48af"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0349",
+      "file": "tiles/overworld/ow_m16_0349.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        349
+      ],
+      "map8_words": [
+        "0x48af",
+        "0x48be",
+        "0x4856",
+        "0x0881"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0350",
+      "file": "tiles/overworld/ow_m16_0350.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        350
+      ],
+      "map8_words": [
+        "0x08be",
+        "0x48be",
+        "0x0880",
+        "0x4880"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0351",
+      "file": "tiles/overworld/ow_m16_0351.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        351
+      ],
+      "map8_words": [
+        "0x08be",
+        "0x08af",
+        "0x0880",
+        "0x0856"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0352",
+      "file": "tiles/overworld/ow_m16_0352.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        352
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x08aa",
+        "0x08af",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0354",
+      "file": "tiles/overworld/ow_m16_0354.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        354
+      ],
+      "map8_words": [
+        "0x48af",
+        "0x4846",
+        "0x4856",
+        "0x4854"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0359",
+      "file": "tiles/overworld/ow_m16_0359.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        359
+      ],
+      "map8_words": [
+        "0x0846",
+        "0x08af",
+        "0x0844",
+        "0x0856"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0361",
+      "file": "tiles/overworld/ow_m16_0361.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        361
+      ],
+      "map8_words": [
+        "0x14aa",
+        "0x14aa",
+        "0x14aa",
+        "0x48af"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0362",
+      "file": "tiles/overworld/ow_m16_0362.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        362
+      ],
+      "map8_words": [
+        "0x0864",
+        "0x0866",
+        "0x0874",
+        "0x0876"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0364",
+      "file": "tiles/overworld/ow_m16_0364.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        364
+      ],
+      "map8_words": [
+        "0x086d",
+        "0x086d",
+        "0x085c",
+        "0x485c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0365",
+      "file": "tiles/overworld/ow_m16_0365.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        365
+      ],
+      "map8_words": [
+        "0x086b",
+        "0x08aa",
+        "0x087b",
+        "0x086b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0372",
+      "file": "tiles/overworld/ow_m16_0372.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        372
+      ],
+      "map8_words": [
+        "0x08be",
+        "0x4846",
+        "0x0880",
+        "0x4854"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0377",
+      "file": "tiles/overworld/ow_m16_0377.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        377
+      ],
+      "map8_words": [
+        "0x08ba",
+        "0x488e",
+        "0x08ba",
+        "0x488e"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0380",
+      "file": "tiles/overworld/ow_m16_0380.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        380
+      ],
+      "map8_words": [
+        "0x488c",
+        "0x08aa",
+        "0x489c",
+        "0x488c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0383",
+      "file": "tiles/overworld/ow_m16_0383.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        383
+      ],
+      "map8_words": [
+        "0x0848",
+        "0x1066",
+        "0x0852",
+        "0x1076"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0452",
+      "file": "tiles/overworld/ow_m16_0452.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        452
+      ],
+      "map8_words": [
+        "0x08ba",
+        "0x08ba",
+        "0x889c",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0487",
+      "file": "tiles/overworld/ow_m16_0487.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        487
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x486b",
+        "0x486b",
+        "0x487b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0491",
+      "file": "tiles/overworld/ow_m16_0491.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        491
+      ],
+      "map8_words": [
+        "0x487b",
+        "0x085d",
+        "0x085d",
+        "0x0843"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0493",
+      "file": "tiles/overworld/ow_m16_0493.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        493
+      ],
+      "map8_words": [
+        "0x486a",
+        "0x884f",
+        "0x486a",
+        "0x084f"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0507",
+      "file": "tiles/overworld/ow_m16_0507.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        507
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x088c",
+        "0x08aa",
+        "0x088d"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0511",
+      "file": "tiles/overworld/ow_m16_0511.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        511
+      ],
+      "map8_words": [
+        "0x08ba",
+        "0x489c",
+        "0x08ba",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0525",
+      "file": "tiles/overworld/ow_m16_0525.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        525
+      ],
+      "map8_words": [
+        "0x088c",
+        "0x089d",
+        "0x088e",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0527",
+      "file": "tiles/overworld/ow_m16_0527.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        527
+      ],
+      "map8_words": [
+        "0x15a2",
+        "0x55a2",
+        "0x15b2",
+        "0x55b2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0544",
+      "file": "tiles/overworld/ow_m16_0544.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        544
+      ],
+      "map8_words": [
+        "0x0864",
+        "0x1066",
+        "0x0874",
+        "0x1076"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0562",
+      "file": "tiles/overworld/ow_m16_0562.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        562
+      ],
+      "map8_words": [
+        "0x4844",
+        "0x484d",
+        "0x484d",
+        "0x086c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0563",
+      "file": "tiles/overworld/ow_m16_0563.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        563
+      ],
+      "map8_words": [
+        "0x084c",
+        "0x484c",
+        "0x087d",
+        "0x087d"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0564",
+      "file": "tiles/overworld/ow_m16_0564.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        564
+      ],
+      "map8_words": [
+        "0x084d",
+        "0x0844",
+        "0x087a",
+        "0x084d"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0565",
+      "file": "tiles/overworld/ow_m16_0565.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        565
+      ],
+      "map8_words": [
+        "0x086c",
+        "0x087c",
+        "0x087c",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0566",
+      "file": "tiles/overworld/ow_m16_0566.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        566
+      ],
+      "map8_words": [
+        "0x487c",
+        "0x087a",
+        "0x08aa",
+        "0x487c"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0567",
+      "file": "tiles/overworld/ow_m16_0567.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        567
+      ],
+      "map8_words": [
+        "0x884e",
+        "0x086a",
+        "0x084e",
+        "0x086a"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0599",
+      "file": "tiles/overworld/ow_m16_0599.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        599
+      ],
+      "map8_words": [
+        "0x0862",
+        "0x10a1",
+        "0x10a0",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0627",
+      "file": "tiles/overworld/ow_m16_0627.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        627
+      ],
+      "map8_words": [
+        "0x0883",
+        "0x08aa",
+        "0x0893",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0628",
+      "file": "tiles/overworld/ow_m16_0628.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        628
+      ],
+      "map8_words": [
+        "0x487b",
+        "0x0898",
+        "0x085d",
+        "0x0878"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0629",
+      "file": "tiles/overworld/ow_m16_0629.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        629
+      ],
+      "map8_words": [
+        "0x08a3",
+        "0x08aa",
+        "0x08b3",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0630",
+      "file": "tiles/overworld/ow_m16_0630.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        630
+      ],
+      "map8_words": [
+        "0x0842",
+        "0x0882",
+        "0x0852",
+        "0x0892"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0631",
+      "file": "tiles/overworld/ow_m16_0631.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        631
+      ],
+      "map8_words": [
+        "0x08a2",
+        "0x08aa",
+        "0x08b2",
+        "0x08aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0684",
+      "file": "tiles/overworld/ow_m16_0684.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        684
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x4883",
+        "0x08aa",
+        "0x4893"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0685",
+      "file": "tiles/overworld/ow_m16_0685.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        685
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x48a3",
+        "0x08aa",
+        "0x48b3"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0686",
+      "file": "tiles/overworld/ow_m16_0686.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        686
+      ],
+      "map8_words": [
+        "0x4898",
+        "0x087b",
+        "0x4878",
+        "0x085b"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0687",
+      "file": "tiles/overworld/ow_m16_0687.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        687
+      ],
+      "map8_words": [
+        "0x4882",
+        "0x4842",
+        "0x4892",
+        "0x4852"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0688",
+      "file": "tiles/overworld/ow_m16_0688.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        688
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x48a2",
+        "0x08aa",
+        "0x48b2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0822",
+      "file": "tiles/overworld/ow_m16_0822.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        822
+      ],
+      "map8_words": [
+        "0x1988",
+        "0x1998",
+        "0x1998",
+        "0x14aa"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0824",
+      "file": "tiles/overworld/ow_m16_0824.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        824
+      ],
+      "map8_words": [
+        "0x1988",
+        "0x1989",
+        "0x1998",
+        "0x1999"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0901",
+      "file": "tiles/overworld/ow_m16_0901.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        901
+      ],
+      "map8_words": [
+        "0x08bb",
+        "0x08ba",
+        "0x08ba",
+        "0x08ba"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1015",
+      "file": "tiles/overworld/ow_m16_1015.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1015
+      ],
+      "map8_words": [
+        "0x28cd",
+        "0x28ce",
+        "0x28c0",
+        "0x28d2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1016",
+      "file": "tiles/overworld/ow_m16_1016.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1016
+      ],
+      "map8_words": [
+        "0x28cf",
+        "0x28dd",
+        "0x28d3",
+        "0x28c6"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1017",
+      "file": "tiles/overworld/ow_m16_1017.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1017
+      ],
+      "map8_words": [
+        "0x28dd",
+        "0x28dd",
+        "0x28e2",
+        "0x28e2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1018",
+      "file": "tiles/overworld/ow_m16_1018.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1018
+      ],
+      "map8_words": [
+        "0x28dd",
+        "0x68cf",
+        "0x28c6",
+        "0x68d3"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1019",
+      "file": "tiles/overworld/ow_m16_1019.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1019
+      ],
+      "map8_words": [
+        "0x68ce",
+        "0x68cd",
+        "0x28d2",
+        "0x68c0"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1020",
+      "file": "tiles/overworld/ow_m16_1020.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1020
+      ],
+      "map8_words": [
+        "0x28c0",
+        "0x28d2",
+        "0x28c0",
+        "0x28d2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1021",
+      "file": "tiles/overworld/ow_m16_1021.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1021
+      ],
+      "map8_words": [
+        "0x28d3",
+        "0x28e2",
+        "0x28d3",
+        "0x28c6"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1022",
+      "file": "tiles/overworld/ow_m16_1022.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1022
+      ],
+      "map8_words": [
+        "0x28e2",
+        "0x28e2",
+        "0x28e2",
+        "0x28e2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1023",
+      "file": "tiles/overworld/ow_m16_1023.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1023
+      ],
+      "map8_words": [
+        "0x28e2",
+        "0x68d3",
+        "0x28c6",
+        "0x68d3"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1024",
+      "file": "tiles/overworld/ow_m16_1024.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1024
+      ],
+      "map8_words": [
+        "0x28d2",
+        "0x68c0",
+        "0x28d2",
+        "0x68c0"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1026",
+      "file": "tiles/overworld/ow_m16_1026.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1026
+      ],
+      "map8_words": [
+        "0x28c0",
+        "0x28c1",
+        "0x28d0",
+        "0x28d1"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1027",
+      "file": "tiles/overworld/ow_m16_1027.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1027
+      ],
+      "map8_words": [
+        "0x28c2",
+        "0x28c3",
+        "0x28d2",
+        "0x28d2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1028",
+      "file": "tiles/overworld/ow_m16_1028.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1028
+      ],
+      "map8_words": [
+        "0x28c3",
+        "0x28c3",
+        "0x28d2",
+        "0x28d2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1029",
+      "file": "tiles/overworld/ow_m16_1029.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1029
+      ],
+      "map8_words": [
+        "0x28c3",
+        "0x68c2",
+        "0x28d2",
+        "0x28d2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1030",
+      "file": "tiles/overworld/ow_m16_1030.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1030
+      ],
+      "map8_words": [
+        "0x68c1",
+        "0x68c0",
+        "0x68d1",
+        "0x68d0"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1034",
+      "file": "tiles/overworld/ow_m16_1034.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1034
+      ],
+      "map8_words": [
+        "0x28e0",
+        "0x28e1",
+        "0x28f0",
+        "0x28f1"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1035",
+      "file": "tiles/overworld/ow_m16_1035.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1035
+      ],
+      "map8_words": [
+        "0x28d2",
+        "0x28d2",
+        "0x28f1",
+        "0x28f1"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1036",
+      "file": "tiles/overworld/ow_m16_1036.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1036
+      ],
+      "map8_words": [
+        "0x28d4",
+        "0x28d5",
+        "0x28c4",
+        "0x28c5"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1037",
+      "file": "tiles/overworld/ow_m16_1037.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1037
+      ],
+      "map8_words": [
+        "0x68d5",
+        "0x68d4",
+        "0x68c5",
+        "0x68c4"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1038",
+      "file": "tiles/overworld/ow_m16_1038.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1038
+      ],
+      "map8_words": [
+        "0x68e1",
+        "0x68e0",
+        "0x28f1",
+        "0x68f0"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1044",
+      "file": "tiles/overworld/ow_m16_1044.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1044
+      ],
+      "map8_words": [
+        "0x08ef",
+        "0x0cfd",
+        "0x0cfd",
+        "0x4cfd"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1045",
+      "file": "tiles/overworld/ow_m16_1045.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1045
+      ],
+      "map8_words": [
+        "0x4cfd",
+        "0x48ef",
+        "0x0cfd",
+        "0x4cfd"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1312",
+      "file": "tiles/overworld/ow_m16_1312.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1312
+      ],
+      "map8_words": [
+        "0x0840",
+        "0x0841",
+        "0x4851",
+        "0x4850"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1646",
+      "file": "tiles/overworld/ow_m16_1646.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1646
+      ],
+      "map8_words": [
+        "0x28d3",
+        "0x28e2",
+        "0x28d3",
+        "0x28e2"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_1654",
+      "file": "tiles/overworld/ow_m16_1654.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        1654
+      ],
+      "map8_words": [
+        "0x28e2",
+        "0x68d3",
+        "0x28e2",
+        "0x68d3"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2818",
+      "file": "tiles/overworld/ow_m16_2818.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2818
+      ],
+      "map8_words": [
+        "0x086c",
+        "0x087c",
+        "0x087c",
+        "0x1988"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c00",
+      "file": "tiles/indoor/in_104_r00_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10000
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c01",
+      "file": "tiles/indoor/in_104_r00_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10001
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c02",
+      "file": "tiles/indoor/in_104_r00_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10002
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c03",
+      "file": "tiles/indoor/in_104_r00_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10003
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c04",
+      "file": "tiles/indoor/in_104_r00_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10004
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c05",
+      "file": "tiles/indoor/in_104_r00_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10005
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c06",
+      "file": "tiles/indoor/in_104_r00_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10006
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c07",
+      "file": "tiles/indoor/in_104_r00_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10007
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c08",
+      "file": "tiles/indoor/in_104_r00_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10008
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c09",
+      "file": "tiles/indoor/in_104_r00_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10009
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c10",
+      "file": "tiles/indoor/in_104_r00_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10010
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c11",
+      "file": "tiles/indoor/in_104_r00_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10011
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c12",
+      "file": "tiles/indoor/in_104_r00_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10012
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r00_c13",
+      "file": "tiles/indoor/in_104_r00_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10013
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c00",
+      "file": "tiles/indoor/in_104_r01_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10014
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c01",
+      "file": "tiles/indoor/in_104_r01_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10015
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c02",
+      "file": "tiles/indoor/in_104_r01_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10016
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c03",
+      "file": "tiles/indoor/in_104_r01_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10017
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c04",
+      "file": "tiles/indoor/in_104_r01_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10018
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c05",
+      "file": "tiles/indoor/in_104_r01_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10019
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c06",
+      "file": "tiles/indoor/in_104_r01_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10020
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c07",
+      "file": "tiles/indoor/in_104_r01_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10021
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c08",
+      "file": "tiles/indoor/in_104_r01_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10022
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c09",
+      "file": "tiles/indoor/in_104_r01_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10023
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c10",
+      "file": "tiles/indoor/in_104_r01_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10024
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c11",
+      "file": "tiles/indoor/in_104_r01_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10025
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c12",
+      "file": "tiles/indoor/in_104_r01_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10026
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r01_c13",
+      "file": "tiles/indoor/in_104_r01_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10027
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c00",
+      "file": "tiles/indoor/in_104_r02_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10028
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c01",
+      "file": "tiles/indoor/in_104_r02_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10029
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c02",
+      "file": "tiles/indoor/in_104_r02_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10030
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c03",
+      "file": "tiles/indoor/in_104_r02_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10031
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c04",
+      "file": "tiles/indoor/in_104_r02_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10032
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c05",
+      "file": "tiles/indoor/in_104_r02_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10033
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c06",
+      "file": "tiles/indoor/in_104_r02_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10034
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c07",
+      "file": "tiles/indoor/in_104_r02_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10035
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c08",
+      "file": "tiles/indoor/in_104_r02_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10036
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c09",
+      "file": "tiles/indoor/in_104_r02_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10037
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c10",
+      "file": "tiles/indoor/in_104_r02_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10038
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c11",
+      "file": "tiles/indoor/in_104_r02_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10039
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c12",
+      "file": "tiles/indoor/in_104_r02_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10040
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r02_c13",
+      "file": "tiles/indoor/in_104_r02_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10041
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c00",
+      "file": "tiles/indoor/in_104_r03_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10042
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c01",
+      "file": "tiles/indoor/in_104_r03_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10043
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c02",
+      "file": "tiles/indoor/in_104_r03_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10044
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c03",
+      "file": "tiles/indoor/in_104_r03_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10045
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c04",
+      "file": "tiles/indoor/in_104_r03_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10046
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c05",
+      "file": "tiles/indoor/in_104_r03_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10047
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c06",
+      "file": "tiles/indoor/in_104_r03_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10048
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c07",
+      "file": "tiles/indoor/in_104_r03_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10049
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c08",
+      "file": "tiles/indoor/in_104_r03_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10050
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c09",
+      "file": "tiles/indoor/in_104_r03_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10051
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c10",
+      "file": "tiles/indoor/in_104_r03_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10052
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c11",
+      "file": "tiles/indoor/in_104_r03_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10053
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c12",
+      "file": "tiles/indoor/in_104_r03_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10054
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r03_c13",
+      "file": "tiles/indoor/in_104_r03_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10055
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c00",
+      "file": "tiles/indoor/in_104_r04_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10056
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c01",
+      "file": "tiles/indoor/in_104_r04_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10057
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c02",
+      "file": "tiles/indoor/in_104_r04_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10058
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c03",
+      "file": "tiles/indoor/in_104_r04_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10059
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c04",
+      "file": "tiles/indoor/in_104_r04_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10060
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c05",
+      "file": "tiles/indoor/in_104_r04_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10061
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c06",
+      "file": "tiles/indoor/in_104_r04_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10062
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c07",
+      "file": "tiles/indoor/in_104_r04_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10063
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c08",
+      "file": "tiles/indoor/in_104_r04_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10064
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c09",
+      "file": "tiles/indoor/in_104_r04_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10065
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c10",
+      "file": "tiles/indoor/in_104_r04_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10066
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c11",
+      "file": "tiles/indoor/in_104_r04_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10067
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c12",
+      "file": "tiles/indoor/in_104_r04_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10068
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r04_c13",
+      "file": "tiles/indoor/in_104_r04_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10069
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c00",
+      "file": "tiles/indoor/in_104_r05_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10070
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c01",
+      "file": "tiles/indoor/in_104_r05_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10071
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c02",
+      "file": "tiles/indoor/in_104_r05_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10072
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c03",
+      "file": "tiles/indoor/in_104_r05_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10073
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c04",
+      "file": "tiles/indoor/in_104_r05_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10074
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c05",
+      "file": "tiles/indoor/in_104_r05_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10075
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c06",
+      "file": "tiles/indoor/in_104_r05_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10076
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c07",
+      "file": "tiles/indoor/in_104_r05_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10077
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c08",
+      "file": "tiles/indoor/in_104_r05_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10078
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c09",
+      "file": "tiles/indoor/in_104_r05_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10079
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c10",
+      "file": "tiles/indoor/in_104_r05_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10080
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c11",
+      "file": "tiles/indoor/in_104_r05_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10081
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c12",
+      "file": "tiles/indoor/in_104_r05_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10082
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r05_c13",
+      "file": "tiles/indoor/in_104_r05_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10083
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c00",
+      "file": "tiles/indoor/in_104_r06_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10084
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c01",
+      "file": "tiles/indoor/in_104_r06_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10085
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c02",
+      "file": "tiles/indoor/in_104_r06_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10086
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c03",
+      "file": "tiles/indoor/in_104_r06_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10087
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c04",
+      "file": "tiles/indoor/in_104_r06_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10088
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c05",
+      "file": "tiles/indoor/in_104_r06_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10089
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c06",
+      "file": "tiles/indoor/in_104_r06_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10090
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c07",
+      "file": "tiles/indoor/in_104_r06_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10091
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c08",
+      "file": "tiles/indoor/in_104_r06_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10092
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c09",
+      "file": "tiles/indoor/in_104_r06_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10093
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c10",
+      "file": "tiles/indoor/in_104_r06_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10094
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c11",
+      "file": "tiles/indoor/in_104_r06_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10095
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c12",
+      "file": "tiles/indoor/in_104_r06_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10096
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r06_c13",
+      "file": "tiles/indoor/in_104_r06_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10097
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c00",
+      "file": "tiles/indoor/in_104_r07_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10098
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c01",
+      "file": "tiles/indoor/in_104_r07_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10099
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c02",
+      "file": "tiles/indoor/in_104_r07_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10100
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c03",
+      "file": "tiles/indoor/in_104_r07_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10101
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c04",
+      "file": "tiles/indoor/in_104_r07_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10102
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c05",
+      "file": "tiles/indoor/in_104_r07_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10103
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c06",
+      "file": "tiles/indoor/in_104_r07_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10104
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c07",
+      "file": "tiles/indoor/in_104_r07_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10105
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c08",
+      "file": "tiles/indoor/in_104_r07_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10106
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c09",
+      "file": "tiles/indoor/in_104_r07_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10107
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c10",
+      "file": "tiles/indoor/in_104_r07_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10108
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c11",
+      "file": "tiles/indoor/in_104_r07_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10109
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c12",
+      "file": "tiles/indoor/in_104_r07_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10110
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r07_c13",
+      "file": "tiles/indoor/in_104_r07_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10111
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c00",
+      "file": "tiles/indoor/in_104_r08_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10112
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c01",
+      "file": "tiles/indoor/in_104_r08_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10113
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c02",
+      "file": "tiles/indoor/in_104_r08_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10114
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c03",
+      "file": "tiles/indoor/in_104_r08_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10115
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c04",
+      "file": "tiles/indoor/in_104_r08_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10116
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c05",
+      "file": "tiles/indoor/in_104_r08_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10117
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c06",
+      "file": "tiles/indoor/in_104_r08_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10118
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c07",
+      "file": "tiles/indoor/in_104_r08_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10119
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c08",
+      "file": "tiles/indoor/in_104_r08_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10120
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c09",
+      "file": "tiles/indoor/in_104_r08_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10121
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c10",
+      "file": "tiles/indoor/in_104_r08_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10122
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c11",
+      "file": "tiles/indoor/in_104_r08_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10123
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c12",
+      "file": "tiles/indoor/in_104_r08_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10124
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r08_c13",
+      "file": "tiles/indoor/in_104_r08_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10125
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c00",
+      "file": "tiles/indoor/in_104_r09_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10126
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c01",
+      "file": "tiles/indoor/in_104_r09_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10127
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c02",
+      "file": "tiles/indoor/in_104_r09_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10128
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c03",
+      "file": "tiles/indoor/in_104_r09_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10129
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c04",
+      "file": "tiles/indoor/in_104_r09_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10130
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c05",
+      "file": "tiles/indoor/in_104_r09_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10131
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c06",
+      "file": "tiles/indoor/in_104_r09_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10132
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c07",
+      "file": "tiles/indoor/in_104_r09_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10133
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c08",
+      "file": "tiles/indoor/in_104_r09_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10134
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c09",
+      "file": "tiles/indoor/in_104_r09_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10135
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c10",
+      "file": "tiles/indoor/in_104_r09_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10136
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c11",
+      "file": "tiles/indoor/in_104_r09_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10137
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c12",
+      "file": "tiles/indoor/in_104_r09_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10138
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r09_c13",
+      "file": "tiles/indoor/in_104_r09_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10139
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c00",
+      "file": "tiles/indoor/in_104_r10_c00.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10140
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c01",
+      "file": "tiles/indoor/in_104_r10_c01.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10141
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c02",
+      "file": "tiles/indoor/in_104_r10_c02.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10142
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c03",
+      "file": "tiles/indoor/in_104_r10_c03.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10143
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c04",
+      "file": "tiles/indoor/in_104_r10_c04.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10144
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c05",
+      "file": "tiles/indoor/in_104_r10_c05.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10145
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c06",
+      "file": "tiles/indoor/in_104_r10_c06.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10146
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c07",
+      "file": "tiles/indoor/in_104_r10_c07.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10147
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c08",
+      "file": "tiles/indoor/in_104_r10_c08.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10148
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c09",
+      "file": "tiles/indoor/in_104_r10_c09.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10149
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c10",
+      "file": "tiles/indoor/in_104_r10_c10.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10150
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c11",
+      "file": "tiles/indoor/in_104_r10_c11.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10151
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c12",
+      "file": "tiles/indoor/in_104_r10_c12.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10152
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "in_104_r10_c13",
+      "file": "tiles/indoor/in_104_r10_c13.png",
+      "scene_group": "indoor_links_house",
+      "map16_ids": [
+        10153
+      ],
+      "map8_words": [
+        "0x0000",
+        "0x0000",
+        "0x0000",
+        "0x0000"
+      ],
+      "repeatable": false,
+      "alpha_cutout": false
+    }
+  ]
+}

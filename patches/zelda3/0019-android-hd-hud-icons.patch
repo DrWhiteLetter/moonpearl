@@ -1,0 +1,224 @@
+diff --git a/snes/ppu.c b/snes/ppu.c
+index 845d6db..3f403f3 100644
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -9,6 +9,7 @@
+ #include "src/types.h"
+ #ifdef __ANDROID__
+ #include "hd_dialogue_font.h"
++#include "hd_hud_icons.h"
+ #endif
+ 
+ static const uint8 kSpriteSizes[8][2] = {
+@@ -416,6 +417,23 @@ static void PpuDrawBackground_2bpp(Ppu *ppu, uint y, bool sub, uint layer, PpuZb
+     span_lo[1] = kHudSplit + d, span_hi[1] = 256 + d, span_shift[1] = -d;
+     nspans = 2;
+   }
++#ifdef __ANDROID__
++  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) &&
++      bglayer->hScroll == 0 && bglayer->vScroll == 0) {
++    bool sup_l = false, sup_r = false;
++    if (HdHud_ShouldSuppressGameplayLine((int)line, &sup_l, &sup_r)) {
++      if (sup_l && sup_r)
++        return;
++      if (sup_l && !sup_r) {
++        int d = ppu->hudShift;
++        span_lo[0] = kHudSplit + d;
++        span_hi[0] = 256 + d;
++        span_shift[0] = -d;
++        nspans = 1;
++      }
++    }
++  }
++#endif
+ #ifdef __ANDROID__
+   if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) && nspans == 0 &&
+       bglayer->hScroll == 0 && bglayer->vScroll == 0) {
+diff --git a/src/messaging.c b/src/messaging.c
+index 209ca7e..996b201 100644
+--- a/src/messaging.c
++++ b/src/messaging.c
+@@ -18,6 +18,7 @@
+ #include "assets.h"
+ #ifdef __ANDROID__
+ #include "hd_dialogue_font.h"
++#include "hd_hud_icons.h"
+ #endif
+ 
+ static void WorldMap_AddSprite(int spr, uint8 big, uint8 flags, uint8 ch, uint16 x, uint16 y);
+@@ -1286,6 +1287,9 @@ void WorldMap_FillTilemapWithEF() {  // 8abda5
+ 
+ void WorldMap_HandleSprites() {  // 8abf66
+   Point16U pt;
++#ifdef __ANDROID__
++  HdHud_ClearMapMarkers();
++#endif
+ 
+   if (frame_counter & 0x10 && WorldMap_CalculateOamCoordinates(&pt))
+     WorldMap_AddSprite(0, 2, 0x3e, 0, pt.x - 4, pt.y - 4);
+@@ -1511,6 +1515,15 @@ static void WorldMap_AddSprite(int spr, uint8 big, uint8 flags, uint8 ch, uint16
+   if (enhanced_features0 & kFeatures0_ExtendScreen64)
+     big |= (x >> 8 & 1);
+   SetOamPlain(&oam_buf[spr], x, y, ch, flags, big);
++#ifdef __ANDROID__
++  if (spr == 0) {
++    HdHud_AddMapMarker(kHdMapMarker_Link, (float)x, (float)y, 16.0f);
++  } else if (spr == 15) {
++    HdHud_AddMapMarker(kHdMapMarker_Target, (float)x, (float)y, 16.0f);
++  } else if (spr >= 8 && spr <= 14) {
++    HdHud_AddMapMarker(kHdMapMarker_Beacon, (float)x, (float)y, (big & 2) ? 14.0f : 10.0f);
++  }
++#endif
+ }
+ 
+ bool OverworldMap_CheckForPendant(int k) {  // 8ac5a9
+@@ -1900,6 +1913,9 @@ void DungeonMap_DrawSprites() {  // 8aeab2
+   int dung = cur_palace_index_x2 >> 1;
+   uint8 r2 = (kDungMap_Tab5[dung] & 0xf);
+   uint8 floor = r2 + dung_cur_floor;
++#ifdef __ANDROID__
++  HdHud_ClearMapMarkers();
++#endif
+ 
+   int spr_pos = 0;
+   uint8 r14 = 0;
+@@ -1924,10 +1940,18 @@ void DungeonMap_DrawLinkPointing(int spr_pos, uint8 r2, uint8 r3) {  // 8aeaf0
+       r3 -= a;
+   }
+   SetOamPlain(&oam_buf[spr_pos], 0x19, kDungMap_Tab33[r3] - 4, 0, palette_swap_flag ? 0x30 : 0x3e, 2);
++#ifdef __ANDROID__
++  HdHud_AddMapMarker(kHdMapMarker_Link, 25.0f, (float)(kDungMap_Tab33[r3] - 4), 14.0f);
++#endif
+ }
+ 
+ int DungeonMap_DrawBlinkingIndicator(int spr_pos) {  // 8aeb50
+   SetOamPlain(&oam_buf[spr_pos], dungmap_var3 - 3, ((dungmap_var5 < 256) ? dungmap_var5 : 0xf0) - 3, 0x34, kDungMap_Tab38[frame_counter >> 2 & 3], 0);
++#ifdef __ANDROID__
++  if (dungmap_var5 < 256) {
++    HdHud_AddMapMarker(kHdMapMarker_Target, (float)(dungmap_var3 - 3), (float)(dungmap_var5 - 3), 10.0f);
++  }
++#endif
+   return spr_pos + 1;
+ }
+ 
+@@ -2011,6 +2035,11 @@ int DungeonMap_DrawBossIcon(int spr_pos) {  // 8aede4
+     return spr_pos;
+   uint16 xy = kDungMap_Tab37[dung];
+   SetOamPlain(&oam_buf[spr_pos], (xy >> 8) + dungmap_var7 + 0x90, (dungmap_var8 < 256) ? xy + dungmap_var8 : 0xf0, 0x31, 0x33, 0);
++#ifdef __ANDROID__
++  if (dungmap_var8 < 256) {
++    HdHud_AddMapMarker(kHdMapMarker_Boss, (float)((xy >> 8) + dungmap_var7 + 0x90), (float)(xy + dungmap_var8), 11.0f);
++  }
++#endif
+   return spr_pos + 1;
+ }
+ 
+diff --git a/src/opengl.c b/src/opengl.c
+index 666d4a1..2a036de 100644
+--- a/src/opengl.c
++++ b/src/opengl.c
+@@ -8,6 +8,7 @@
+ #include "config.h"
+ #ifdef __ANDROID__
+ #include "hd_dialogue_font.h"
++#include "hd_hud_icons.h"
+ #endif
+ 
+ #define CODE(...) #__VA_ARGS__
+@@ -184,6 +185,7 @@ static bool OpenGLRenderer_Init(SDL_Window *window) {
+   OpenGLRenderer_SetShader(g_config.shader);
+ #ifdef __ANDROID__
+   HdDialogue_GlInit(g_opengl_es);
++  HdHud_GlInit(g_opengl_es);
+ #endif
+   
+   return true;
+@@ -192,6 +194,7 @@ static bool OpenGLRenderer_Init(SDL_Window *window) {
+ static void OpenGLRenderer_Destroy() {
+ #ifdef __ANDROID__
+   HdDialogue_GlDestroy();
++  HdHud_GlDestroy();
+ #endif
+ }
+ 
+@@ -284,6 +287,8 @@ static void OpenGLRenderer_EndDraw() {
+     GlslShader_Render(g_glsl_shader, &g_texture, viewport_x, viewport_y, viewport_width, viewport_height);
+   }
+ #ifdef __ANDROID__
++  HdHud_GlRender(drawable_width, drawable_height,
++                 viewport_x, viewport_y, viewport_width, viewport_height);
+   HdDialogue_GlRender(drawable_width, drawable_height,
+                       viewport_x, viewport_y, viewport_width, viewport_height);
+ #endif
+diff --git a/src/zelda_rtl.c b/src/zelda_rtl.c
+index 123021e..a1acb3f 100644
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -15,6 +15,9 @@
+ #include "assets.h"
+ #ifdef __ANDROID__
+ #include "hd_dialogue_font.h"
++#include "hd_hud_icons.h"
++extern const uint8 kMaxBombsForLevel[];
++extern const uint8 kMaxArrowsForLevel[];
+ #endif
+ ZeldaEnv g_zenv;
+ uint8 g_ram[131072];
+@@ -204,9 +207,55 @@ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
+ 
+   g_zenv.ppu->hudShift = g_widescreen_hud && HudIsShown() ? g_zenv.ppu->extraLeftRight : 0;
+ #ifdef __ANDROID__
++  int snes_w = 256 + g_zenv.ppu->extraLeftRight * 2;
++  int snes_h = (render_flags & kPpuRenderFlags_Height240) ? 240 : 224;
+   HdDialogue_SyncFrame(main_module_index, submodule_index, messaging_module, INIDISP_copy,
+-                       256 + g_zenv.ppu->extraLeftRight * 2,
+-                       (render_flags & kPpuRenderFlags_Height240) ? 240 : 224);
++                       snes_w, snes_h);
++  {
++    HdHudFrameState hs;
++    memset(&hs, 0, sizeof(hs));
++    hs.main_mod = main_module_index;
++    hs.sub_mod = submodule_index;
++    hs.msg_mod = messaging_module;
++    hs.ow_map_state = overworld_map_state;
++    hs.inidisp = INIDISP_copy;
++    bool top_dialogue = (messaging_module != 0) &&
++                        (((text_msgbox_topleft - 0x6000) & 0x3ff) < 8 * 32);
++    hs.hud_shown = (HudIsShown() && !top_dialogue) ? 1 : 0;
++    hs.hud_shift = g_zenv.ppu->hudShift;
++    hs.snes_w = snes_w;
++    hs.snes_h = snes_h;
++    hs.bg3_vofs = BG3VOFS_copy2;
++    hs.bg3_hofs = BG3HOFS_copy2;
++    hs.health_capacity = link_health_capacity;
++    hs.health_current = link_health_current;
++    hs.magic_power = link_magic_power;
++    hs.magic_half = link_magic_consumption >= 1 ? 1 : 0;
++    hs.rupees = link_rupees_actual;
++    hs.max_rupees = (enhanced_features0 & kFeatures0_CarryMoreRupees) ? 9999 : 999;
++    hs.bombs = link_item_bombs;
++    hs.max_bombs = kMaxBombsForLevel[link_bomb_upgrades & 7];
++    hs.arrows = link_num_arrows;
++    hs.max_arrows = kMaxArrowsForLevel[link_arrow_upgrades & 7];
++    hs.keys = link_num_keys;
++    hs.show_max_yellow = (enhanced_features0 & kFeatures0_ShowMaxItemsInYellow) ? 1 : 0;
++    hs.cur_item = hud_cur_item;
++    memcpy(hs.items, &link_item_bow, 20);
++    memcpy(hs.inv_order, hud_inventory_order, 20);
++    memcpy(hs.bottles, link_bottle_info, 4);
++    hs.bottle_idx = link_item_bottle_index;
++    hs.gloves = link_item_gloves;
++    hs.boots = link_item_boots;
++    hs.flippers = link_item_flippers;
++    hs.moon_pearl = link_item_moon_pearl;
++    hs.sword = link_sword_type;
++    hs.shield = link_shield_type;
++    hs.armor = link_armor;
++    hs.progress_ind = sram_progress_indicator;
++    hs.pendants = link_which_pendants;
++    hs.crystals = link_has_crystals;
++    HdHud_SyncFrame(&hs);
++  }
+ #endif
+   PpuBeginDrawing(g_zenv.ppu, pixel_buffer, pitch, render_flags);
+ 

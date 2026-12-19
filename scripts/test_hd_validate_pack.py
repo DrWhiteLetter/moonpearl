@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""Unit tests for hd_validate_pack.py (pure Python 3 stdlib)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import hd_validate_pack as validator
+
+
+def make_png(path: Path, w: int, h: int, rgba: bytes | bytearray, color_type: int = 6, bit_depth: int = 8) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if color_type == 6:
+        bpp = 4
+        raw_rows = [b"\x00" + bytes(rgba[y * w * bpp:(y + 1) * w * bpp]) for y in range(h)]
+    elif color_type == 2:
+        bpp = 3
+        raw_rows = [b"\x00" + bytes(rgba[y * w * bpp:(y + 1) * w * bpp]) for y in range(h)]
+    else:
+        raise ValueError(f"unsupported test color_type {color_type}")
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, bit_depth, color_type, 0, 0, 0)
+    idat = zlib.compress(b"".join(raw_rows), 6)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+
+
+def make_solid_tile(r: int, g: int, b: int, a: int = 255, w: int = 64, h: int = 64) -> bytearray:
+    return bytearray(bytes((r, g, b, a)) * (w * h))
+
+
+def make_clean_cutout_sheet(w: int = 64, h: int = 64) -> bytearray:
+    """Transparent sheet with a clean opaque center square and dark antialiased border (zero white halo)."""
+    buf = bytearray(w * h * 4)
+    for y in range(16, h - 16):
+        for x in range(16, w - 16):
+            i = (y * w + x) * 4
+            if x in (16, w - 17) or y in (16, h - 17):
+                buf[i:i + 4] = bytes((40, 60, 80, 128))
+            else:
+                buf[i:i + 4] = bytes((210, 170, 50, 255))
+    return buf
+
+
+def build_valid_pack(root: Path) -> dict:
+    make_png(root / "hud/hud_items.png", 64, 64, make_clean_cutout_sheet(64, 64))
+    make_png(root / "tiles/ow_grass.png", 64, 64, make_solid_tile(80, 160, 70, 255))
+    manifest = {
+        "schema_version": 1,
+        "pack_id": "test-pack-4x",
+        "name": "Test Pack",
+        "scale": 4,
+        "tile_size": 64,
+        "subtile_size": 32,
+        "max_atlas_dimension": 2048,
+        "max_total_decoded_bytes": 1048576,
+        "hud_sheets": [
+            {
+                "id": "hud_items",
+                "file": "hud/hud_items.png",
+                "scene_group": "hud",
+                "cell_width": 64,
+                "cell_height": 64,
+                "columns": 1,
+                "rows": 1,
+                "alpha_cutout": True,
+            }
+        ],
+        "terrain_tiles": [
+            {
+                "id": "ow_grass",
+                "file": "tiles/ow_grass.png",
+                "scene_group": "overworld_lightworld",
+                "map16_ids": [52],
+                "map8_words": ["0x08aa", "0x08aa", "0x08aa", "0x08aa"],
+                "repeatable": True,
+                "alpha_cutout": False,
+            }
+        ],
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
+
+
+class TestHdValidatePack(unittest.TestCase):
+    def test_bundled_pilot_pack_passes(self) -> None:
+        pack_dir = SCRIPTS_DIR.parent / "app/src/main/assets/hd-pack"
+        res = validator.validate_pack(pack_dir)
+        self.assertTrue(res.ok, f"Bundled pilot pack failed: {res.errors}")
+        self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
+        self.assertEqual(res.hud_sheet_count, 1)
+        self.assertEqual(res.terrain_tile_count, 280)
+        self.assertEqual(res.alpha_metrics["hud_items"]["halo_pixels"], 0)
+        self.assertIn("ow_grass", res.seam_metrics)
+        self.assertIn("ow_water", res.seam_metrics)
+        self.assertIn("ow_water_shallow", res.seam_metrics)
+        self.assertIn("ow_dirt", res.seam_metrics)
+        self.assertIn("ow_dirt", res.seam_metrics)
+        for tile_id, metrics in res.seam_metrics.items():
+            self.assertLessEqual(metrics["seam_max"], 12.0, f"{tile_id} seam too high")
+
+    def test_minimal_valid_pack_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            res = validator.validate_pack(root)
+            self.assertTrue(res.ok, f"Expected valid pack, got errors: {res.errors}")
+            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 * 2)
+
+    def test_bad_schema_version_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["schema_version"] = 99
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("schema_version" in e for e in res.errors))
+
+    def test_wrong_scale_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["scale"] = 2
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("scale" in e for e in res.errors))
+
+    def test_missing_png_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            (root / "tiles/ow_grass.png").unlink()
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("missing PNG" in e for e in res.errors))
+
+    def test_path_traversal_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["terrain_tiles"][0]["file"] = "../escape.png"
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("unsafe" in e for e in res.errors))
+
+    def test_invalid_tile_dimensions_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            make_png(root / "tiles/ow_grass.png", 48, 48, make_solid_tile(80, 160, 70, 255, 48, 48))
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("48x48" in e for e in res.errors))
+
+    def test_non_rgba_png_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            rgb_bytes = bytes((80, 160, 70)) * (64 * 64)
+            make_png(root / "tiles/ow_grass.png", 64, 64, rgb_bytes, color_type=2)
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("color_type=2" in e for e in res.errors))
+
+    def test_duplicate_id_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["terrain_tiles"].append(dict(m["terrain_tiles"][0]))
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("duplicate id" in e for e in res.errors))
+
+    def test_bad_alpha_halo_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            buf = make_clean_cutout_sheet(64, 64)
+            # Inject bright white semi-transparent halo pixels adjacent to transparency
+            for x in range(16, 48):
+                i = (16 * 64 + x) * 4
+                buf[i:i + 4] = bytes((255, 255, 255, 110))
+            make_png(root / "hud/hud_items.png", 64, 64, buf)
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("alpha halo" in e for e in res.errors))
+
+    def test_bad_3x3_seam_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            # Left half bright green, right half dark brown -> large LR wrap seam
+            buf = bytearray(64 * 64 * 4)
+            for y in range(64):
+                for x in range(64):
+                    i = (y * 64 + x) * 4
+                    if x < 32:
+                        buf[i:i + 4] = bytes((200, 230, 120, 255))
+                    else:
+                        buf[i:i + 4] = bytes((40, 30, 20, 255))
+            make_png(root / "tiles/ow_grass.png", 64, 64, buf)
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("3x3 wrap-seam" in e for e in res.errors))
+
+    def test_memory_budget_exceeded_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["max_total_decoded_bytes"] = 1024
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("max_total_decoded_bytes" in e for e in res.errors))
+
+    def test_opaque_terrain_transparent_hole_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_pack(root)
+            buf = make_solid_tile(80, 160, 70, 255)
+            buf[3] = 0  # transparent hole in non-cutout terrain tile
+            make_png(root / "tiles/ow_grass.png", 64, 64, buf)
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("non-opaque" in e for e in res.errors))
+
+    def test_valid_animated_tile_frames_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            make_png(root / "tiles/ow_water_0.png", 64, 64, make_solid_tile(40, 120, 200, 255))
+            make_png(root / "tiles/ow_water_1.png", 64, 64, make_solid_tile(44, 126, 206, 255))
+            m["terrain_tiles"].append(
+                {
+                    "id": "ow_water",
+                    "file": "tiles/ow_water_0.png",
+                    "scene_group": "overworld_lightworld",
+                    "map16_ids": [717],
+                    "map8_words": ["0x1dfe", "0x1dfe", "0x1dfe", "0x1dfe"],
+                    "repeatable": True,
+                    "alpha_cutout": False,
+                    "anim_kind": "water",
+                    "anim_period": 16,
+                    "frames": ["tiles/ow_water_0.png", "tiles/ow_water_1.png"],
+                }
+            )
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertTrue(res.ok, f"Expected animated tile pack to pass: {res.errors}")
+            self.assertEqual(res.terrain_tile_count, 2)
+            # 1 HUD + 1 static tile + 2 animated frames = 4 images of 64x64 RGBA
+            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 * 4)
+
+    def test_invalid_anim_kind_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["terrain_tiles"][0]["anim_kind"] = "lava_invalid"
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("anim_kind" in e for e in res.errors))
+
+    def test_invalid_anim_period_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["terrain_tiles"][0]["anim_period"] = 0
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("anim_period" in e for e in res.errors))
+
+    def test_missing_anim_frame_png_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            m = build_valid_pack(root)
+            m["terrain_tiles"][0]["anim_kind"] = "flower"
+            m["terrain_tiles"][0]["frames"] = ["tiles/ow_grass.png", "tiles/missing_f1.png"]
+            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("missing PNG" in e for e in res.errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
