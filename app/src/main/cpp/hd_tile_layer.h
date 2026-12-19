@@ -34,6 +34,12 @@ enum {
   kHdTileFlag_Math  = 8,
 };
 
+// Color-math operand flags packed into the alpha byte of the per-pixel RGBA8 math buffer.
+enum {
+  kHdMathFlag_Subtract = 1,
+  kHdMathFlag_Half     = 2,
+};
+
 typedef enum HdTileSceneGroup {
   kHdScene_None = 0,
   kHdScene_OverworldLightWorld = 1,
@@ -218,12 +224,23 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
                                 uint16_t tile_word,
                                 HdTileMatch *out_match);
 
-// Provenance packing & subpixel UV math.
+// Provenance & color-math packing & subpixel UV math.
 uint32_t HdTile_PackProvenance(uint16_t slot, uint8_t local_x,
                                uint8_t local_y, uint8_t flags);
 void HdTile_UnpackProvenance(uint32_t packed, uint16_t *out_slot,
                              uint8_t *out_local_x, uint8_t *out_local_y,
                              uint8_t *out_flags);
+uint32_t HdTile_PackMath(uint8_t r2_5, uint8_t g2_5, uint8_t b2_5,
+                         bool subtract, bool half);
+void HdTile_UnpackMath(uint32_t packed, uint8_t *out_r2_8, uint8_t *out_g2_8,
+                       uint8_t *out_b2_8, uint8_t *out_flags);
+bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
+                             uint8_t main_layer, bool clip_main,
+                             bool math_applies, bool add_subscreen,
+                             bool sub_hit, bool subtract_color,
+                             bool half_applied, uint16_t main_bgr555,
+                             uint16_t operand_bgr555,
+                             uint32_t *out_prov, uint32_t *out_math);
 void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
                              int max_atlas_dim, int *out_cols, int *out_rows,
                              int *out_w, int *out_h);
@@ -237,14 +254,29 @@ void HdTile_SetEnabled(bool enabled);
 bool HdTile_IsEnabled(void);
 void HdTile_SyncFrame(const HdTileFrameState *state);
 bool HdTile_IsActive(void);
+bool HdTile_FrameHasMath(void);
 void HdTile_BeginLine(int line);
 void HdTile_ClearLine(int line);
 bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
                              bool wider, bool higher,
                              int tx, int ty, uint16_t tile_word,
                              HdTileMatch *out_match);
+bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
+                                     bool wider, bool higher,
+                                     int tx, int ty, uint16_t tile_word,
+                                     bool sub, uint8_t layer,
+                                     HdTileMatch *out_match);
 void HdTile_SetLinePixel(int buf_x, uint32_t packed_prov);
+void HdTile_SetLinePixelForScreen(bool sub, int buf_x, uint32_t packed_prov);
 void HdTile_ClearLinePixel(int buf_x);
+void HdTile_ClearLinePixelForScreen(bool sub, int buf_x);
+uint32_t HdTile_GetLinePixelForScreen(bool sub, int buf_x);
+uint32_t HdTile_GetLineMathPixel(int buf_x);
+void HdTile_ApplyLineMathPixel(int buf_x, uint8_t main_layer,
+                               bool clip_main, bool math_applies,
+                               bool add_subscreen, bool sub_hit,
+                               bool subtract_color, bool half_applied,
+                               uint16_t main_bgr555, uint16_t operand_bgr555);
 void HdTile_CommitLine(int line, int snes_w, int extra_lr);
 
 // OpenGL ES renderer hooks called from glsl_shader.c / opengl.c.

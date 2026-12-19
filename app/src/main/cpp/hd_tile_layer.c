@@ -700,6 +700,88 @@ void HdTile_UnpackProvenance(uint32_t packed, uint16_t *out_slot,
   if (out_flags) *out_flags = a;
 }
 
+static inline uint8_t Expand5To8(uint8_t c5) {
+  c5 &= 0x1fu;
+  return (uint8_t)((c5 << 3) | (c5 >> 2));
+}
+
+uint32_t HdTile_PackMath(uint8_t r2_5, uint8_t g2_5, uint8_t b2_5,
+                         bool subtract, bool half) {
+  uint32_t r = (uint32_t)Expand5To8(r2_5);
+  uint32_t g = (uint32_t)Expand5To8(g2_5);
+  uint32_t b = (uint32_t)Expand5To8(b2_5);
+  uint32_t a = (subtract ? (uint32_t)kHdMathFlag_Subtract : 0u) |
+               (half ? (uint32_t)kHdMathFlag_Half : 0u);
+  return r | (g << 8) | (b << 16) | (a << 24);
+}
+
+void HdTile_UnpackMath(uint32_t packed, uint8_t *out_r2_8, uint8_t *out_g2_8,
+                       uint8_t *out_b2_8, uint8_t *out_flags) {
+  if (out_r2_8) *out_r2_8 = (uint8_t)(packed & 0xffu);
+  if (out_g2_8) *out_g2_8 = (uint8_t)((packed >> 8) & 0xffu);
+  if (out_b2_8) *out_b2_8 = (uint8_t)((packed >> 16) & 0xffu);
+  if (out_flags) *out_flags = (uint8_t)((packed >> 24) & 0xffu);
+}
+
+bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
+                             uint8_t main_layer, bool clip_main,
+                             bool math_applies, bool add_subscreen,
+                             bool sub_hit, bool subtract_color,
+                             bool half_applied, uint16_t main_bgr555,
+                             uint16_t operand_bgr555,
+                             uint32_t *out_prov, uint32_t *out_math) {
+  const uint32_t math_bit = (uint32_t)kHdTileFlag_Math << 24;
+  if (!math_applies) {
+    if (out_prov) *out_prov = clip_main ? 0u : (main_prov & ~math_bit);
+    if (out_math) *out_math = 0u;
+    return false;
+  }
+
+  // Case 1: Mainscreen carries HD terrain provenance (e.g. Link's House 0x104
+  // at night with COLDATA subtraction, dark rooms with BG1 lantern mask on sub,
+  // Overworld 0x2C with BG1 rainstorm overlay/streaks/lightning on sub).
+  if (main_prov != 0u && !clip_main) {
+    uint8_t r2 = (uint8_t)(operand_bgr555 & 0x1fu);
+    uint8_t g2 = (uint8_t)((operand_bgr555 >> 5) & 0x1fu);
+    uint8_t b2 = (uint8_t)((operand_bgr555 >> 10) & 0x1fu);
+    bool noop = (r2 == 0 && g2 == 0 && b2 == 0 && !half_applied);
+    if (noop) {
+      if (out_prov) *out_prov = main_prov & ~math_bit;
+      if (out_math) *out_math = 0u;
+      return false;
+    }
+    if (out_prov) *out_prov = main_prov | math_bit;
+    if (out_math) *out_math = HdTile_PackMath(r2, g2, b2, subtract_color, half_applied);
+    return true;
+  }
+
+  // Case 2: Mainscreen has no HD tile (or is clipped to black), while subscreen
+  // carries HD terrain blended via addSubscreen. Never replace sprites (layer 4)
+  // or BG3 HUD/dialogue (layer 2), and only promote additive blends (subtraction
+  // of sub from main/0 yields an inverted mask/black rather than visible terrain).
+  if (add_subscreen && sub_hit && sub_prov != 0u && !subtract_color &&
+      main_layer != 4 && main_layer != 2 &&
+      (clip_main || main_layer == 5 || main_layer == 0)) {
+    uint8_t rm = clip_main ? 0u : (uint8_t)(main_bgr555 & 0x1fu);
+    uint8_t gm = clip_main ? 0u : (uint8_t)((main_bgr555 >> 5) & 0x1fu);
+    uint8_t bm = clip_main ? 0u : (uint8_t)((main_bgr555 >> 10) & 0x1fu);
+    bool noop = (rm == 0 && gm == 0 && bm == 0 && !half_applied);
+    if (noop) {
+      if (out_prov) *out_prov = sub_prov & ~math_bit;
+      if (out_math) *out_math = 0u;
+      return false;
+    }
+    if (out_prov) *out_prov = sub_prov | math_bit;
+    if (out_math) *out_math = HdTile_PackMath(rm, gm, bm, false, half_applied);
+    return true;
+  }
+
+  // Case 3: Unmapped, clipped-to-black, sprite/HUD, or subtracted-subscreen pixel.
+  if (out_prov) *out_prov = 0u;
+  if (out_math) *out_math = 0u;
+  return false;
+}
+
 void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
                              int max_atlas_dim, int *out_cols, int *out_rows,
                              int *out_w, int *out_h) {
@@ -1217,10 +1299,18 @@ static bool g_force_blank;
 static float g_brightness = 1.0f;
 
 static uint32_t g_line_prov[kHdTileLineBufSize];
+static uint32_t g_line_prov_sub[kHdTileLineBufSize];
+static uint32_t g_line_math[kHdTileLineBufSize];
+static bool g_line_has_math;
 static uint32_t *g_prov_buf;
+static uint32_t *g_math_buf;
 static int g_prov_w;
 static int g_prov_h;
+static int g_math_w;
+static int g_math_h;
 static bool g_prov_dirty;
+static bool g_math_dirty;
+static bool g_frame_has_math;
 static bool g_composited_post_xbr;
 static uint32_t g_anim_clock;
 static uint8_t g_prev_anim_frame;
@@ -1242,6 +1332,7 @@ typedef struct HdTileGl {
   GLuint atlas_tex;
   GLuint prov_tex;
   GLuint meta_tex;
+  GLuint math_tex;
   GLuint prog;
   GLuint vao;
   GLuint vbo;
@@ -1250,12 +1341,16 @@ typedef struct HdTileGl {
   int atlas_h;
   int prov_tex_w;
   int prov_tex_h;
+  int math_tex_w;
+  int math_tex_h;
   int meta_count;
   GLint u_prov_tex;
   GLint u_atlas_tex;
   GLint u_snes_tex;
   GLint u_meta_tex;
+  GLint u_math_tex;
   GLint u_has_snes_tex;
+  GLint u_has_math_tex;
   GLint u_snes_size;
   GLint u_atlas_size;
   GLint u_atlas_cols;
@@ -1283,6 +1378,15 @@ static void EnsureProvBuffer(int w, int h) {
   g_prov_buf = (uint32_t *)calloc((size_t)w * (size_t)h, sizeof(uint32_t));
   g_prov_w = g_prov_buf ? w : 0;
   g_prov_h = g_prov_buf ? h : 0;
+}
+
+static void EnsureMathBuffer(int w, int h) {
+  if (w <= 0 || h <= 0) return;
+  if (w == g_math_w && h == g_math_h && g_math_buf) return;
+  free(g_math_buf);
+  g_math_buf = (uint32_t *)calloc((size_t)w * (size_t)h, sizeof(uint32_t));
+  g_math_w = g_math_buf ? w : 0;
+  g_math_h = g_math_buf ? h : 0;
 }
 
 void HdTile_SetEnabled(bool enabled) {
@@ -1332,34 +1436,50 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
     if (!g_prov_buf) g_tile_active = false;
   }
   g_prov_dirty = g_tile_active;
+  g_frame_has_math = false;
+  g_math_dirty = false;
 }
 
 bool HdTile_IsActive(void) {
   return g_tile_active;
 }
 
+bool HdTile_FrameHasMath(void) {
+  return g_frame_has_math;
+}
+
 void HdTile_BeginLine(int line) {
   (void)line;
   if (!g_tile_active) return;
   memset(g_line_prov, 0, sizeof(g_line_prov));
+  memset(g_line_prov_sub, 0, sizeof(g_line_prov_sub));
+  memset(g_line_math, 0, sizeof(g_line_math));
+  g_line_has_math = false;
 }
 
 void HdTile_ClearLine(int line) {
   if (!g_prov_buf || line < 0 || line >= g_prov_h) return;
   memset(g_prov_buf + (size_t)line * (size_t)g_prov_w, 0,
          (size_t)g_prov_w * sizeof(uint32_t));
+  if (g_math_buf && line < g_math_h) {
+    memset(g_math_buf + (size_t)line * (size_t)g_math_w, 0,
+           (size_t)g_math_w * sizeof(uint32_t));
+  }
 }
 
-bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
-                             bool wider, bool higher,
-                             int tx, int ty, uint16_t tile_word,
-                             HdTileMatch *out_match) {
+bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
+                                     bool wider, bool higher,
+                                     int tx, int ty, uint16_t tile_word,
+                                     bool sub, uint8_t layer,
+                                     HdTileMatch *out_match) {
   if (!g_tile_active) return false;
   if (HdTile_ResolveAtTilemapPos(&g_reg, g_active_scene, vram, tilemap_adr,
                                  wider, higher, tx, ty, tile_word, out_match)) {
     return true;
   }
-  if (g_active_scene == kHdScene_IndoorLinksHouse &&
+  // Room 0x104 uses a coordinate-based grid fallback for room terrain on BG2;
+  // never let a scrolling BG1 subscreen lantern cone mask match those coordinates.
+  if (g_active_scene == kHdScene_IndoorLinksHouse && (!sub || layer == 1) &&
       tx >= 34 && tx < 62 && ty >= 40 && ty < 62) {
     int col = (tx - 34) >> 1;
     int row = (ty - 40) >> 1;
@@ -1378,14 +1498,68 @@ bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
   return false;
 }
 
-void HdTile_SetLinePixel(int buf_x, uint32_t packed_prov) {
+bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
+                             bool wider, bool higher,
+                             int tx, int ty, uint16_t tile_word,
+                             HdTileMatch *out_match) {
+  return HdTile_LookupActiveCellForLayer(vram, tilemap_adr, wider, higher,
+                                         tx, ty, tile_word, false, 1, out_match);
+}
+
+void HdTile_SetLinePixelForScreen(bool sub, int buf_x, uint32_t packed_prov) {
   if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
-  g_line_prov[buf_x] = packed_prov;
+  if (sub) {
+    g_line_prov_sub[buf_x] = packed_prov;
+  } else {
+    g_line_prov[buf_x] = packed_prov;
+  }
+}
+
+void HdTile_SetLinePixel(int buf_x, uint32_t packed_prov) {
+  HdTile_SetLinePixelForScreen(false, buf_x, packed_prov);
+}
+
+void HdTile_ClearLinePixelForScreen(bool sub, int buf_x) {
+  if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
+  if (sub) {
+    g_line_prov_sub[buf_x] = 0u;
+  } else {
+    g_line_prov[buf_x] = 0u;
+    g_line_math[buf_x] = 0u;
+  }
 }
 
 void HdTile_ClearLinePixel(int buf_x) {
+  HdTile_ClearLinePixelForScreen(false, buf_x);
+}
+
+uint32_t HdTile_GetLinePixelForScreen(bool sub, int buf_x) {
+  if ((unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return 0u;
+  return sub ? g_line_prov_sub[buf_x] : g_line_prov[buf_x];
+}
+
+uint32_t HdTile_GetLineMathPixel(int buf_x) {
+  if ((unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return 0u;
+  return g_line_math[buf_x];
+}
+
+void HdTile_ApplyLineMathPixel(int buf_x, uint8_t main_layer,
+                               bool clip_main, bool math_applies,
+                               bool add_subscreen, bool sub_hit,
+                               bool subtract_color, bool half_applied,
+                               uint16_t main_bgr555, uint16_t operand_bgr555) {
   if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
-  g_line_prov[buf_x] = 0u;
+  uint32_t out_prov = 0u;
+  uint32_t out_math = 0u;
+  if (HdTile_ResolveMathPixel(g_line_prov[buf_x], g_line_prov_sub[buf_x],
+                              main_layer, clip_main, math_applies,
+                              add_subscreen, sub_hit, subtract_color,
+                              half_applied, main_bgr555, operand_bgr555,
+                              &out_prov, &out_math)) {
+    g_line_has_math = true;
+  }
+  g_line_prov[buf_x] = out_prov;
+  g_line_math[buf_x] = out_math;
 }
 
 void HdTile_CommitLine(int line, int snes_w, int buf_base) {
@@ -1403,6 +1577,18 @@ void HdTile_CommitLine(int line, int snes_w, int buf_base) {
   memcpy(dst, g_line_prov + buf_base, (size_t)copy_w * sizeof(uint32_t));
   if (copy_w < g_prov_w) {
     memset(dst + copy_w, 0, (size_t)(g_prov_w - copy_w) * sizeof(uint32_t));
+  }
+  if (g_line_has_math) {
+    EnsureMathBuffer(g_prov_w, g_prov_h);
+    if (g_math_buf) {
+      uint32_t *mdst = g_math_buf + (size_t)line * (size_t)g_math_w;
+      memcpy(mdst, g_line_math + buf_base, (size_t)copy_w * sizeof(uint32_t));
+      if (copy_w < g_math_w) {
+        memset(mdst + copy_w, 0, (size_t)(g_math_w - copy_w) * sizeof(uint32_t));
+      }
+      g_frame_has_math = true;
+      g_math_dirty = true;
+    }
   }
 }
 
@@ -1497,7 +1683,9 @@ static const char kTileFsEs[] =
     "uniform sampler2D uAtlasTex;\n"
     "uniform sampler2D uSnesTex;\n"
     "uniform sampler2D uMetaTex;\n"
+    "uniform sampler2D uMathTex;\n"
     "uniform int uHasSnesTex;\n"
+    "uniform int uHasMathTex;\n"
     "uniform vec2 uSnesSize;\n"
     "uniform ivec2 uAtlasSize;\n"
     "uniform int uAtlasCols;\n"
@@ -1719,6 +1907,21 @@ static const char kTileFsEs[] =
     "    rgb += vec3(0.15, 0.08, 0.01) * flick * flameMask;\n"
     "  }\n"
     "\n"
+    "  // 7) Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
+    "  if (uHasMathTex != 0 && (flags & 8) != 0) {\n"
+    "    vec4 m = texelFetch(uMathTex, p, 0);\n"
+    "    int mFlags = int(floor(m.a * 255.0 + 0.5));\n"
+    "    vec3 base = clamp(rgb, 0.0, 1.0);\n"
+    "    if ((mFlags & 1) != 0) {\n"
+    "      rgb = max(base - m.rgb, vec3(0.0));\n"
+    "    } else {\n"
+    "      rgb = base + m.rgb;\n"
+    "    }\n"
+    "    if ((mFlags & 2) != 0) {\n"
+    "      rgb *= 0.5;\n"
+    "    }\n"
+    "  }\n"
+    "\n"
     "  rgb = clamp(rgb, 0.0, 1.0) * uBrightness;\n"
     "  // In post-xBR mode, write alpha=0 on opaque HD pixels so lighting.glsl skips\n"
     "  // mixing 20% of blocky OrigTexture onto HD tiles (via glBlendFuncSeparate).\n"
@@ -1857,6 +2060,13 @@ void HdTile_GlInit(bool opengl_es) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
+  glGenTextures(1, &g_tile_gl.math_tex);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.math_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
   g_tile_gl.prog = LinkProgram(kTileVsEs, kTileFsEs);
   if (!g_tile_gl.prog) {
     HdTile_GlDestroy();
@@ -1866,7 +2076,9 @@ void HdTile_GlInit(bool opengl_es) {
   g_tile_gl.u_atlas_tex = glGetUniformLocation(g_tile_gl.prog, "uAtlasTex");
   g_tile_gl.u_snes_tex = glGetUniformLocation(g_tile_gl.prog, "uSnesTex");
   g_tile_gl.u_meta_tex = glGetUniformLocation(g_tile_gl.prog, "uMetaTex");
+  g_tile_gl.u_math_tex = glGetUniformLocation(g_tile_gl.prog, "uMathTex");
   g_tile_gl.u_has_snes_tex = glGetUniformLocation(g_tile_gl.prog, "uHasSnesTex");
+  g_tile_gl.u_has_math_tex = glGetUniformLocation(g_tile_gl.prog, "uHasMathTex");
   g_tile_gl.u_snes_size = glGetUniformLocation(g_tile_gl.prog, "uSnesSize");
   g_tile_gl.u_atlas_size = glGetUniformLocation(g_tile_gl.prog, "uAtlasSize");
   g_tile_gl.u_atlas_cols = glGetUniformLocation(g_tile_gl.prog, "uAtlasCols");
@@ -1915,6 +2127,7 @@ void HdTile_GlDestroy(void) {
   if (g_tile_gl.atlas_tex) glDeleteTextures(1, &g_tile_gl.atlas_tex);
   if (g_tile_gl.prov_tex) glDeleteTextures(1, &g_tile_gl.prov_tex);
   if (g_tile_gl.meta_tex) glDeleteTextures(1, &g_tile_gl.meta_tex);
+  if (g_tile_gl.math_tex) glDeleteTextures(1, &g_tile_gl.math_tex);
   if (g_tile_gl.prog) glDeleteProgram(g_tile_gl.prog);
   if (g_tile_gl.vao) glDeleteVertexArrays(1, &g_tile_gl.vao);
   if (g_tile_gl.vbo) glDeleteBuffers(1, &g_tile_gl.vbo);
@@ -1925,8 +2138,15 @@ void HdTile_GlDestroy(void) {
   g_prov_buf = NULL;
   g_prov_w = 0;
   g_prov_h = 0;
+  free(g_math_buf);
+  g_math_buf = NULL;
+  g_math_w = 0;
+  g_math_h = 0;
   g_tile_active = false;
   g_prov_dirty = false;
+  g_math_dirty = false;
+  g_frame_has_math = false;
+  g_line_has_math = false;
   g_composited_post_xbr = false;
   g_last_logged_mode = -1;
   g_anim_clock = 0;
@@ -2005,6 +2225,29 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   glActiveTexture(GL_TEXTURE3);
   glBindTexture(GL_TEXTURE_2D, g_tile_gl.meta_tex);
   glUniform1i(g_tile_gl.u_meta_tex, 3);
+
+  glActiveTexture(GL_TEXTURE4);
+  if (g_frame_has_math && g_math_buf) {
+    glBindTexture(GL_TEXTURE_2D, g_tile_gl.math_tex);
+    if (g_math_dirty) {
+      if (g_tile_gl.math_tex_w == g_math_w && g_tile_gl.math_tex_h == g_math_h) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_math_w, g_math_h,
+                        GL_RGBA, GL_UNSIGNED_BYTE, g_math_buf);
+      } else {
+        g_tile_gl.math_tex_w = g_math_w;
+        g_tile_gl.math_tex_h = g_math_h;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_math_w, g_math_h, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, g_math_buf);
+      }
+      g_math_dirty = false;
+    }
+    glUniform1i(g_tile_gl.u_math_tex, 4);
+    glUniform1i(g_tile_gl.u_has_math_tex, 1);
+  } else {
+    glBindTexture(GL_TEXTURE_2D, g_tile_gl.prov_tex);
+    glUniform1i(g_tile_gl.u_math_tex, 4);
+    glUniform1i(g_tile_gl.u_has_math_tex, 0);
+  }
 
   glUniform2f(g_tile_gl.u_snes_size, (float)g_prov_w, (float)g_prov_h);
   glUniform2i(g_tile_gl.u_atlas_size, g_tile_gl.atlas_w, g_tile_gl.atlas_h);

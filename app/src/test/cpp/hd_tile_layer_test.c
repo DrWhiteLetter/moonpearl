@@ -586,6 +586,154 @@ static void TestAnimationsAndDynamicPropTransitions(void) {
   HdTile_RegistryFree(&reg);
 }
 
+static void TestNightRainColorMathAndSubscreen(void) {
+  // 1) Math operand packing round-trip (5-bit BGR555 -> 8-bit RGB + mode flags).
+  uint32_t m_packed = HdTile_PackMath(0, 16, 31, true, true);
+  uint8_t r8 = 0, g8 = 0, b8 = 0, mf = 0;
+  HdTile_UnpackMath(m_packed, &r8, &g8, &b8, &mf);
+  assert(r8 == 0 && g8 == 132 && b8 == 255 &&
+         mf == (kHdMathFlag_Subtract | kHdMathFlag_Half));
+
+  uint32_t main_prov = HdTile_PackProvenance(42, 7, 11, kHdTileFlag_HFlip);
+  uint32_t sub_prov = HdTile_PackProvenance(88, 3, 5, kHdTileFlag_VFlip);
+  uint32_t out_p = 0, out_m = 0;
+  uint16_t slot = 0;
+  uint8_t lx = 0, ly = 0, flags = 0;
+
+  // 2) Daytime untouched: math_applies == false keeps main_prov without Math flag.
+  assert(!HdTile_ResolveMathPixel(main_prov, sub_prov, 1, false, false,
+                                  false, false, false, false, 0x1234, 0x5678,
+                                  &out_p, &out_m));
+  assert(out_p == main_prov && out_m == 0u);
+
+  // 3) Clipped main without math clears provenance.
+  assert(!HdTile_ResolveMathPixel(main_prov, sub_prov, 1, true, false,
+                                  false, false, false, false, 0, 0,
+                                  &out_p, &out_m));
+  assert(out_p == 0u && out_m == 0u);
+
+  // 4) Link's House 0x104 at night before lantern: subtract COLDATA (R=16, G=16, B=0).
+  uint16_t coldata_104 = (uint16_t)(16 | (16 << 5) | (0 << 10));
+  assert(HdTile_ResolveMathPixel(main_prov, 0u, 1, false, true,
+                                 true, false, true, false, 0x2222, coldata_104,
+                                 &out_p, &out_m));
+  HdTile_UnpackProvenance(out_p, &slot, &lx, &ly, &flags);
+  assert(slot == 42 && lx == 7 && ly == 11 &&
+         flags == (kHdTileFlag_HFlip | kHdTileFlag_Math));
+  HdTile_UnpackMath(out_m, &r8, &g8, &b8, &mf);
+  assert(r8 == 132 && g8 == 132 && b8 == 0 && mf == kHdMathFlag_Subtract);
+
+  // 5) Dark room inside lantern circle (subscreen mask color 0, no half): no-op, crisp HD tile.
+  assert(!HdTile_ResolveMathPixel(main_prov | ((uint32_t)kHdTileFlag_Math << 24), 0u,
+                                  1, false, true, true, true, true, false, 0x2222, 0x0000,
+                                  &out_p, &out_m));
+  HdTile_UnpackProvenance(out_p, &slot, &lx, &ly, &flags);
+  assert(slot == 42 && flags == kHdTileFlag_HFlip && out_m == 0u);
+
+  // 6) Dark room outside lantern circle (subtract 31,31,31 -> pitch black).
+  assert(HdTile_ResolveMathPixel(main_prov, 0u, 1, false, true,
+                                 true, false, true, false, 0x2222, 0x7fff,
+                                 &out_p, &out_m));
+  HdTile_UnpackMath(out_m, &r8, &g8, &b8, &mf);
+  assert(r8 == 255 && g8 == 255 && b8 == 255 && mf == kHdMathFlag_Subtract);
+
+  // 7) Overworld 0x2C normal rainstorm (CGADSUB=0x72, BG1 rain streak/haze on sub, half=true).
+  uint16_t rain_streak = (uint16_t)(20 | (24 << 5) | (31 << 10));
+  assert(HdTile_ResolveMathPixel(main_prov, 0u, 1, false, true,
+                                 true, true, false, true, 0x1111, rain_streak,
+                                 &out_p, &out_m));
+  HdTile_UnpackProvenance(out_p, &slot, &lx, &ly, &flags);
+  assert(slot == 42 && (flags & kHdTileFlag_Math) != 0);
+  HdTile_UnpackMath(out_m, &r8, &g8, &b8, &mf);
+  assert(r8 == ((20 << 3) | (20 >> 2)) &&
+         g8 == ((24 << 3) | (24 >> 2)) &&
+         b8 == 255 && mf == kHdMathFlag_Half);
+
+  // 8) Overworld 0x2C between rain streaks (sub backdrop, fixed_color=0, half=false): no-op.
+  assert(!HdTile_ResolveMathPixel(main_prov, 0u, 1, false, true,
+                                  true, false, false, false, 0x1111, 0x0000,
+                                  &out_p, &out_m));
+  assert(out_p == main_prov && out_m == 0u);
+
+  // 9) Overworld 0x2C lightning flash (CGADSUB=0x32, additive, half=false).
+  assert(HdTile_ResolveMathPixel(main_prov, 0u, 1, false, true,
+                                 true, true, false, false, 0x1111, rain_streak,
+                                 &out_p, &out_m));
+  HdTile_UnpackMath(out_m, &r8, &g8, &b8, &mf);
+  assert(r8 == ((20 << 3) | (20 >> 2)) &&
+         g8 == ((24 << 3) | (24 >> 2)) &&
+         b8 == 255 && mf == 0);
+
+  // 10) Subscreen promotion: backdrop (layer 5), clipped main, and BG1 overlay (layer 0).
+  uint16_t backdrop = (uint16_t)(4 | (6 << 5) | (10 << 10));
+  assert(HdTile_ResolveMathPixel(0u, sub_prov, 5, false, true,
+                                 true, true, false, true, backdrop, 0x7fff,
+                                 &out_p, &out_m));
+  HdTile_UnpackProvenance(out_p, &slot, &lx, &ly, &flags);
+  assert(slot == 88 && lx == 3 && ly == 5 &&
+         flags == (kHdTileFlag_VFlip | kHdTileFlag_Math));
+  HdTile_UnpackMath(out_m, &r8, &g8, &b8, &mf);
+  assert(r8 == ((4 << 3) | (4 >> 2)) &&
+         g8 == ((6 << 3) | (6 >> 2)) &&
+         b8 == ((10 << 3) | (10 >> 2)) && mf == kHdMathFlag_Half);
+
+  // Clipped main with additive subscreen un-halved -> zero-math direct HD subscreen tile.
+  assert(!HdTile_ResolveMathPixel(0u, sub_prov, 1, true, true,
+                                  true, true, false, false, backdrop, 0x1234,
+                                  &out_p, &out_m));
+  assert(out_p == sub_prov && out_m == 0u);
+
+  // BG1 overlay (layer 0) blending additively over subscreen HD terrain.
+  assert(HdTile_ResolveMathPixel(0u, sub_prov, 0, false, true,
+                                 true, true, false, true, backdrop, 0x1234,
+                                 &out_p, &out_m));
+  HdTile_UnpackProvenance(out_p, &slot, &lx, &ly, &flags);
+  assert(slot == 88 && (flags & kHdTileFlag_Math) != 0);
+
+  // 11) Sprites (layer 4) and BG3 HUD/dialogue (layer 2) MUST NEVER be replaced by subscreen.
+  assert(!HdTile_ResolveMathPixel(0u, sub_prov, 4, false, true,
+                                  true, true, false, true, backdrop, 0x1234,
+                                  &out_p, &out_m));
+  assert(out_p == 0u && out_m == 0u);
+  assert(!HdTile_ResolveMathPixel(0u, sub_prov, 2, false, true,
+                                  true, true, false, true, backdrop, 0x1234,
+                                  &out_p, &out_m));
+  assert(out_p == 0u && out_m == 0u);
+
+  // 12) Subtraction against subscreen HD tile (main - sub) stays stock SNES fallback.
+  assert(!HdTile_ResolveMathPixel(0u, sub_prov, 5, false, true,
+                                  true, true, true, false, backdrop, 0x1234,
+                                  &out_p, &out_m));
+  assert(out_p == 0u && out_m == 0u);
+
+  // 13) Clipped main with no subscreen HD tile falls back to 0.
+  assert(!HdTile_ResolveMathPixel(main_prov, 0u, 1, true, true,
+                                  true, false, false, false, backdrop, 0x0000,
+                                  &out_p, &out_m));
+  assert(out_p == 0u && out_m == 0u);
+
+  // 14) Chapter 1 scene classification checks (Uncle dialogue in 0x104, rainy 0x2C).
+  HdTileFrameState fs;
+  memset(&fs, 0, sizeof(fs));
+  fs.main_mod = 14;
+  fs.sub_mod = 2;
+  fs.saved_mod = 7;
+  fs.is_indoors = 1;
+  fs.dungeon_room = 0x104;
+  fs.inidisp = 0x0f;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_IndoorLinksHouse);
+
+  memset(&fs, 0, sizeof(fs));
+  fs.main_mod = 9;
+  fs.is_indoors = 0;
+  fs.overworld_screen = 0x2c;
+  fs.main_tile_theme = 0x20;
+  fs.inidisp = 0x0f;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+  HdTile_SyncFrame(&fs);
+  assert(!HdTile_FrameHasMath());
+}
+
 int main(void) {
   TestLoadBundledManifestAndLookups();
   TestAutoFlipVariantsAndPrecedence();
@@ -599,6 +747,7 @@ int main(void) {
   TestLightingParamsAndLifecycle();
   TestEnableDisableToggleAndSync();
   TestAnimationsAndDynamicPropTransitions();
+  TestNightRainColorMathAndSubscreen();
   printf("hd_tile_layer_test: ALL PASSED\n");
   return 0;
 }

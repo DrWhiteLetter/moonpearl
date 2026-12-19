@@ -1,0 +1,117 @@
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -288,7 +288,7 @@
+ #define HD_WRITE_PROV(i, sx) do { \
+   if (hd_track) { \
+     int _bx = (int)(&dstz[i] - hd_buf_base); \
+-    HdTile_SetLinePixel(_bx, hd_slot ? HdTile_PackProvenance(hd_slot, (uint8)(hd_ox + (sx)), hd_ly, hd_flags) : 0u); \
++    HdTile_SetLinePixelForScreen(sub, _bx, hd_slot ? HdTile_PackProvenance(hd_slot, (uint8)(hd_ox + (sx)), hd_ly, hd_flags) : 0u); \
+   } } while (0)
+ #define DO_PIXEL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2 | (bits >> (14 + i)) & 4 | (bits >> (21 + i)) & 8; \
+@@ -306,7 +306,7 @@
+   hd_slot = 0; \
+   if (hd_track) { \
+     HdTileMatch _hm; \
+-    if (HdTile_LookupActiveCell(ppu->vram, bglayer->tilemapAdr, bglayer->tilemapWider, bglayer->tilemapHigher, (tx), hd_ty, (uint16)(tw), &_hm)) { \
++    if (HdTile_LookupActiveCellForLayer(ppu->vram, bglayer->tilemapAdr, bglayer->tilemapWider, bglayer->tilemapHigher, (tx), hd_ty, (uint16)(tw), sub, (uint8)layer, &_hm)) { \
+       hd_slot = _hm.slot; \
+       hd_ox = (uint8)(_hm.origin_x * 8); \
+       hd_ly = (uint8)(_hm.origin_y * 8 + hd_ly_in_tile); \
+@@ -343,12 +343,12 @@
+   int tileadr1 = tileadr + 7 - (y & 0x7), tileadr0 = tileadr + (y & 0x7);
+   const uint16 *addr;
+ #ifdef __ANDROID__
+-  bool hd_track = !sub && (layer == 0 || layer == 1) && HdTile_IsActive();
++  bool hd_track = (layer == 0 || layer == 1) && HdTile_IsActive();
+   int hd_w_mask = bglayer->tilemapWider ? 0x3f : 0x1f;
+   int hd_h_mask = bglayer->tilemapHigher ? 0x3f : 0x1f;
+   int hd_ty = (int)(y >> 3) & hd_h_mask;
+   int hd_ly_in_tile = (int)(y & 7);
+-  PpuZbufType *hd_buf_base = ppu->bgBuffers[0].data;
++  PpuZbufType *hd_buf_base = ppu->bgBuffers[sub].data;
+   uint16 hd_slot = 0;
+   uint8 hd_ox = 0, hd_ly = 0, hd_flags = 0;
+ #endif
+@@ -464,10 +464,10 @@
+ #ifdef __ANDROID__
+ #define DO_PIXEL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2; \
+-  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (!sub && HdTile_IsActive()) HdTile_ClearLinePixel((int)(&dstz[i] - ppu->bgBuffers[0].data)); } } while (0)
++  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (HdTile_IsActive()) HdTile_ClearLinePixelForScreen(sub, (int)(&dstz[i] - ppu->bgBuffers[sub].data)); } } while (0)
+ #define DO_PIXEL_HFLIP(i) do { \
+   pixel = (bits >> (7 - i)) & 1 | (bits >> (14 - i)) & 2; \
+-  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (!sub && HdTile_IsActive()) HdTile_ClearLinePixel((int)(&dstz[i] - ppu->bgBuffers[0].data)); } } while (0)
++  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (HdTile_IsActive()) HdTile_ClearLinePixelForScreen(sub, (int)(&dstz[i] - ppu->bgBuffers[sub].data)); } } while (0)
+ #else
+ #define DO_PIXEL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2; \
+@@ -670,8 +670,8 @@
+           if (z > dstz[i]) {
+             dstz[i] = pixel + z;
+ #ifdef __ANDROID__
+-            if (!sub && HdTile_IsActive())
+-              HdTile_ClearLinePixel((int)(&dstz[i] - ppu->bgBuffers[0].data));
++            if (HdTile_IsActive())
++              HdTile_ClearLinePixelForScreen(sub, (int)(&dstz[i] - ppu->bgBuffers[sub].data));
+ #endif
+           }
+         } while (++i != w);
+@@ -734,8 +734,8 @@
+           if (z > dstz[i]) {
+             dstz[i] = pixel + z;
+ #ifdef __ANDROID__
+-            if (!sub && HdTile_IsActive())
+-              HdTile_ClearLinePixel((int)(&dstz[i] - ppu->bgBuffers[0].data));
++            if (HdTile_IsActive())
++              HdTile_ClearLinePixelForScreen(sub, (int)(&dstz[i] - ppu->bgBuffers[sub].data));
+ #endif
+           }
+         } while (++i != w);
+@@ -1101,25 +1101,23 @@
+       // Need to check for each pixel whether to use math or not based on the main screen layer.
+       uint32 i = left;
+       do {
+-        uint32 color = ppu->cgram[ppu->bgBuffers[0].data[i] & 0xff], color2;
++        uint32 color = ppu->cgram[ppu->bgBuffers[0].data[i] & 0xff], color2 = 0;
+         uint8 main_layer = (ppu->bgBuffers[0].data[i] >> 8) & 0xf;
+         uint32 r = color & clip_color_mask;
+         uint32 g = (color >> 5) & clip_color_mask;
+         uint32 b = (color >> 10) & clip_color_mask;
+         uint8 *color_map = ppu->brightnessMult;
+-        bool hd_math_mod = (clip_color_mask == 0);
+-        if (math_enabled_cur & (1 << main_layer)) {
+-          bool sub_hit = false;
++        bool hd_math_applies = (math_enabled_cur & (1 << main_layer)) != 0;
++        bool hd_sub_hit = false;
++        if (hd_math_applies) {
+           if (math_enabled_cur & 0x100) {  // addSubscreen ?
+-            if ((ppu->bgBuffers[1].data[i] & 0xff) != 0)
+-              color2 = ppu->cgram[ppu->bgBuffers[1].data[i] & 0xff], color_map = half_color_map, sub_hit = true;
++            if (rendered_subscreen && (ppu->bgBuffers[1].data[i] & 0xff) != 0)
++              color2 = ppu->cgram[ppu->bgBuffers[1].data[i] & 0xff], color_map = half_color_map, hd_sub_hit = true;
+             else  // Don't halve if ppu->addSubscreen && backdrop
+               color2 = fixed_color;
+           } else {
+-            color2 = fixed_color, color_map = half_color_map, sub_hit = true;
++            color2 = fixed_color, color_map = half_color_map;
+           }
+-          if (sub_hit || fixed_color != 0 || ppu->halfColor)
+-            hd_math_mod = true;
+           uint32 r2 = (color2 & 0x1f), g2 = ((color2 >> 5) & 0x1f), b2 = ((color2 >> 10) & 0x1f);
+           if (math_enabled_cur & 0x200) {  // subtractColor?
+             r = (r >= r2) ? r - r2 : 0;
+@@ -1132,8 +1130,11 @@
+           }
+         }
+ #ifdef __ANDROID__
+-        if (hd_math_mod)
+-          HdTile_ClearLinePixel((int)i);
++        HdTile_ApplyLineMathPixel((int)i, main_layer, clip_color_mask == 0, hd_math_applies,
++                                  (math_enabled_cur & 0x100) != 0, hd_sub_hit,
++                                  (math_enabled_cur & 0x200) != 0,
++                                  ppu->halfColor && (color_map == half_color_map),
++                                  (uint16)color, (uint16)color2);
+ #endif
+         dst[0] = color_map[b] | color_map[g] << 8 | color_map[r] << 16;
+       } while (dst++, ++i < right);
