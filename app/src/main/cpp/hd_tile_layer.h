@@ -17,7 +17,7 @@ enum {
   kHdTileAtlasStride = kHdTileSize + kHdTileAtlasGutter * 2,  // 66
   kHdTileMaxAtlasDim = 4096,
   kHdTileMaxDecodedBytes = 64 * 1024 * 1024,
-  kHdTileMaxEntries = 1024,
+  kHdTileMaxEntries = 2048,
   kHdTileMaxMap16Ids = 8,
   kHdTileMaxAnimFrames = 8,
   kHdTileMaxAnimPeriod = 255,
