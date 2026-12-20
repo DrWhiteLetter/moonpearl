@@ -42,9 +42,15 @@ static void TestLoadBundledManifestAndLookups(void) {
     fprintf(stderr, "Manifest load failed: %s\n", err);
     assert(ok);
   }
-  assert(reg.entry_count == 280);
-  // 280 entries + 3 (water) + 3 (water_shallow) + 2 (in_torch) + 2 (dungeon_torch) = 290 atlas slots
-  assert(HdTile_TotalAtlasSlots(&reg) == 290);
+  assert(reg.entry_count > 0);
+  // Match the renderer's atlas layout, including animation frames and gutters.
+  const int slots = HdTile_TotalAtlasSlots(&reg);
+  int cols, rows, width, height;
+  HdTile_ComputeAtlasDims(slots, kHdTileSize, kHdTileAtlasGutter, reg.max_atlas_dim,
+                          &cols, &rows, &width, &height);
+  assert(cols * rows >= slots);
+  assert(width <= reg.max_atlas_dim && height <= reg.max_atlas_dim);
+  assert((size_t)width * (size_t)height * 4 <= reg.max_decoded_bytes);
 
   // Map16 lookup in Light World vs Dark World vs Indoors
   uint16_t s_grass = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 52);

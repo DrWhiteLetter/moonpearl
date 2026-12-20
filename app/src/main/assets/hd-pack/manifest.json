@@ -5,7 +5,7 @@
   "scale": 4,
   "tile_size": 64,
   "subtile_size": 32,
-  "max_atlas_dimension": 2048,
+  "max_atlas_dimension": 4096,
   "max_total_decoded_bytes": 33554432,
   "hud_sheets": [
     {
