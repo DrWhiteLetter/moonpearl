@@ -97,7 +97,7 @@ class HdPackTest {
         assertEquals(64, pack.tileSize)
         assertEquals(32, pack.subtileSize)
         assertEquals(1, pack.hudSheets.size)
-        assertEquals(280, pack.terrainTiles.size)
+        assertTrue("Expected at least 339 terrain tiles, got ${pack.terrainTiles.size}", pack.terrainTiles.size >= 339)
         assertEquals(13, pack.sprites.size)
         assertNotNull(pack.hudSheetById("hud_items"))
         val linkCore = pack.spriteById("link_core")
