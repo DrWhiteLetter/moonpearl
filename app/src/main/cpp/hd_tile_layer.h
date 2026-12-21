@@ -204,6 +204,7 @@ void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
                                   bool post_xbr_mode,
                                   HdTileLightingParams *out_params);
 bool HdTile_FillsBackdrop(uint16_t word);
+void HdTile_JoinCrownRows(uint8_t *upper, uint8_t *lower, int atlas_width);
 void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id);
 void HdTile_ComputeTileMeanRgb(const uint8_t *rgba, int width, int height,
                                uint8_t out_rgb[3]);

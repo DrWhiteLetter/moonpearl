@@ -57,6 +57,26 @@ static void TestLoadBundledManifestAndLookups(void) {
     assert(slot && strncmp(reg.entries[slot - 1].id, "ow_bank_canopy_", 15) == 0);
   }
 
+  // Eastern bank, bridge paving and the last tuft before the bridge. Test the actual VRAM words as well as the IDs.
+  const uint16_t bank[][5] = {
+    {823,  0x5998, 0x5988, 0x14aa, 0x5998},
+    {1569, 0x487c, 0x087a, 0x1988, 0x487c},
+    {596,  0x088e, 0x884f, 0x08a5, 0x084f},
+    {898,  0x599b, 0x08aa, 0x08aa, 0x08aa},
+    {1549, 0x4d1f, 0x0d0f, 0x0d1f, 0x0d0f},
+    {1551, 0x0d1c, 0x0d0e, 0x0d1c, 0x0d0e},
+    {1556, 0x0d1c, 0x0d0e, 0x0d1c, 0x4d1f},
+    {1568, 0x0d0e, 0x0d0e, 0x0d1f, 0x0d0e},
+  };
+  for (size_t i = 0; i < sizeof(bank) / sizeof(bank[0]); i++) {
+    const uint16_t *b = bank[i];
+    HdTileMatch match;
+    assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                   b[1], b[2], b[3], b[4], &match));
+    assert(match.slot == HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, b[0]));
+    assert(match.flags == 0);
+  }
+
   // Map16 lookup in Light World vs Dark World vs Indoors
   uint16_t s_grass = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 52);
   uint16_t s_bush = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 54);
@@ -789,6 +809,14 @@ static void TestNightRainColorMathAndSubscreen(void) {
   assert(HdTile_FillsBackdrop(0x08d7));
   assert(HdTile_FillsBackdrop(0x28cd));
   assert(HdTile_FillsBackdrop(0x68cd));
+  for (int row = 0; row < 4; row++) {
+    for (int col = 0; col < 2; col++) {
+      uint16_t word = 0x10cb + row * 16 + col;
+      assert(HdTile_FillsBackdrop(word) && HdTile_FillsBackdrop(word | 0x4000));
+    }
+  }
+  assert(HdTile_FillsBackdrop(0x7011) && HdTile_FillsBackdrop(0x599b));
+  assert(!HdTile_FillsBackdrop(0x14cb));
   assert(!HdTile_FillsBackdrop(0x08cd));
   assert(!HdTile_FillsBackdrop(0x0cef));  // Different palette.
   fs.is_indoors = 1;
@@ -796,6 +824,7 @@ static void TestNightRainColorMathAndSubscreen(void) {
   fs.dungeon_room = 0x104;
   HdTile_SyncFrame(&fs);
   assert(!HdTile_FillsBackdrop(0x08ef));
+  assert(!HdTile_FillsBackdrop(0x50fb));
 }
 
 static void TestGroundBalance(void) {
@@ -842,6 +871,14 @@ static void TestCroppedShadows(void) {
   HdTile_BalanceGround(pixels, NULL, 159);
   assert(pixels[1] >= 175);
 
+  // Grass under the root must meet the meadow without erasing path detail.
+  memcpy(pixels, (uint8_t[]){84, 130, 69, 255}, 4);
+  uint8_t *edge = pixels + 4 * (48 * kHdTileSize + 10);
+  const uint8_t ink[] = {71, 51, 30, 255};
+  memcpy(edge, ink, 4);
+  HdTile_BalanceGround(pixels, NULL, 161);
+  assert(pixels[1] >= 175 && memcmp(edge, ink, 4) == 0);
+
   uint8_t *sand = pixels + 4 * (39 * kHdTileSize + 15);
   memcpy(sand, (uint8_t[]){157, 135, 87, 255}, 4);
   HdTile_BalanceGround(pixels, NULL, 163);
@@ -856,7 +893,53 @@ static void TestCroppedShadows(void) {
   assert(pixels[5] < 145 && pixels[4 * 20 + 1] >= 175);
 }
 
+static void TestBankAndBridgeOrientation(void) {
+  const int ids[] = {823, 1569, 1549, 596};
+  for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+    uint8_t tile[kHdTileSize * kHdTileSize * 4] = {0};
+    const uint8_t post[] = {71, 51, 30, 255};
+    memcpy(tile, post, 4);
+    HdTile_BalanceGround(tile, NULL, ids[i]);
+    int x = ids[i] == 596 ? 0 : kHdTileSize - 1;
+    assert(memcmp(tile + 4 * x, post, 4) == 0);
+  }
+}
+
+static void TestGrassAndCanopy(void) {
+  uint8_t tile[kHdTileSize * kHdTileSize * 4];
+  for (size_t i = 0; i < sizeof(tile); i += 4)
+    memcpy(tile + i, (uint8_t[]){69, 141, 72, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 898);
+  assert(tile[0] > 69 && tile[0] < 138);
+  assert(!memcmp(tile + sizeof(tile) - 4, (uint8_t[]){138, 179, 85, 255}, 4));
+  const uint8_t leaves[] = {126, 166, 75, 255};
+  memcpy(tile, leaves, 4);
+  HdTile_BalanceGround(tile, NULL, 17);
+  assert(!memcmp(tile, leaves, 4));
+}
+
+static void TestCrownSeam(void) {
+  enum { pitch = kHdTileAtlasStride * 2 * 4 };
+  uint8_t atlas[kHdTileAtlasStride * pitch];
+  memset(atlas, 0, sizeof(atlas));
+  uint8_t *top = atlas, *bottom = atlas + pitch / 2;
+  for (int y = 0; y < kHdTileAtlasStride; y++) {
+    memset(top + y * pitch, 180, pitch / 2);
+    memset(bottom + y * pitch, 140, pitch / 2);
+  }
+  HdTile_JoinCrownRows(top, bottom, pitch / 4);
+  for (int x = 0; x < pitch / 2; x += 4) {
+    assert(top[64 * pitch + x] == 160 && bottom[pitch + x] == 160);
+    assert(top[65 * pitch + x] == 160 && bottom[x] == 160);
+    assert(top[55 * pitch + x] == 180 && bottom[10 * pitch + x] == 140);
+    assert(top[64 * pitch + x + 3] == 180 && bottom[pitch + x + 3] == 140);
+  }
+}
+
 int main(void) {
+  TestCrownSeam();
+  TestGrassAndCanopy();
+  TestBankAndBridgeOrientation();
   TestGrassShadowContinuity();
   TestCliffContinuations();
   TestCroppedShadows();
