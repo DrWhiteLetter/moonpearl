@@ -32,6 +32,13 @@ enum {
   kHdTileFlag_VFlip = 2,
   kHdTileFlag_Bg1   = 4,
   kHdTileFlag_Math  = 8,
+  // Screen-space continuations of shadows painted into adjacent cliff tiles.
+  // Bits 4-5 identify mutually exclusive corner profiles.
+  kHdTileFlag_CliffLeft = 16,
+  kHdTileFlag_CliffRight = 32,
+  kHdTileFlag_SandBend = 48,
+  kHdTileFlag_SandAbove = 64,
+  kHdTileFlag_SandLeft = 128,
 };
 
 // Color-math operand flags packed into the alpha byte of the per-pixel RGBA8 math buffer.
@@ -196,6 +203,8 @@ void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
                                   const HdTileFrameState *state,
                                   bool post_xbr_mode,
                                   HdTileLightingParams *out_params);
+bool HdTile_FillsBackdrop(uint16_t word);
+void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id);
 void HdTile_ComputeTileMeanRgb(const uint8_t *rgba, int width, int height,
                                uint8_t out_rgb[3]);
 

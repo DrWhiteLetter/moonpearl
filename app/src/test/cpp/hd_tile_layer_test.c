@@ -52,6 +52,11 @@ static void TestLoadBundledManifestAndLookups(void) {
   assert(width <= reg.max_atlas_dim && height <= reg.max_atlas_dim);
   assert((size_t)width * (size_t)height * 4 <= reg.max_decoded_bytes);
 
+  for (int id = 929; id <= 932; id++) {
+    uint16_t slot = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, id);
+    assert(slot && strncmp(reg.entries[slot - 1].id, "ow_bank_canopy_", 15) == 0);
+  }
+
   // Map16 lookup in Light World vs Dark World vs Indoors
   uint16_t s_grass = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 52);
   uint16_t s_bush = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 54);
@@ -218,6 +223,47 @@ static void TestSceneClassification(void) {
   assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
   fs.sub_mod = 2;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+}
+
+static void WriteOverworldBlock(const HdTileRegistry *reg, uint16_t *vram, int x, int y, int id) {
+  uint16_t slot = HdTile_LookupByMap16(reg, kHdScene_OverworldLightWorld, id);
+  assert(slot);
+  const HdTileEntry *entry = &reg->entries[slot - 1];
+  for (int i = 0; i < 4; i++)
+    WriteTilemap(vram, 0, true, true, x + (i & 1), y + (i >> 1), entry->map8_words[i]);
+}
+
+static void TestCliffContinuations(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+  uint16_t *vram = calloc(0x8000, sizeof(uint16_t));
+  assert(vram);
+  // The two sides of the narrow path and the diagonal below the sand cliff.
+  const struct { int above, left, ground, flags; } cases[] = {
+    {629, 630, 158, kHdTileFlag_CliffLeft},
+    {685, 159, 380, kHdTileFlag_CliffRight},
+    {599, 599, 198, kHdTileFlag_SandAbove | kHdTileFlag_SandLeft},
+    {599, 198, 198, kHdTileFlag_SandAbove},
+    {198, 599, 198, kHdTileFlag_SandLeft},
+    {198, 383, 198, kHdTileFlag_SandBend},
+    {52, 52, 158, 0}, {52, 52, 380, 0}, {198, 198, 198, 0},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    WriteOverworldBlock(&reg, vram, 0, 62, cases[i].above);
+    WriteOverworldBlock(&reg, vram, 62, 0, cases[i].left);
+    WriteOverworldBlock(&reg, vram, 0, 0, cases[i].ground);
+    for (int j = 0; j < 4; j++) {
+      HdTileMatch match;
+      int x = j & 1, y = j >> 1;
+      assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram,
+                                       0, true, true, x, y, vram[y * 32 + x], &match));
+      assert(match.flags == cases[i].flags);
+    }
+  }
+  free(vram);
+  HdTile_RegistryFree(&reg);
 }
 
 static void TestVramAlignmentAndWraparound(void) {
@@ -738,9 +784,83 @@ static void TestNightRainColorMathAndSubscreen(void) {
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
   HdTile_SyncFrame(&fs);
   assert(!HdTile_FrameHasMath());
+  assert(HdTile_FillsBackdrop(0x08ef));
+  assert(HdTile_FillsBackdrop(0x48ef));
+  assert(HdTile_FillsBackdrop(0x08d7));
+  assert(HdTile_FillsBackdrop(0x28cd));
+  assert(HdTile_FillsBackdrop(0x68cd));
+  assert(!HdTile_FillsBackdrop(0x08cd));
+  assert(!HdTile_FillsBackdrop(0x0cef));  // Different palette.
+  fs.is_indoors = 1;
+  fs.main_mod = 7;
+  fs.dungeon_room = 0x104;
+  HdTile_SyncFrame(&fs);
+  assert(!HdTile_FillsBackdrop(0x08ef));
+}
+
+static void TestGroundBalance(void) {
+  uint8_t pixels[kHdTileSize * kHdTileSize * 4] = {
+    152, 190, 90, 255, 195, 164, 105, 255, 50, 108, 166, 255, 17, 26, 34, 255
+  };
+  HdTile_BalanceGround(pixels, NULL, 52);
+  assert(pixels[0] < 145 && pixels[4] > 203 && pixels[9] > 116);
+  assert(pixels[12] == 17 && pixels[13] == 26 && pixels[14] == 34 && pixels[15] == 255);
+
+  uint8_t bank[sizeof(pixels)] = {81, 57, 34, 255};
+  const uint8_t column[][4] = {{138, 179, 85, 255}, {12, 24, 10, 255}, {138, 179, 85, 255}};
+  for (int y = 0; y < 3; y++) memcpy(pixels + y * kHdTileSize * 4, column[y], 4);
+  HdTile_BalanceGround(pixels, bank, 929);
+  assert(memcmp(pixels, bank, 4) == 0);
+  assert(memcmp(pixels + 2 * kHdTileSize * 4, column[2], 4) == 0);
+}
+
+static void TestGrassShadowContinuity(void) {
+  uint8_t tile[kHdTileSize * kHdTileSize * 4] = {0};
+  // The repeated wall used to be much lighter at the top than in the middle.
+  int middle = 4 * (32 * kHdTileSize + 8);
+  memcpy(tile + 8 * 4, (uint8_t[]){127, 169, 82, 255}, 4);
+  memcpy(tile + middle, (uint8_t[]){104, 148, 73, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 240);
+  assert(abs(tile[8 * 4 + 1] - tile[middle + 1]) <= 3);
+  assert(tile[middle + 1] < 155);
+
+  // Right edge of the grass corner meets the diagonal cliff's left edge.
+  int edge = 4 * (48 * kHdTileSize + kHdTileSize - 1);
+  memcpy(tile + edge, (uint8_t[]){126, 166, 81, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 361);
+  int green = tile[edge + 1];
+  int start = 4 * 48 * kHdTileSize;
+  memcpy(tile + start, (uint8_t[]){93, 138, 71, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 354);
+  assert(abs(green - tile[start + 1]) <= 5);
+}
+
+static void TestCroppedShadows(void) {
+  uint8_t pixels[kHdTileSize * kHdTileSize * 4] = {0};
+  // Samples on either side of the crop lines in the bundled 64px tiles.
+  memcpy(pixels, (uint8_t[]){103, 148, 74, 255}, 4);
+  HdTile_BalanceGround(pixels, NULL, 159);
+  assert(pixels[1] >= 175);
+
+  uint8_t *sand = pixels + 4 * (39 * kHdTileSize + 15);
+  memcpy(sand, (uint8_t[]){157, 135, 87, 255}, 4);
+  HdTile_BalanceGround(pixels, NULL, 163);
+  assert(sand[0] >= 205 && sand[1] >= 175);
+
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++)
+    memcpy(pixels + i * 4, (uint8_t[]){84, 130, 69, 255}, 4);
+  const uint8_t wood[] = {71, 51, 30, 255};
+  memcpy(pixels, wood, 4);
+  HdTile_BalanceGround(pixels, NULL, 149);
+  assert(memcmp(pixels, wood, 4) == 0);
+  assert(pixels[5] < 145 && pixels[4 * 20 + 1] >= 175);
 }
 
 int main(void) {
+  TestGrassShadowContinuity();
+  TestCliffContinuations();
+  TestCroppedShadows();
+  TestGroundBalance();
   TestLoadBundledManifestAndLookups();
   TestAutoFlipVariantsAndPrecedence();
   TestManifestValidationRejections();

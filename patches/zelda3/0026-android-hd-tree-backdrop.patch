@@ -1,0 +1,75 @@
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -290,18 +290,25 @@
+     int _bx = (int)(&dstz[i] - hd_buf_base); \
+     HdTile_SetLinePixelForScreen(sub, _bx, hd_slot ? HdTile_PackProvenance(hd_slot, (uint8)(hd_ox + (sx)), hd_ly, hd_flags) : 0u); \
+   } } while (0)
++// Only fill the backdrop visible through transparent tree and doorpost pixels.
++// Keep the original depth buffer for actors, windows and subsequent layers.
++#define HD_FILL_BACKDROP(tw) (hd_track && !sub && layer == 1 && HdTile_FillsBackdrop(tw))
+ #define DO_PIXEL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2 | (bits >> (14 + i)) & 4 | (bits >> (21 + i)) & 8; \
+-  if ((bits & (0x01010101 << i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, hd_sx); } } while (0)
++  if ((bits & (0x01010101 << i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, hd_sx); } \
++  else if (dstz[i] == 0x0500 && hd_slot && HD_FILL_BACKDROP(tile)) { HD_WRITE_PROV(i, hd_sx); } } while (0)
+ #define DO_PIXEL_HFLIP(i) do { \
+   pixel = (bits >> (7 - i)) & 1 | (bits >> (14 - i)) & 2 | (bits >> (21 - i)) & 4 | (bits >> (28 - i)) & 8; \
+-  if ((bits & (0x80808080 >> i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, hd_sx); } } while (0)
++  if ((bits & (0x80808080 >> i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, hd_sx); } \
++  else if (dstz[i] == 0x0500 && hd_slot && HD_FILL_BACKDROP(tile)) { HD_WRITE_PROV(i, hd_sx); } } while (0)
+ #define DO_PIXEL_FULL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2 | (bits >> (14 + i)) & 4 | (bits >> (21 + i)) & 8; \
+-  if ((bits & (0x01010101 << i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, i); } } while (0)
++  if ((bits & (0x01010101 << i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, i); } \
++  else if (dstz[i] == 0x0500 && hd_slot && HD_FILL_BACKDROP(tile)) { HD_WRITE_PROV(i, i); } } while (0)
+ #define DO_PIXEL_HFLIP_FULL(i) do { \
+   pixel = (bits >> (7 - i)) & 1 | (bits >> (14 - i)) & 2 | (bits >> (21 - i)) & 4 | (bits >> (28 - i)) & 8; \
+-  if ((bits & (0x80808080 >> i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, i); } } while (0)
++  if ((bits & (0x80808080 >> i)) && z > dstz[i]) { dstz[i] = z + pixel; HD_WRITE_PROV(i, i); } \
++  else if (dstz[i] == 0x0500 && hd_slot && HD_FILL_BACKDROP(tile)) { HD_WRITE_PROV(i, i); } } while (0)
+ #define HD_LOOKUP_TILE(tx, tw) do { \
+   hd_slot = 0; \
+   if (hd_track) { \
+@@ -323,6 +330,7 @@
+ #define DO_PIXEL_FULL(i) DO_PIXEL(i)
+ #define DO_PIXEL_HFLIP_FULL(i) DO_PIXEL_HFLIP(i)
+ #define HD_LOOKUP_TILE(tx, tw) ((void)0)
++#define HD_FILL_BACKDROP(tw) false
+ #endif
+ #define READ_BITS(ta, tile) (addr = &ppu->vram[((ta) + (tile) * 16) & 0x7fff], addr[0] | addr[8] << 16)
+   enum { kPaletteShift = 6 };
+@@ -378,7 +386,7 @@
+       int ta = (tile & 0x8000) ? tileadr1 : tileadr0;
+       PpuZbufType z = (tile & 0x2000) ? zhi : zlo;
+       uint32 bits = READ_BITS(ta, tile & 0x3ff);
+-      if (bits) {
++      if (bits || HD_FILL_BACKDROP(tile)) {
+         HD_LOOKUP_TILE(hd_cur_tx, tile);
+         z += ((tile & 0x1c00) >> kPaletteShift);
+         if (tile & 0x4000) {
+@@ -405,7 +413,7 @@
+       int ta = (tile & 0x8000) ? tileadr1 : tileadr0;
+       PpuZbufType z = (tile & 0x2000) ? zhi : zlo;
+       uint32 bits = READ_BITS(ta, tile & 0x3ff);
+-      if (bits) {
++      if (bits || HD_FILL_BACKDROP(tile)) {
+         HD_LOOKUP_TILE(hd_cur_tx, tile);
+         z += ((tile & 0x1c00) >> kPaletteShift);
+         if (tile & 0x4000) {
+@@ -424,7 +432,7 @@
+       int ta = (tile & 0x8000) ? tileadr1 : tileadr0;
+       PpuZbufType z = (tile & 0x2000) ? zhi : zlo;
+       uint32 bits = READ_BITS(ta, tile & 0x3ff);
+-      if (bits) {
++      if (bits || HD_FILL_BACKDROP(tile)) {
+         HD_LOOKUP_TILE(hd_tx, tile);
+         z += ((tile & 0x1c00) >> kPaletteShift);
+         if (tile & 0x4000) {
+@@ -440,6 +448,7 @@
+ #ifdef __ANDROID__
+ #undef HD_WRITE_PROV
+ #endif
++#undef HD_FILL_BACKDROP
+ #undef HD_LOOKUP_TILE
+ #undef DO_PIXEL_FULL
+ #undef DO_PIXEL_HFLIP_FULL

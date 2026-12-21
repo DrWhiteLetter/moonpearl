@@ -316,6 +316,160 @@ void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
   }
 }
 
+// Match only the background shades shared by separately painted Light World
+// sheets. Fade the correction out before reaching ink, highlights and shadows.
+static float GroundWeight(const uint8_t *pixel, const int base[3], int inner, int outer) {
+  int dr = pixel[0] - base[0];
+  int dg = pixel[1] - base[1];
+  int db = pixel[2] - base[2];
+  int distance2 = dr * dr + dg * dg + db * db;
+  float t = ClampF((float)(distance2 - inner * inner) / (outer * outer - inner * inner), 0, 1);
+  return 1.0f - t * t * (3.0f - 2.0f * t);
+}
+
+static const int grass[] = {138, 179, 85};
+static const int path_ground[] = {210, 181, 118};
+
+// These crops contain a cast shadow from a different neighbour in the source
+// sheet. Feather the exposed ground while keeping the ink and stone detail.
+static void RepairPathEdge(uint8_t *pixel, int id, int x, int y) {
+  bool green = pixel[1] > pixel[0];
+  const int *base = green ? grass : path_ground;
+  float weight = 0;
+  if (id == 159 && green) {
+    weight = ClampF((12 - y) / 4.0f, 0, 1);
+  } else if (id == 507 || id == 525 || id == 163) {
+    weight = ClampF((26 - x) / 6.0f, 0, 1);
+  } else if (id == 171 && !green) {
+    // The stone tile has two different sand exposures on either side.
+    weight = 0.65f * GroundWeight(pixel, base, 36, 57);
+  }
+  if (weight <= 0) return;
+  if (green)
+    weight *= ClampF((pixel[1] - 98) / 28.0f, 0, 1);
+  else
+    weight *= ClampF((pixel[1] - 101) / 27.0f, 0, 1);
+  for (int c = 0; c < 3; c++)
+    pixel[c] = (uint8_t)(pixel[c] + 0.88f * weight * (base[c] - pixel[c]) + 0.5f);
+}
+
+// A shadow cut off at a tile boundary looks like a green rectangle. Keep it
+// close to the visible roots and let it fade into the surrounding meadow.
+static void FeatherRootShadow(uint8_t *rgba, int id) {
+  const int size = kHdTileSize;
+  for (int y = 0; y < size; y++) {
+    // The upper halves of the trunk tiles contain foliage, not ground.
+    if ((id == 130 || id == 131) && y < size / 2) continue;
+    // On the canopy edge only the grass to the right of the outline is exposed.
+    int start = 0;
+    if (id == 124) {
+      start = size;
+      while (start > 0 && rgba[(y * size + start - 1) * 4 + 1] >= 86) start--;
+    }
+    for (int x = start; x < size; x++) {
+      if ((id == 217 && x < 25) || (id == 148 && x < 32)) continue;
+      uint8_t *pixel = rgba + (y * size + x) * 4;
+      if (pixel[1] <= pixel[0] || pixel[1] < 86 || pixel[1] > 170) continue;
+      int nearest = 16 * 16;
+      for (int dy = -15; dy <= 15; dy++) {
+        if (y + dy < 0 || y + dy >= size || dy * dy >= nearest) continue;
+        for (int dx = -15; dx <= 15; dx++) {
+          int d2 = dx * dx + dy * dy;
+          if (x + dx < 0 || x + dx >= size || d2 >= nearest) continue;
+          const uint8_t *other = rgba + ((y + dy) * size + x + dx) * 4;
+          if (other[0] >= other[1] || other[1] < 86) nearest = d2;
+        }
+      }
+      float fade = ClampF((sqrtf((float)nearest) - 2) / 14, 0, 1);
+      // The centre root and its two flanks meet below the trunk. Bring
+      // their shadows to the same grass tone at the exposed seams.
+      if (id == 130 || id == 131 || (id >= 134 && id <= 136)) {
+        bool trunk = id == 130 || id == 131;
+        int edge = x < size / 2 ? x : size - 1 - x;
+        float exposed = trunk ? (y - 34) / 12.0f : (y - 14) / 18.0f;
+        float edge_weight = 1 - edge / (trunk ? 8.0f : 12.0f);
+        fade = fmaxf(fade, ClampF(exposed, 0, 1) * ClampF(edge_weight, 0, 1));
+      }
+      for (int c = 0; c < 3; c++)
+        pixel[c] = (uint8_t)(pixel[c] + fade * (grass[c] - pixel[c]) + 0.5f);
+    }
+  }
+}
+
+// Distance to the wall or cliff in HD pixels, measured at pixel centres.
+// Adjacent pieces use the same profile where their edges meet.
+static void BlendGrassShadow(uint8_t *pixel, int id, float x, float y) {
+  const float size = kHdTileSize;
+  float distance;
+  float width = 24.0f;
+  switch (id) {
+    // The wall repeats vertically between two rounded end caps.
+    case 236: distance = hypotf(x, size - y); width = 36; break;
+    case 240: distance = x; width = 36; break;
+    case 255: distance = hypotf(x, fmaxf(0, y - (size - 36))); width = 36; break;
+    // The upper corners continue the slope of the diagonal below them.
+    case 348:
+    case 361: distance = (2 * size - x - y) * 0.7071f; break;
+    case 352: distance = (size + x - y) * 0.7071f; break;
+    case 354: distance = (size - x - y) * 0.7071f; break;
+    case 359: distance = (x - y) * 0.7071f; break;
+    case 350: distance = 40 - y; break;
+    case 349: distance = fmaxf(40 - y, (size - x - y) * 0.7071f); break;
+    case 351: distance = fmaxf(40 - y, (x - y) * 0.7071f); break;
+    case 372: distance = fminf(40 - y, (size - x - y) * 0.7071f); break;
+    default: return;
+  }
+  // Keep the rock face and its ink outline intact. Suppress the baked-in
+  // bands in grass while retaining a little of its painted texture.
+  float green = ClampF(((int)pixel[1] - pixel[0] - 4) / 22.0f, 0, 1);
+  float blend = green * ClampF((pixel[1] - 90) / 38.0f, 0, 1);
+  float t = ClampF(1 - distance / width, 0, 1);
+  float shade = t * t * (3 - 2 * t);
+  const int shadow[] = {88, 139, 69};
+  for (int c = 0; c < 3; c++) {
+    float target = grass[c] + shade * (shadow[c] - grass[c]);
+    pixel[c] = (uint8_t)(pixel[c] + 0.94f * blend * (target - pixel[c]) + 0.5f);
+  }
+}
+
+void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
+  static const int water[] = {56, 123, 172};
+  // The straight cliff lip and its left approach picked up a sliver of
+  // the previous sheet row. Mirror clean grass above the first grass blades.
+  if (id == 364 || id == 487) {
+    const int row_bytes = kHdTileSize * 4;
+    const int clean_row = 5;
+    for (int y = 0; y < clean_row; y++)
+      memcpy(rgba + y * row_bytes, rgba + (2 * clean_row - 1 - y) * row_bytes, row_bytes);
+  }
+  if (id == 124 || id == 130 || id == 131 || (id >= 134 && id <= 136) || id == 148 || id == 149 ||
+      id == 156 || id == 217 || id == 232)
+    FeatherRootShadow(rgba, id);
+  bool inside_crown[kHdTileSize] = {false};
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++) {
+    uint8_t *pixel = rgba + i * 4;
+    if (!pixel[3]) continue;
+    // The riverbank variant has the same crown silhouette as the meadow tree.
+    // Replace the sky-facing grass around it, retaining the dark leaf outline.
+    int x = i % kHdTileSize;
+    if (bank && !inside_crown[x]) {
+      float background = GroundWeight(pixel, grass, 22, 46);
+      // Stop at the first outline so green highlights inside the crown survive.
+      if (background == 0.0f) inside_crown[x] = true;
+      for (int c = 0; c < 3; c++)
+        pixel[c] = (uint8_t)(pixel[c] + background * (bank[i * 4 + c] - pixel[c]) + 0.5f);
+    }
+    if (id == 159 || id == 163 || id == 171 || id == 507 || id == 525)
+      RepairPathEdge(pixel, id, x, i / kHdTileSize);
+    const int *base = pixel[2] > pixel[1] ? water : (pixel[0] > pixel[1] ? path_ground : grass);
+    float gain = 0.74f * GroundWeight(pixel, base, 26, 56);
+    for (int c = 0; c < 3; c++)
+      pixel[c] = (uint8_t)(pixel[c] + gain * (base[c] - pixel[c]) + 0.5f);
+    if (id >= 236 && id <= 372)
+      BlendGrassShadow(pixel, id, x + 0.5f, i / kHdTileSize + 0.5f);
+  }
+}
+
 void HdTile_ComputeTileMeanRgb(const uint8_t *rgba, int width, int height,
                                uint8_t out_rgb[3]) {
   if (!out_rgb) return;
@@ -609,6 +763,23 @@ bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
   return false;
 }
 
+// A path or meadow tile can also appear in open ground. Use the actual
+// neighbouring Map16 block to decide which painted edge continues onto it.
+static int CliffNeighbor(const HdTileRegistry *reg, const uint16_t *vram,
+                         uint16_t adr, bool wider, bool higher, int x, int y) {
+  uint16_t tl = ReadTilemapWord(vram, adr, wider, higher, x, y);
+  if (tl != 0x08a3 && tl != 0x08aa && tl != 0x0862 && tl != 0x0848) return -1;
+  uint16_t tr = ReadTilemapWord(vram, adr, wider, higher, x + 1, y);
+  if (tl == 0x08aa && tr != 0x48a3) return -1;  // Skip common plain grass.
+  HdTileMatch match;
+  if (!HdTile_LookupByMap8Block(reg, kHdScene_OverworldLightWorld, tl, tr,
+          ReadTilemapWord(vram, adr, wider, higher, x, y + 1),
+          ReadTilemapWord(vram, adr, wider, higher, x + 1, y + 1), &match) ||
+      match.flags != 0) return -1;
+  const HdTileEntry *entry = &reg->entries[match.slot - 1];
+  return entry->map16_count ? entry->map16_ids[0] : -1;
+}
+
 bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
                                 HdTileSceneGroup scene,
                                 const uint16_t *vram,
@@ -635,6 +806,19 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
       if (out_match) {
         out_match->origin_x = (uint8_t)(tx & 1);
         out_match->origin_y = (uint8_t)(ty & 1);
+        const HdTileEntry *entry = &reg->entries[out_match->slot - 1];
+        int id = entry->map16_count ? entry->map16_ids[0] : -1;
+        if (id == 52 || id == 158 || id == 380) {
+          int above = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2);
+          if (above == 629) out_match->flags |= kHdTileFlag_CliffLeft;
+          if (above == 685) out_match->flags |= kHdTileFlag_CliffRight;
+        } else if (id == 198) {
+          if (CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2) == 599)
+            out_match->flags |= kHdTileFlag_SandAbove;
+          int left = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox - 2, oy);
+          if (left == 599) out_match->flags |= kHdTileFlag_SandLeft;
+          if (left == 383) out_match->flags |= kHdTileFlag_SandBend;
+        }
       }
       return true;
     }
@@ -1440,6 +1624,21 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   g_math_dirty = false;
 }
 
+bool HdTile_FillsBackdrop(uint16_t word) {
+  // Ignore H/V flip bits, but retain palette and priority.
+  switch (word & 0x3fff) {
+    case 0x08d7:  // Lower house corner.
+    case 0x08ef:  // Doorpost bases, including the mirrored right side.
+    case 0x28cd:  // Upper house corners.
+    case 0x100d: case 0x101d: case 0x101e: case 0x102d:
+    case 0x300e: case 0x300f: case 0x302f: case 0x303f:
+    case 0x303c: case 0x303d:
+      return g_active_scene == kHdScene_OverworldLightWorld;
+    default:
+      return false;
+  }
+}
+
 bool HdTile_IsActive(void) {
   return g_tile_active;
 }
@@ -1878,6 +2077,22 @@ static const char kTileFsEs[] =
     "    }\n"
     "  }\n"
     "\n"
+    "  // Continue the painted penumbra in unflipped SNES coordinates. The\n"
+    "  // two banks have different widths. Use max at a diagonal sand corner.\n"
+    "  if ((flags & 240) != 0) {\n"
+    "    float shade = 0.0;\n"
+    "    if ((flags & 48) == 16)\n"
+    "      shade = 0.245 * (1.0 - smoothstep(3.4, 6.6, lx + ly * 0.44));\n"
+    "    if ((flags & 48) == 32)\n"
+    "      shade = 0.21 * (1.0 - smoothstep(0.6, 4.1, 16.0 - lx + ly * 0.32));\n"
+    "    if ((flags & 48) == 48)\n"
+    "      shade = 0.28 * (1.0 - smoothstep(1.0, 8.5, lx + (16.0 - ly) * 0.55));\n"
+    "    if ((flags & 64) != 0)\n"
+    "      shade = max(shade, 0.27 * (1.0 - smoothstep(2.1, 10.0, lx + ly)));\n"
+    "    if ((flags & 128) != 0)\n"
+    "      shade = max(shade, 0.28 * (1.0 - smoothstep(1.0, 8.5, lx + ly)));\n"
+    "    rgb *= 1.0 - shade;\n"
+    "  }\n"
     "  // 4) Subtle warm lamp / torch pool (indoor rooms, lit torches, dark dungeons).\n"
     "  if (uLampParams.x > 0.001) {\n"
     "    float aspect = uSnesSize.x / max(uSnesSize.y, 1.0);\n"
@@ -1980,6 +2195,20 @@ void HdTile_GlInit(bool opengl_es) {
     return;
   }
 
+  // The four riverbank crowns share the same cliff backing (Map16 563).
+  uint8_t *bank = NULL;
+  uint16_t bank_slot = HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, 563);
+  if (bank_slot && HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, 929)) {
+    char path[kHdTileMaxPathLen + 16];
+    snprintf(path, sizeof(path), "hd-pack/%s", g_reg.entries[bank_slot - 1].file);
+    int w, h;
+    bank = stbi_load(path, &w, &h, NULL, 4);
+    if (bank && (w != kHdTileSize || h != kHdTileSize)) {
+      stbi_image_free(bank);
+      bank = NULL;
+    }
+  }
+
   bool load_ok = true;
   int cur_slot = 0;
   const size_t row_stride = (size_t)g_reg.entry_count * 4u;
@@ -2000,6 +2229,10 @@ void HdTile_GlInit(bool opengl_es) {
         if (pix) stbi_image_free(pix);
         load_ok = false;
         break;
+      }
+      if (e->scene_group == kHdScene_OverworldLightWorld) {
+        const bool canopy = strncmp(e->id, "ow_bank_canopy_", 15) == 0;
+        HdTile_BalanceGround(pix, canopy ? bank : NULL, e->map16_count ? e->map16_ids[0] : -1);
       }
       BlitTileWithGutter(atlas_rgba, atlas_w, cur_slot % cols, cur_slot / cols, pix);
       if (f == 0) {
@@ -2026,6 +2259,7 @@ void HdTile_GlInit(bool opengl_es) {
     m2[2] = 0;
     m2[3] = 0;
   }
+  stbi_image_free(bank);
   if (!load_ok) {
     free(atlas_rgba);
     free(meta_rgba);
