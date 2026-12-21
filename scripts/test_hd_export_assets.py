@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import struct
 import sys
 import tempfile
@@ -51,6 +52,16 @@ def _pack_memblk_32(items: list[bytes]) -> bytes:
 
 
 class HdExportAssetsUnitTests(unittest.TestCase):
+    def test_overworld_theme_indices_match_engine(self) -> None:
+        source = Path(__file__).resolve().parents[1] / "external/zelda3/src/load_gfx.c"
+        if not source.is_file():
+            self.skipTest("zelda3 submodule unavailable")
+        table = source.read_text().split("kAuxTilesets[", 1)[1].split("};", 1)[0]
+        rows = re.findall(r"\{([^{}]+)\}", table)
+        for index, packs in exp.K_AUX_TILESETS.items():
+            with self.subTest(index=index):
+                self.assertEqual(packs, tuple(map(int, re.findall(r"\d+", rows[index]))))
+
     def test_asset_header_and_memblk_parsing(self) -> None:
         m16 = _pack_memblk_16([b"alpha", b"beta", b"gamma"])
         m32 = _pack_memblk_32([b"one", b"two", b"three", b"four"])

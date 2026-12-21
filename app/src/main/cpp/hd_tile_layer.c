@@ -343,10 +343,14 @@ static void RepairPathEdge(uint8_t *pixel, int id, int x, int y) {
     weight = ClampF((32 - y) / 6.0f, 0, 1);
   } else if (id == 507 || id == 525 || id == 163) {
     weight = ClampF((26 - x) / 6.0f, 0, 1);
-  } else if ((id == 518 || id == 514) && !green) {
-    // The path forks around a grassy island. The dark sand at the top
-    // of each branch was cropped from a neighbouring cliff.
-    weight = ClampF((40 - y) / 16.0f, 0, 1);
+  } else if ((id == 518 || id == 514 || id == 379 || id == 381) && !green) {
+    // All four sides of the fork use the same sand in the original map.
+    // Preserve the texture, but remove the darker base tint of this sheet.
+    weight = ClampF((184 - pixel[1]) / 36.0f, 0, 1);
+  } else if ((id == 197 || id == 599) && !green) {
+    // The sand reaches the outline of the vertical and diagonal faces.
+    // Avoid extending a triangular crop shadow into the next tile.
+    weight = 1;
   } else if (id == 263 && !green) {
     // Keep contact at the diagonal rock lip, then return to plain sand
     // before the shadow hits either of the two exposed tile boundaries.
@@ -474,8 +478,39 @@ void HdTile_JoinCrownRows(uint8_t *upper, uint8_t *lower, int atlas_width) {
   }
 }
 
+// The castle fence uses the same post as Map16 264. Its two Map8 pieces
+// (1988 cap, 1998 base) straddle the grid at the diagonal and at the turn.
+static void ComposeFence(uint8_t *rgba, int id) {
+  enum { half = kHdTileSubtileSize, size = kHdTileSize };
+  uint8_t post[size][half][4];
+  for (int y = 0; y < size; y++)
+    memcpy(post[y], rgba + y * size * 4, sizeof(post[y]));
+  for (int y = 0; y < size; y++) {
+    for (int x = 0; x < size; x++) {
+      uint8_t *p = rgba + 4 * (y * size + x);
+      int py = -1;
+      if (x >= half) {
+        if (id == 669 || id == 266 || id == 1566) py = y;
+      } else {
+        if ((id == 821 || id == 1566) && y >= half) py = y - half;
+        if (id == 1567 && y < half) py = y + half;
+      }
+      if (py >= 0) {
+        // The connected vertical post has a narrow rail down to the next cap.
+        if (id == 669 && py >= 48 && x >= 42 && x < 54) py = 44;
+        memcpy(p, post[py][x % half], 4);
+      } else {
+        for (int c = 0; c < 3; c++) p[c] = (uint8_t)grass[c];
+        if (id == 1567) BlendGrassShadow(p, 256, x + 0.5f, y + 0.5f);
+      }
+    }
+  }
+}
+
 void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
   static const int water[] = {56, 123, 172};
+  if (id == 266 || id == 669 || id == 821 || id == 1566 || id == 1567)
+    ComposeFence(rgba, id);
   // Mirror the west bank fence art (822 and 2818) for the east bank,
   // and the right-hand stone edging (1267) for the left bridge edge.
   // Its Map8 words differ in palette/ground, so auto-flip cannot match it.
@@ -512,6 +547,21 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     uint8_t *pixel = rgba + i * 4;
     if (!pixel[3]) continue;
     int x = i % kHdTileSize;
+    int y = i / kHdTileSize;
+    // The other three quarters of this liftable rock are automatic flips.
+    // Only its exposed grass corner is HD. Keep the original rock and rim.
+    if (id == 877 && x / kHdTileScale + y / kHdTileScale >= 6) {
+      pixel[3] = 0;
+      continue;
+    }
+    // The west tower casts a half-tile shadow on the paving. On the last
+    // block only its upper left quadrant is in shade (Map8 0x0d2e).
+    if ((id == 1533 || id == 1548) && x < 32 && (id == 1533 || y < 32)) {
+      float dark = 0.53f + 0.47f * ClampF((x - 26) / 6.0f, 0, 1);
+      if (id == 1548) dark = fmaxf(dark, 0.53f + 0.47f * ClampF((y - 26) / 6.0f, 0, 1));
+      for (int c = 0; c < 3; c++) pixel[c] = (uint8_t)(pixel[c] * dark + 0.5f);
+      continue;
+    }
     // The left and right ends of the tall grass taper into open meadow.
     if (id == 894 || id == 898 || id == 900) {
       float strength = 0.42f;
@@ -531,8 +581,8 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
       for (int c = 0; c < 3; c++)
         pixel[c] = (uint8_t)(pixel[c] + background * (bank[i * 4 + c] - pixel[c]) + 0.5f);
     }
-    if (id == 159 || id == 161 || id == 163 || id == 171 || id == 263 ||
-        id == 507 || id == 514 || id == 518 || id == 525)
+    if (id == 159 || id == 161 || id == 163 || id == 171 || id == 197 || id == 263 ||
+        id == 379 || id == 381 || id == 507 || id == 514 || id == 518 || id == 525 || id == 599)
       RepairPathEdge(pixel, id, x, i / kHdTileSize);
     const int *base = pixel[2] > pixel[1] ? water : (pixel[0] > pixel[1] ? path_ground : grass);
     float gain = 0.74f * GroundWeight(pixel, base, 26, 56);
@@ -836,12 +886,11 @@ bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
   return false;
 }
 
-// A path or meadow tile can also appear in open ground. Use the actual
-// neighbouring Map16 block to decide which painted edge continues onto it.
+// Extend grass shadows only where a matching cliff sits directly above.
 static int CliffNeighbor(const HdTileRegistry *reg, const uint16_t *vram,
                          uint16_t adr, bool wider, bool higher, int x, int y) {
   uint16_t tl = ReadTilemapWord(vram, adr, wider, higher, x, y);
-  if (tl != 0x08a3 && tl != 0x08aa && tl != 0x0862 && tl != 0x0860 && tl != 0x0848) return -1;
+  if (tl != 0x08a3 && tl != 0x08aa) return -1;
   uint16_t tr = ReadTilemapWord(vram, adr, wider, higher, x + 1, y);
   if (tl == 0x08aa && tr != 0x48a3) return -1;  // Skip common plain grass.
   HdTileMatch match;
@@ -885,15 +934,6 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
           int above = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2);
           if (above == 629) out_match->flags |= kHdTileFlag_CliffLeft;
           if (above == 685) out_match->flags |= kHdTileFlag_CliffRight;
-        } else if (id == 198) {
-          int above = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2);
-          int left = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox - 2, oy);
-          if (above == 599) out_match->flags |= kHdTileFlag_SandAbove;
-          if (left == 599) out_match->flags |= kHdTileFlag_SandLeft;
-          else if (left == 383) out_match->flags |= kHdTileFlag_SandBend;
-          else if (above == 204 &&
-                   CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox + 2, oy - 2) == 599)
-            out_match->flags |= kHdTileFlag_SandFoot;
         }
       }
       return true;
@@ -2162,24 +2202,11 @@ static const char kTileFsEs[] =
     "    }\n"
     "  }\n"
     "\n"
-    "  // Continue the painted penumbra in unflipped SNES coordinates. The\n"
-    "  // two banks have different widths. Use max at a diagonal sand corner.\n"
-    "  if ((flags & 240) != 0) {\n"
-    "    float shade = 0.0;\n"
-    "    if ((flags & 240) == 80)\n"
-    "      shade = 0.27 * (1.0 - smoothstep(2.1, 10.0, 16.0 - lx + ly));\n"
-    "    else if ((flags & 48) == 16)\n"
-    "      shade = 0.245 * (1.0 - smoothstep(3.4, 6.6, lx + ly * 0.44));\n"
-    "    if ((flags & 48) == 32)\n"
-    "      shade = 0.21 * (1.0 - smoothstep(0.6, 4.1, 16.0 - lx + ly * 0.32));\n"
-    "    if ((flags & 48) == 48)\n"
-    "      shade = 0.28 * (1.0 - smoothstep(1.0, 8.5, lx + (16.0 - ly) * 0.55));\n"
-    "    if ((flags & 64) != 0 && (flags & 240) != 80)\n"
-    "      shade = max(shade, 0.27 * (1.0 - smoothstep(2.1, 10.0, lx + ly)));\n"
-    "    if ((flags & 128) != 0)\n"
-    "      shade = max(shade, 0.28 * (1.0 - smoothstep(1.0, 8.5, lx + ly)));\n"
-    "    rgb *= 1.0 - shade;\n"
-    "  }\n"
+    "  // Only the two grass banks have a shadow continuation in the source map.\n"
+    "  if ((flags & 48) == 16)\n"
+    "    rgb *= 1.0 - 0.245 * (1.0 - smoothstep(3.4, 6.6, lx + ly * 0.44));\n"
+    "  if ((flags & 48) == 32)\n"
+    "    rgb *= 1.0 - 0.21 * (1.0 - smoothstep(0.6, 4.1, 16.0 - lx + ly * 0.32));\n"
     "  // 4) Subtle warm lamp / torch pool (indoor rooms, lit torches, dark dungeons).\n"
     "  if (uLampParams.x > 0.001) {\n"
     "    float aspect = uSnesSize.x / max(uSnesSize.y, 1.0);\n"

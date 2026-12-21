@@ -63,6 +63,19 @@ static void TestLoadBundledManifestAndLookups(void) {
     {1569, 0x487c, 0x087a, 0x1988, 0x487c},
     {596,  0x088e, 0x884f, 0x08a5, 0x084f},
     {898,  0x599b, 0x08aa, 0x08aa, 0x08aa},
+    {669,  0x08aa, 0x198a, 0x08aa, 0x199a},
+    {266,  0x08aa, 0x1988, 0x08aa, 0x1998},
+    {821,  0x08aa, 0x08aa, 0x1988, 0x08aa},
+    {1566, 0x14aa, 0x1988, 0x1988, 0x5998},
+    {1567, 0x1998, 0x08aa, 0x08aa, 0x48b8},
+    {877,  0x15a8, 0x15a9, 0x15b8, 0x15b9},
+    {1121, 0x5d62, 0x1d61, 0x1d71, 0x1d71},
+    {1229, 0x1d61, 0x1d62, 0x5d71, 0x1d71},
+    {1140, 0x1d42, 0x1d42, 0x1d2f, 0x1d52},
+    {1547, 0x1d42, 0x1d42, 0x1d52, 0x5d2f},
+    {1533, 0x0d2e, 0x0d0e, 0x0d2e, 0x0d0e},
+    {1548, 0x0d2e, 0x0d0e, 0x0d0e, 0x0d0e},
+    {1557, 0x0d0f, 0x4d1f, 0x0d0f, 0x0d1f},
     {900,  0x08aa, 0x199b, 0x08aa, 0x08aa},
     {1133, 0x198a, 0x1989, 0x199a, 0x1999},
     {1553, 0x7034, 0x5033, 0x7001, 0x7000},
@@ -268,10 +281,10 @@ static void TestCliffContinuations(void) {
   const struct { int above, left, ground, flags; } cases[] = {
     {629, 630, 158, kHdTileFlag_CliffLeft},
     {685, 159, 380, kHdTileFlag_CliffRight},
-    {599, 599, 198, kHdTileFlag_SandAbove | kHdTileFlag_SandLeft},
-    {599, 198, 198, kHdTileFlag_SandAbove},
-    {198, 599, 198, kHdTileFlag_SandLeft},
-    {198, 383, 198, kHdTileFlag_SandBend},
+    {599, 599, 198, 0},
+    {599, 198, 198, 0},
+    {198, 599, 198, 0},
+    {198, 383, 198, 0},
     {204, 198, 198, 0},
     {52, 52, 158, 0}, {52, 52, 380, 0}, {198, 198, 198, 0},
   };
@@ -287,13 +300,13 @@ static void TestCliffContinuations(void) {
       assert(match.flags == cases[i].flags);
     }
   }
-  // Only continue the shadow where the straight face meets its sloped end.
+  // No extra triangle on the plain sand at the foot of the sloped end.
   WriteOverworldBlock(&reg, vram, 0, 62, 204);
   WriteOverworldBlock(&reg, vram, 2, 62, 599);
   HdTileMatch corner;
   assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram,
                                    0, true, true, 0, 0, vram[0], &corner));
-  assert(corner.flags == kHdTileFlag_SandFoot);
+  assert(corner.flags == 0);
   free(vram);
   HdTile_RegistryFree(&reg);
 }
@@ -952,8 +965,8 @@ static void TestTerrainEdges(void) {
     assert(g < 165 && abs(g - tile[x * 4 + 1]) <= 6);
   }
 
-  const int corners[] = {263, 514, 518};
-  for (int i = 0; i < 3; i++) {
+  const int corners[] = {197, 263, 514, 518, 599};
+  for (size_t i = 0; i < sizeof(corners) / sizeof(corners[0]); i++) {
     memset(tile, 0, sizeof(tile));
     uint8_t *edge = tile + 4 * (10 * kHdTileSize + 50);
     memcpy(edge, (uint8_t[]){158, 132, 83, 255}, 4);
@@ -982,7 +995,26 @@ static void TestCrownSeam(void) {
   }
 }
 
+static void TestCastleLayout(void) {
+  uint8_t tile[kHdTileSize * kHdTileSize * 4];
+  for (size_t i = 0; i < sizeof(tile); i += 4)
+    memcpy(tile + i, (uint8_t[]){138, 179, 85, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 1548);
+  assert(tile[1] < 100 && tile[4 * 32 + 1] == 179);
+  assert(tile[4 * 32 * kHdTileSize + 1] == 179);
+  HdTile_BalanceGround(tile, NULL, 877);
+  assert(tile[3] == 255 && tile[4 * 32 + 3] == 0 && tile[sizeof(tile) - 1] == 0);
+  // Cap and base sit in different rows of the diagonal post.
+  memset(tile, 255, sizeof(tile));
+  memcpy(tile, (uint8_t[]){71, 51, 30, 255}, 4);
+  memcpy(tile + 4 * 32 * kHdTileSize, (uint8_t[]){60, 42, 20, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 1566);
+  assert(tile[0] == 138 && tile[4 * 32] == 71);
+  assert(tile[4 * 32 * kHdTileSize] == 71 && tile[4 * (32 * kHdTileSize + 32)] == 60);
+}
+
 int main(void) {
+  TestCastleLayout();
   TestTerrainEdges();
   TestCrownSeam();
   TestGrassAndCanopy();
