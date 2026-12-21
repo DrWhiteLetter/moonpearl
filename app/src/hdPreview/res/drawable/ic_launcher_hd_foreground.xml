@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Scale the existing mark proportionally, leaving room for HD below it. -->
+    <item>
+        <inset
+            android:drawable="@drawable/ic_launcher_foreground"
+            android:insetLeft="10%"
+            android:insetRight="10%"
+            android:insetBottom="20%" />
+    </item>
+    <item>
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="512"
+            android:viewportHeight="512">
+            <!-- Open letterforms also work as a single-colour themed icon. -->
+            <path
+                android:fillColor="@color/icon_moon"
+                android:fillType="evenOdd"
+                android:pathData="M182,312 H201 V339 H227 V312 H246 V384 H227 V356 H201 V384 H182 Z
+                    M262,312 H309 L330,333 V363 L309,384 H262 Z
+                    M281,329 V367 H301 L311,357 V339 L301,329 Z" />
+        </vector>
+    </item>
+</layer-list>

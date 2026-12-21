@@ -69,7 +69,13 @@ android {
         }
     }
 
+    val hdPreview = providers.gradleProperty("hdPreview").orNull == "true"
     sourceSets {
+        if (hdPreview) {
+            getByName("debug") {
+                res.directories += "src/hdPreview/res"
+            }
+        }
         getByName("main") {
             // SDLActivity and friends must match the native SDL version exactly,
             // so they are compiled straight from the submodule.
@@ -92,7 +98,6 @@ android {
     buildTypes {
         debug {
             // Installs next to the release build, so testing never wipes the real saves.
-            val hdPreview = providers.gradleProperty("hdPreview").orNull == "true"
             applicationIdSuffix = if (hdPreview) ".hdpreview" else ".debug"
             resValue("string", "app_name", if (hdPreview) "Moon Pearl HD Preview" else "Moon Pearl debug")
         }
