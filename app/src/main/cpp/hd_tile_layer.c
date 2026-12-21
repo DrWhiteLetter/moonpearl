@@ -560,6 +560,17 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     if (!pixel[3]) continue;
     int x = i % kHdTileSize;
     int y = i / kHdTileSize;
+    // The inner border of the parapet turns at the foot of the moat.
+    // Join the vertical stroke from 1134/1167 to the existing stone sill.
+    if ((id == 1156 && x < 49) || (id == 1183 && x >= 15)) {
+      float u = id == 1156 ? x - 1.5f : 61.25f - x;
+      float v = 54 - y;
+      float dist = fabsf(hypotf(fmaxf(0, 9 - u), fmaxf(0, 9 - v)) - 9);
+      float ink = ClampF(1.55f - dist, 0, 1);
+      const int outline[] = {71, 48, 29};
+      for (int c = 0; c < 3; c++)
+        pixel[c] = (uint8_t)(pixel[c] + ink * (outline[c] - pixel[c]) + 0.5f);
+    }
     // The garden path uses four flips of Map8 0x0cfd. Leave the paving
     // visible underneath and replace only the grass between the stones.
     if (id == 1250) {

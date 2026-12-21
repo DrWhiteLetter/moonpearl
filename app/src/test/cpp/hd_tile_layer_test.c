@@ -1010,6 +1010,16 @@ static void TestCastleLayout(void) {
   for (size_t i = 0; i < sizeof(tile); i += 4)
     memcpy(tile + i, (uint8_t[]){138, 179, 85, 255}, 4);
   uint8_t corner[sizeof(tile)];
+  // Both parapet strokes meet the sill without painting over the moat.
+  for (int side = 0; side < 2; side++) {
+    memset(corner, 255, sizeof(corner));
+    HdTile_BalanceGround(corner, NULL, side ? 1183 : 1156);
+    for (int y = 0; y <= 45; y++)
+      assert(corner[4 * (y * kHdTileSize + (side ? 61 : 1))] < 100);
+    for (int x = 12; x < 49; x++)
+      assert(corner[4 * (54 * kHdTileSize + (side ? 63 - x : x))] < 100);
+    assert(corner[4 * (32 * kHdTileSize + (side ? 5 : 58))] == 255);
+  }
   memcpy(corner, tile, sizeof(tile));
   HdTile_BalanceGround(corner, NULL, 1221);
   assert(corner[1] < corner[16 * 4 + 1] && corner[16 * 4 + 1] < corner[40 * 4 + 1]);
