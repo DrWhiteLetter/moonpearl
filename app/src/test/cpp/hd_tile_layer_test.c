@@ -69,6 +69,13 @@ static void TestLoadBundledManifestAndLookups(void) {
     {1566, 0x14aa, 0x1988, 0x1988, 0x5998},
     {1567, 0x1998, 0x08aa, 0x08aa, 0x48b8},
     {877,  0x15a8, 0x15a9, 0x15b8, 0x15b9},
+    {570, 0x4852, 0x4847, 0x4863, 0x4874},
+    {924, 0x884e, 0x48b5, 0x084e, 0x488e},
+    {1157, 0x192d, 0x190f, 0x9d04, 0x9d05},
+    {1215, 0x590f, 0x590f, 0xdd05, 0xdd04},
+    {1208, 0x1d42, 0x1d02, 0x1d04, 0x1d05},
+    {1209, 0x5d02, 0x1d42, 0x5d05, 0x5d04},
+    {1250, 0x8cfd, 0x0cfd, 0x4cfd, 0xccfd},
     {1121, 0x5d62, 0x1d61, 0x1d71, 0x1d71},
     {1229, 0x1d61, 0x1d62, 0x5d71, 0x1d71},
     {1140, 0x1d42, 0x1d42, 0x1d2f, 0x1d52},
@@ -841,6 +848,8 @@ static void TestNightRainColorMathAndSubscreen(void) {
     }
   }
   assert(HdTile_FillsBackdrop(0x7011) && HdTile_FillsBackdrop(0x599b));
+  assert(HdTile_FillsBackdrop(0x154e) && HdTile_FillsBackdrop(0x555e));
+  assert(HdTile_FillsBackdrop(0x553b) && !HdTile_FillsBackdrop(0x193b));
   assert(!HdTile_FillsBackdrop(0x14cb));
   assert(!HdTile_FillsBackdrop(0x08cd));
   assert(!HdTile_FillsBackdrop(0x0cef));  // Different palette.
@@ -850,6 +859,7 @@ static void TestNightRainColorMathAndSubscreen(void) {
   HdTile_SyncFrame(&fs);
   assert(!HdTile_FillsBackdrop(0x08ef));
   assert(!HdTile_FillsBackdrop(0x50fb));
+  assert(!HdTile_FillsBackdrop(0x154e));
 }
 
 static void TestGroundBalance(void) {
@@ -999,6 +1009,19 @@ static void TestCastleLayout(void) {
   uint8_t tile[kHdTileSize * kHdTileSize * 4];
   for (size_t i = 0; i < sizeof(tile); i += 4)
     memcpy(tile + i, (uint8_t[]){138, 179, 85, 255}, 4);
+  uint8_t corner[sizeof(tile)];
+  memcpy(corner, tile, sizeof(tile));
+  HdTile_BalanceGround(corner, NULL, 1221);
+  assert(corner[1] < corner[16 * 4 + 1] && corner[16 * 4 + 1] < corner[40 * 4 + 1]);
+  assert(corner[16 * 4 + 1] == corner[16 * kHdTileSize * 4 + 1]);
+  memcpy(corner, tile, sizeof(tile));
+  HdTile_BalanceGround(corner, NULL, 1250);
+  int gaps = 0;
+  for (size_t i = 3; i < sizeof(corner); i += 4) gaps += corner[i] != 0;
+  assert(gaps == 20 * 4 * kHdTileScale * kHdTileScale);
+  assert(corner[3] && !corner[2 * kHdTileScale * 4 + 3]);
+  assert(!corner[4 * (32 * kHdTileSize + 36) + 3]);
+  assert(!corner[4 * (60 * kHdTileSize + 4) + 3]);
   HdTile_BalanceGround(tile, NULL, 1548);
   assert(tile[1] < 100 && tile[4 * 32 + 1] == 179);
   assert(tile[4 * 32 * kHdTileSize + 1] == 179);

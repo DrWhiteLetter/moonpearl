@@ -420,6 +420,7 @@ static void BlendGrassShadow(uint8_t *pixel, int id, float x, float y) {
   switch (id) {
     // The wall repeats vertically between two rounded end caps.
     case 236: distance = hypotf(x, size - y); width = 36; break;
+    case 1221: distance = hypotf(x, y); width = 36; break;
     case 240: distance = x; width = 36; break;
     case 255: distance = hypotf(x, fmaxf(0, y - (size - 36))); width = 36; break;
     // The upper corners continue the slope of the diagonal below them.
@@ -548,6 +549,37 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     if (!pixel[3]) continue;
     int x = i % kHdTileSize;
     int y = i / kHdTileSize;
+    // The garden path uses four flips of Map8 0x0cfd. Leave the paving
+    // visible underneath and replace only the grass between the stones.
+    if (id == 1250) {
+      static const uint8_t gaps[] = {0x93, 1, 1, 1, 1, 3, 3, 0xff};
+      int u = x / kHdTileScale, v = y / kHdTileScale;
+      if (v >= 8) u = 15 - u;
+      if ((x >= kHdTileSize / 2) != (y >= kHdTileSize / 2)) v = 15 - v;
+      if (!(gaps[v % 8] & (1 << (u % 8)))) pixel[3] = 0;
+    }
+    // Turn the two vertical parapets inward at the top of the basin.
+    // The last 16 HD pixels open onto the water in the row below.
+    if ((id == 1208 || id == 1209) && y >= 32) {
+      int edge = id == 1208 ? 63 - x : x;
+      if (y >= 48) {
+        memcpy(pixel, (uint8_t[]){42, 116, 131}, 3);
+      } else if (edge >= 48 - y) {
+        memcpy(pixel, y >= 46 ? (uint8_t[]){55, 45, 37} :
+                      y >= 36 ? (uint8_t[]){196, 179, 149} :
+                      y >= 34 ? (uint8_t[]){96, 76, 56} :
+                                (uint8_t[]){249, 239, 218}, 3);
+      }
+    }
+    // Continue the shadow on the west side through the lower bend.
+    if (id == 1157 && y < 32 && x < 24 && pixel[2] > pixel[0]) {
+      float factor = 1 - 0.25f * ClampF((24 - x) / 5.0f, 0, 1);
+      for (int c = 0; c < 3; c++) pixel[c] = (uint8_t)(pixel[c] * factor);
+    }
+    // Remove grass colour bleeding into the stone above the plinth.
+    if (y >= 30 && y < 46 && pixel[1] > pixel[0] - 6 &&
+        ((id == 1178 && x >= 40 && x < 58) || (id == 1220 && x >= 6 && x < 30)))
+      memcpy(pixel, rgba + 4 * (y * kHdTileSize + (id == 1178 ? 35 : 2)), 3);
     // The other three quarters of this liftable rock are automatic flips.
     // Only its exposed grass corner is HD. Keep the original rock and rim.
     if (id == 877 && x / kHdTileScale + y / kHdTileScale >= 6) {
@@ -588,7 +620,7 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     float gain = 0.74f * GroundWeight(pixel, base, 26, 56);
     for (int c = 0; c < 3; c++)
       pixel[c] = (uint8_t)(pixel[c] + gain * (base[c] - pixel[c]) + 0.5f);
-    if ((id >= 236 && id <= 372) || id == 450 || id == 468 || id == 469)
+    if ((id >= 236 && id <= 372) || id == 450 || id == 468 || id == 469 || id == 1221)
       BlendGrassShadow(pixel, id, x + 0.5f, i / kHdTileSize + 0.5f);
   }
 }
@@ -1757,6 +1789,8 @@ bool HdTile_FillsBackdrop(uint16_t word) {
     // Stump corners and the gaps between its eight roots.
     case 0x10cb: case 0x10cc: case 0x10db: case 0x10dc:
     case 0x10eb: case 0x10ec: case 0x10fb: case 0x10fc:
+    // Hammer peg cap and foot in the castle grounds.
+    case 0x154e: case 0x155e: case 0x153b:
     case 0x199b:  // Last tuft of tall grass.
       return g_active_scene == kHdScene_OverworldLightWorld;
     default:
