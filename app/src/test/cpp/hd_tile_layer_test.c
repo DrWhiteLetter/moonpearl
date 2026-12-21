@@ -63,6 +63,10 @@ static void TestLoadBundledManifestAndLookups(void) {
     {1569, 0x487c, 0x087a, 0x1988, 0x487c},
     {596,  0x088e, 0x884f, 0x08a5, 0x084f},
     {898,  0x599b, 0x08aa, 0x08aa, 0x08aa},
+    {900,  0x08aa, 0x199b, 0x08aa, 0x08aa},
+    {1133, 0x198a, 0x1989, 0x199a, 0x1999},
+    {1553, 0x7034, 0x5033, 0x7001, 0x7000},
+    {1554, 0x484c, 0x484c, 0x5038, 0x087d},
     {1549, 0x4d1f, 0x0d0f, 0x0d1f, 0x0d0f},
     {1551, 0x0d1c, 0x0d0e, 0x0d1c, 0x0d0e},
     {1556, 0x0d1c, 0x0d0e, 0x0d1c, 0x4d1f},
@@ -268,6 +272,7 @@ static void TestCliffContinuations(void) {
     {599, 198, 198, kHdTileFlag_SandAbove},
     {198, 599, 198, kHdTileFlag_SandLeft},
     {198, 383, 198, kHdTileFlag_SandBend},
+    {204, 198, 198, 0},
     {52, 52, 158, 0}, {52, 52, 380, 0}, {198, 198, 198, 0},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -282,6 +287,13 @@ static void TestCliffContinuations(void) {
       assert(match.flags == cases[i].flags);
     }
   }
+  // Only continue the shadow where the straight face meets its sloped end.
+  WriteOverworldBlock(&reg, vram, 0, 62, 204);
+  WriteOverworldBlock(&reg, vram, 2, 62, 599);
+  HdTileMatch corner;
+  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram,
+                                   0, true, true, 0, 0, vram[0], &corner));
+  assert(corner.flags == kHdTileFlag_SandFoot);
   free(vram);
   HdTile_RegistryFree(&reg);
 }
@@ -918,6 +930,40 @@ static void TestGrassAndCanopy(void) {
   assert(!memcmp(tile, leaves, 4));
 }
 
+static void TestTerrainEdges(void) {
+  uint8_t tile[kHdTileSize * kHdTileSize * 4];
+  const uint8_t meadow[] = {138, 179, 85, 255};
+  const uint8_t dark[] = {87, 142, 65, 255};
+  for (size_t i = 0; i < sizeof(tile); i += 4) memcpy(tile + i, dark, 4);
+  HdTile_BalanceGround(tile, NULL, 900);
+  assert(!memcmp(tile, meadow, 4));
+  assert(tile[(kHdTileSize - 1) * 4] < meadow[0]);
+  assert(!memcmp(tile + sizeof(tile) - 4, meadow, 4));
+
+  // Matching grass profiles meet at the two diagonal cliff seams.
+  const int pairs[][2] = {{256, 260}, {360, 359}, {450, 469}};
+  for (int i = 0; i < 3; i++) {
+    for (size_t j = 0; j < sizeof(tile); j += 4) memcpy(tile + j, meadow, 4);
+    HdTile_BalanceGround(tile, NULL, pairs[i][0]);
+    int x = i == 1 ? 8 : 55;
+    int g = tile[((kHdTileSize - 1) * kHdTileSize + x) * 4 + 1];
+    for (size_t j = 0; j < sizeof(tile); j += 4) memcpy(tile + j, dark, 4);
+    HdTile_BalanceGround(tile, NULL, pairs[i][1]);
+    assert(g < 165 && abs(g - tile[x * 4 + 1]) <= 6);
+  }
+
+  const int corners[] = {263, 514, 518};
+  for (int i = 0; i < 3; i++) {
+    memset(tile, 0, sizeof(tile));
+    uint8_t *edge = tile + 4 * (10 * kHdTileSize + 50);
+    memcpy(edge, (uint8_t[]){158, 132, 83, 255}, 4);
+    memcpy(tile, (uint8_t[]){65, 43, 26, 255}, 4);
+    HdTile_BalanceGround(tile, NULL, corners[i]);
+    assert(edge[0] > 203 && edge[1] > 175);
+    assert(tile[0] == 65 && tile[1] == 43 && tile[2] == 26);
+  }
+}
+
 static void TestCrownSeam(void) {
   enum { pitch = kHdTileAtlasStride * 2 * 4 };
   uint8_t atlas[kHdTileAtlasStride * pitch];
@@ -937,6 +983,7 @@ static void TestCrownSeam(void) {
 }
 
 int main(void) {
+  TestTerrainEdges();
   TestCrownSeam();
   TestGrassAndCanopy();
   TestBankAndBridgeOrientation();

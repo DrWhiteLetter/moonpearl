@@ -39,6 +39,7 @@ enum {
   kHdTileFlag_SandBend = 48,
   kHdTileFlag_SandAbove = 64,
   kHdTileFlag_SandLeft = 128,
+  kHdTileFlag_SandFoot = 80,  // Mirrored half of the 204/599 corner.
 };
 
 // Color-math operand flags packed into the alpha byte of the per-pixel RGBA8 math buffer.

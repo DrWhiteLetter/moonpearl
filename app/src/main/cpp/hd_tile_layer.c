@@ -343,6 +343,14 @@ static void RepairPathEdge(uint8_t *pixel, int id, int x, int y) {
     weight = ClampF((32 - y) / 6.0f, 0, 1);
   } else if (id == 507 || id == 525 || id == 163) {
     weight = ClampF((26 - x) / 6.0f, 0, 1);
+  } else if ((id == 518 || id == 514) && !green) {
+    // The path forks around a grassy island. The dark sand at the top
+    // of each branch was cropped from a neighbouring cliff.
+    weight = ClampF((40 - y) / 16.0f, 0, 1);
+  } else if (id == 263 && !green) {
+    // Keep contact at the diagonal rock lip, then return to plain sand
+    // before the shadow hits either of the two exposed tile boundaries.
+    weight = ClampF((x + y - 10) / 21.0f, 0, 1);
   } else if (id == 171 && !green) {
     // The stone tile has two different sand exposures on either side.
     weight = 0.65f * GroundWeight(pixel, base, 36, 57);
@@ -411,11 +419,18 @@ static void BlendGrassShadow(uint8_t *pixel, int id, float x, float y) {
     case 240: distance = x; width = 36; break;
     case 255: distance = hypotf(x, fmaxf(0, y - (size - 36))); width = 36; break;
     // The upper corners continue the slope of the diagonal below them.
+    case 256:
     case 348:
     case 361: distance = (2 * size - x - y) * 0.7071f; break;
+    case 360:
     case 352: distance = (size + x - y) * 0.7071f; break;
+    case 260:
     case 354: distance = (size - x - y) * 0.7071f; break;
     case 359: distance = (x - y) * 0.7071f; break;
+    case 370: distance = fminf(40 - y, (x - y) * 0.7071f); break;
+    // On this variant the cliff begins at the top of the next row.
+    case 450: distance = size - y; break;
+    case 468: case 469: distance = -y; break;
     case 350: distance = 40 - y; break;
     case 349: distance = fmaxf(40 - y, (size - x - y) * 0.7071f); break;
     case 351: distance = fmaxf(40 - y, (x - y) * 0.7071f); break;
@@ -496,19 +511,19 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
   for (int i = 0; i < kHdTileSize * kHdTileSize; i++) {
     uint8_t *pixel = rgba + i * 4;
     if (!pixel[3]) continue;
-    // The riverbank variant has the same crown silhouette as the meadow tree.
-    // Replace the sky-facing grass around it, retaining the dark leaf outline.
     int x = i % kHdTileSize;
-    // Tall grass at the bridge uses the meadow as its base. The last
-    // tuft (898) tapers towards the open ground below and to the right.
-    if (id == 894 || id == 898) {
+    // The left and right ends of the tall grass taper into open meadow.
+    if (id == 894 || id == 898 || id == 900) {
       float strength = 0.42f;
-      if (id == 898)
-        strength *= ClampF((48 - x - i / kHdTileSize) / 28.0f, 0, 1);
+      if (id != 894) {
+        int dx = id == 900 ? kHdTileSize - 1 - x : x;
+        strength *= ClampF((48 - dx - i / kHdTileSize) / 28.0f, 0, 1);
+      }
       for (int c = 0; c < 3; c++)
         pixel[c] = (uint8_t)(grass[c] + strength * (pixel[c] - grass[c]) + 0.5f);
       continue;
     }
+    // Replace sky-facing grass above the riverbank crown with the bank.
     if (bank && !inside_crown[x]) {
       float background = GroundWeight(pixel, grass, 22, 46);
       // Stop at the first outline so green highlights inside the crown survive.
@@ -516,13 +531,14 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
       for (int c = 0; c < 3; c++)
         pixel[c] = (uint8_t)(pixel[c] + background * (bank[i * 4 + c] - pixel[c]) + 0.5f);
     }
-    if (id == 159 || id == 161 || id == 163 || id == 171 || id == 507 || id == 525)
+    if (id == 159 || id == 161 || id == 163 || id == 171 || id == 263 ||
+        id == 507 || id == 514 || id == 518 || id == 525)
       RepairPathEdge(pixel, id, x, i / kHdTileSize);
     const int *base = pixel[2] > pixel[1] ? water : (pixel[0] > pixel[1] ? path_ground : grass);
     float gain = 0.74f * GroundWeight(pixel, base, 26, 56);
     for (int c = 0; c < 3; c++)
       pixel[c] = (uint8_t)(pixel[c] + gain * (base[c] - pixel[c]) + 0.5f);
-    if (id >= 236 && id <= 372)
+    if ((id >= 236 && id <= 372) || id == 450 || id == 468 || id == 469)
       BlendGrassShadow(pixel, id, x + 0.5f, i / kHdTileSize + 0.5f);
   }
 }
@@ -825,7 +841,7 @@ bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
 static int CliffNeighbor(const HdTileRegistry *reg, const uint16_t *vram,
                          uint16_t adr, bool wider, bool higher, int x, int y) {
   uint16_t tl = ReadTilemapWord(vram, adr, wider, higher, x, y);
-  if (tl != 0x08a3 && tl != 0x08aa && tl != 0x0862 && tl != 0x0848) return -1;
+  if (tl != 0x08a3 && tl != 0x08aa && tl != 0x0862 && tl != 0x0860 && tl != 0x0848) return -1;
   uint16_t tr = ReadTilemapWord(vram, adr, wider, higher, x + 1, y);
   if (tl == 0x08aa && tr != 0x48a3) return -1;  // Skip common plain grass.
   HdTileMatch match;
@@ -870,11 +886,14 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
           if (above == 629) out_match->flags |= kHdTileFlag_CliffLeft;
           if (above == 685) out_match->flags |= kHdTileFlag_CliffRight;
         } else if (id == 198) {
-          if (CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2) == 599)
-            out_match->flags |= kHdTileFlag_SandAbove;
+          int above = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2);
           int left = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox - 2, oy);
+          if (above == 599) out_match->flags |= kHdTileFlag_SandAbove;
           if (left == 599) out_match->flags |= kHdTileFlag_SandLeft;
-          if (left == 383) out_match->flags |= kHdTileFlag_SandBend;
+          else if (left == 383) out_match->flags |= kHdTileFlag_SandBend;
+          else if (above == 204 &&
+                   CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox + 2, oy - 2) == 599)
+            out_match->flags |= kHdTileFlag_SandFoot;
         }
       }
       return true;
@@ -2147,13 +2166,15 @@ static const char kTileFsEs[] =
     "  // two banks have different widths. Use max at a diagonal sand corner.\n"
     "  if ((flags & 240) != 0) {\n"
     "    float shade = 0.0;\n"
-    "    if ((flags & 48) == 16)\n"
+    "    if ((flags & 240) == 80)\n"
+    "      shade = 0.27 * (1.0 - smoothstep(2.1, 10.0, 16.0 - lx + ly));\n"
+    "    else if ((flags & 48) == 16)\n"
     "      shade = 0.245 * (1.0 - smoothstep(3.4, 6.6, lx + ly * 0.44));\n"
     "    if ((flags & 48) == 32)\n"
     "      shade = 0.21 * (1.0 - smoothstep(0.6, 4.1, 16.0 - lx + ly * 0.32));\n"
     "    if ((flags & 48) == 48)\n"
     "      shade = 0.28 * (1.0 - smoothstep(1.0, 8.5, lx + (16.0 - ly) * 0.55));\n"
-    "    if ((flags & 64) != 0)\n"
+    "    if ((flags & 64) != 0 && (flags & 240) != 80)\n"
     "      shade = max(shade, 0.27 * (1.0 - smoothstep(2.1, 10.0, lx + ly)));\n"
     "    if ((flags & 128) != 0)\n"
     "      shade = max(shade, 0.28 * (1.0 - smoothstep(1.0, 8.5, lx + ly)));\n"
@@ -2261,7 +2282,7 @@ void HdTile_GlInit(bool opengl_es) {
     return;
   }
 
-  // The four riverbank crowns share the same cliff backing (Map16 563).
+  // The riverbank crowns share the same cliff backing (Map16 563).
   uint8_t *bank = NULL;
   uint16_t bank_slot = HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, 563);
   if (bank_slot && HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, 929)) {
