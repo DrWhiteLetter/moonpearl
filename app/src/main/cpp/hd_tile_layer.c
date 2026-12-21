@@ -512,6 +512,17 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
   static const int water[] = {56, 123, 172};
   if (id == 266 || id == 669 || id == 821 || id == 1566 || id == 1567)
     ComposeFence(rgba, id);
+  // The two wall blocks under the moat opening have no central bracket.
+  // Continue the plain course of 1116 across both ends of each block.
+  if (id == 1175 || id == 1176) {
+    for (int y = 0; y < kHdTileSize / 2; y++) {
+      uint8_t *row = rgba + y * kHdTileSize * 4;
+      for (int x = 0; x < 12; x++) {
+        memcpy(row + 4 * x, row + 4 * (23 - x), 4);
+        memcpy(row + 4 * (63 - x), row + 4 * (40 + x), 4);
+      }
+    }
+  }
   // Mirror the west bank fence art (822 and 2818) for the east bank,
   // and the right-hand stone edging (1267) for the left bridge edge.
   // Its Map8 words differ in palette/ground, so auto-flip cannot match it.

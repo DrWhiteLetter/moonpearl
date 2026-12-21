@@ -6957,7 +6957,7 @@
     },
     {
       "id": "ow_m16_1175",
-      "file": "tiles/overworld/ow_m16_1175.png",
+      "file": "tiles/overworld/ow_m16_1116.png",
       "scene_group": "overworld_lightworld",
       "map16_ids": [
         1175
@@ -6974,7 +6974,7 @@
     },
     {
       "id": "ow_m16_1176",
-      "file": "tiles/overworld/ow_m16_1176.png",
+      "file": "tiles/overworld/ow_m16_1116.png",
       "scene_group": "overworld_lightworld",
       "map16_ids": [
         1176
