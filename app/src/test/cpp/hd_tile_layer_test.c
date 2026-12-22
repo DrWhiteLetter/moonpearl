@@ -75,6 +75,27 @@ static void TestLoadBundledManifestAndLookups(void) {
     {1215, 0x590f, 0x590f, 0xdd05, 0xdd04},
     {1208, 0x1d42, 0x1d02, 0x1d04, 0x1d05},
     {1209, 0x5d02, 0x1d42, 0x5d05, 0x5d04},
+    {270, 0x088b, 0x488b, 0x488b, 0x08aa},
+    {934, 0x487c, 0x087a, 0x14aa, 0x487c},
+    {935, 0x1988, 0x14aa, 0x1998, 0x1988},
+    {941, 0x1989, 0x198a, 0x1999, 0x199a},
+    {1230, 0x487c, 0x087a, 0x14bd, 0x487c},
+    {1525, 0x086b, 0x1998, 0x087b, 0x086b},
+    {1541, 0x1d42, 0x1d42, 0x1d52, 0x1d73},
+    {1238, 0x08aa, 0x08aa, 0x08aa, 0x8cfd},
+    {1239, 0x08aa, 0x08aa, 0x0d0e, 0x0d0e},
+    {1240, 0x08aa, 0x08aa, 0x0cfd, 0x08aa},
+    {1243, 0x08aa, 0x0d0e, 0x08aa, 0x0d0e},
+    {1244, 0x0d0e, 0x08aa, 0x0d0e, 0x08aa},
+    {1245, 0x08aa, 0x4cfd, 0x08aa, 0x08aa},
+    {1246, 0x0d0e, 0x0d0e, 0x08aa, 0x08aa},
+    {1247, 0xccfd, 0x08aa, 0x08aa, 0x08aa},
+    {1534, 0x1d42, 0x1d42, 0x1d04, 0x1d04},
+    {1529, 0x5d65, 0x5d12, 0x5d7e, 0x1d64},
+    {1530, 0x14bf, 0x14bc, 0x1d74, 0x5d74},
+    {1531, 0x14bc, 0x14bc, 0x1d74, 0x5d74},
+    {1532, 0x14bc, 0x14bc, 0x5d43, 0x5d01},
+    {1558, 0x1d12, 0x1d65, 0x5d64, 0x1d7e},
     {1250, 0x8cfd, 0x0cfd, 0x4cfd, 0xccfd},
     {1121, 0x5d62, 0x1d61, 0x1d71, 0x1d71},
     {1229, 0x1d61, 0x1d62, 0x5d71, 0x1d71},
@@ -275,6 +296,33 @@ static void WriteOverworldBlock(const HdTileRegistry *reg, uint16_t *vram, int x
   const HdTileEntry *entry = &reg->entries[slot - 1];
   for (int i = 0; i < 4; i++)
     WriteTilemap(vram, 0, true, true, x + (i & 1), y + (i >> 1), entry->map8_words[i]);
+}
+
+static void TestTurretFlanks(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+  uint16_t *vram = calloc(0x8000, sizeof(uint16_t));
+  assert(vram);
+  for (int side = 0; side < 2; side++) {
+    int flank = side ? 1143 : 1141;
+    WriteOverworldBlock(&reg, vram, 0, 0, flank);
+    for (int bend = 0; bend < 2; bend++) {
+      WriteOverworldBlock(&reg, vram, 0, 62, bend ? (side ? 1183 : 1156) : 1163);
+      for (int j = 0; j < 4; j++) {
+        HdTileMatch match;
+        int x = j & 1, y = j >> 1;
+        assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld,
+            vram, 0, true, true, x, y, vram[y * 32 + x], &match));
+        int expected = bend && x == side ? (side ? 1547 : 1140) : flank;
+        assert(match.slot == HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, expected));
+        assert(match.origin_x == x && match.origin_y == y);
+      }
+    }
+  }
+  free(vram);
+  HdTile_RegistryFree(&reg);
 }
 
 static void TestCliffContinuations(void) {
@@ -1010,15 +1058,44 @@ static void TestCastleLayout(void) {
   for (size_t i = 0; i < sizeof(tile); i += 4)
     memcpy(tile + i, (uint8_t[]){138, 179, 85, 255}, 4);
   uint8_t corner[sizeof(tile)];
-  // Both parapet strokes meet the sill without painting over the moat.
+  uint8_t straight[sizeof(tile)];
+  memset(straight, 200, sizeof(straight));
+  const int shadow_ids[] = {1156, 1157, 1140, 1166};
+  for (size_t i = 0; i < sizeof(shadow_ids) / sizeof(shadow_ids[0]); i++) {
+    memset(corner, 255, sizeof(corner));
+    HdTile_BalanceGround(corner, straight, shadow_ids[i]);
+    int offset = 4 * ((shadow_ids[i] == 1157 ? 63 : 0) * kHdTileSize + 6);
+    assert(corner[offset] == 200 && corner[offset + 3] == 255);
+    assert(corner[offset + 4 * 10] == 255);
+  }
+  // Separately painted rampart blocks must resolve to the same blue
+  // on either side of the join, while the left edge stays shaded.
+  for (size_t i = 0; i < sizeof(corner); i += 4)
+    memcpy(corner + i, (uint8_t[]){39, 110, 128, 255}, 4);
+  HdTile_BalanceGround(corner, NULL, 1135);
+  assert(corner[1] < corner[63 * 4 + 1]);
+  uint8_t edge = corner[63 * 4 + 1];
+  HdTile_BalanceGround(corner, NULL, 1136);
+  assert(abs(corner[1] - edge) <= 3);
+  assert(corner[3] == 255);
+  // The outer stroke must not turn across the top of the parapet.
   for (int side = 0; side < 2; side++) {
+    int u = side ? 61 : 1;
     memset(corner, 255, sizeof(corner));
     HdTile_BalanceGround(corner, NULL, side ? 1183 : 1156);
-    for (int y = 0; y <= 45; y++)
-      assert(corner[4 * (y * kHdTileSize + (side ? 61 : 1))] < 100);
-    for (int x = 12; x < 49; x++)
-      assert(corner[4 * (54 * kHdTileSize + (side ? 63 - x : x))] < 100);
-    assert(corner[4 * (32 * kHdTileSize + (side ? 5 : 58))] == 255);
+    for (int y = 0; y < kHdTileSize; y++)
+      assert(corner[4 * (y * kHdTileSize + u)] < 100);
+    assert(corner[4 * (54 * kHdTileSize + 24)] == 255);
+    memset(corner, 255, sizeof(corner));
+    HdTile_BalanceGround(corner, NULL, side ? 1547 : 1140);
+    for (int y = 0; y <= 34; y++)
+      assert(corner[4 * (y * kHdTileSize + u)] < 100);
+    assert(corner[4 * (35 * kHdTileSize + u)] == 255);
+    memset(corner, 255, sizeof(corner));
+    HdTile_BalanceGround(corner, NULL, side ? 1215 : 1157);
+    assert(corner[4 * (53 * kHdTileSize + u)] == 255);
+    for (int y = 54; y < kHdTileSize; y++)
+      assert(corner[4 * (y * kHdTileSize + u)] < 100);
   }
   memcpy(corner, tile, sizeof(tile));
   HdTile_BalanceGround(corner, NULL, 1221);
@@ -1032,6 +1109,15 @@ static void TestCastleLayout(void) {
   assert(corner[3] && !corner[2 * kHdTileScale * 4 + 3]);
   assert(!corner[4 * (32 * kHdTileSize + 36) + 3]);
   assert(!corner[4 * (60 * kHdTileSize + 4) + 3]);
+  const int border[] = {1238, 1239, 1240, 1243, 1244, 1245, 1246, 1247};
+  for (int i = 0; i < 8; i++) {
+    memcpy(corner, tile, sizeof(tile));
+    HdTile_BalanceGround(corner, NULL, border[i]);
+    int transparent = 0;
+    for (size_t j = 3; j < sizeof(corner); j += 4) transparent += !corner[j];
+    int stone_pixels = (i == 0 || i == 2 || i == 5 || i == 7) ? 44 : 128;
+    assert(transparent == stone_pixels * kHdTileScale * kHdTileScale);
+  }
   HdTile_BalanceGround(tile, NULL, 1548);
   assert(tile[1] < 100 && tile[4 * 32 + 1] == 179);
   assert(tile[4 * 32 * kHdTileSize + 1] == 179);
@@ -1053,6 +1139,7 @@ int main(void) {
   TestGrassAndCanopy();
   TestBankAndBridgeOrientation();
   TestGrassShadowContinuity();
+  TestTurretFlanks();
   TestCliffContinuations();
   TestCroppedShadows();
   TestGroundBalance();

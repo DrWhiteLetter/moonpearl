@@ -492,7 +492,9 @@ static void ComposeFence(uint8_t *rgba, int id) {
       int py = -1;
       if (x >= half) {
         if (id == 669 || id == 266 || id == 1566) py = y;
+        if (id == 935 && y >= half) py = y - half;
       } else {
+        if (id == 935) py = y;
         if ((id == 821 || id == 1566) && y >= half) py = y - half;
         if (id == 1567 && y < half) py = y + half;
       }
@@ -508,25 +510,135 @@ static void ComposeFence(uint8_t *rgba, int id) {
   }
 }
 
+// The blue rampart is normal ground (Map8 0x10f), shaded on its left
+// edge (0x12d). Use one surface across the straight runs and the turns.
+static bool BalanceRampart(uint8_t *pixel, int id, int x, int y) {
+  float distance = 32;
+  switch (id) {
+    case 1135: case 1157: case 1182: distance = x; break;
+    case 1158: distance = hypotf(x, fmaxf(0, 55 - y) * 2); break;
+    case 1161: distance = hypotf(x - 32, fmaxf(0, 55 - y) * 2); break;
+    case 1169: distance = x - 32; break;
+    case 1136: case 1159: case 1160: case 1162: case 1163: case 1164:
+    case 1170: case 1208: case 1209: case 1215: case 1534: break;
+    default: return false;
+  }
+  if (pixel[2] < pixel[0] + 30 || pixel[1] < pixel[0] + 20) return false;
+  float t = ClampF(distance / 32.0f, 0, 1);
+  float shade = 0.78f + 0.22f * t * t * (3 - 2 * t);
+  float grain = ClampF((pixel[1] - 110) * 0.1f, -2, 2);
+  const int floor[] = {39, 110, 128};
+  for (int c = 0; c < 3; c++)
+    pixel[c] = (uint8_t)((floor[c] + grain) * shade + 0.5f);
+  return true;
+}
+
+// Extend the hand-painted brickwork below the cornice. The source
+// strip contains two partial courses, so stagger the joins each row.
+static void ExtendMasonry(uint8_t *rgba, const uint8_t *bricks) {
+  for (int y = 0; y < 46; y++) {
+    int row = (y + 12) / 16;
+    int sy = 48 + (y + 12) % 16;
+    float shade = 1 - 0.10f * y / 46;
+    for (int x = 0; x < kHdTileSize; x++) {
+      int sx = (x + (row & 1) * 32) % kHdTileSize;
+      if (row == 2) sx = kHdTileSize - 1 - sx;
+      uint8_t *dst = rgba + 4 * (y * kHdTileSize + x);
+      const uint8_t *src = bricks + 4 * (sy * kHdTileSize + sx);
+      for (int c = 0; c < 3; c++)
+        dst[c] = (uint8_t)((0.55f * src[c] + 0.45f * dst[c]) * shade + 0.5f);
+    }
+  }
+}
+
+static void ComposeRearParapet(uint8_t *rgba, int id) {
+  for (int y = 0; y < kHdTileSubtileSize; y++) {
+    uint8_t *src = rgba + 4 * kHdTileSize * y;
+    uint8_t *dst = rgba + 4 * kHdTileSize * (kHdTileSize - 1 - y);
+    for (int x = 0; x < kHdTileSize; x++) {
+      float t = ClampF((y + 1) / 24.0f, 0, 1);
+      if (id == 1530) t = fmaxf(t, ClampF(1 - x / 32.0f, 0, 1));
+      for (int c = 0; c < 3; c++) {
+        dst[x * 4 + c] = (uint8_t)(src[x * 4 + c] * 0.75f);
+        src[x * 4 + c] = (uint8_t)(grass[c] * (1 - 0.35f * t));
+      }
+    }
+  }
+}
+
+// The west lip casts its shadow to the right, across several Map16
+// blocks. Sample the painted edge of the straight run up to the mitre.
+static bool UsesRampartShadow(int id) {
+  return id == 1156 || id == 1157 || id == 1140 || id == 1166;
+}
+
+static void ExtendRampartShadow(uint8_t *rgba, const uint8_t *straight, int id) {
+  int first = id == 1157 ? 56 : 0;
+  int end = id == 1166 ? 24 : id == 1140 ? 34 : kHdTileSize;
+  for (int y = first; y < end; y++) {
+    // The corner already contains the shadow where its outline turns.
+    float blend = id == 1166 ? ClampF((end - y) / 18.0f, 0, 1) : 1.0f;
+    for (int x = 0; x < 15; x++) {
+      int i = 4 * (y * kHdTileSize + x);
+      float weight = blend * ClampF((15 - x) / 3.0f, 0, 1);
+      for (int c = 0; c < 3; c++)
+        rgba[i + c] = (uint8_t)(rgba[i + c] + weight * (straight[i + c] - rgba[i + c]) + 0.5f);
+    }
+  }
+}
+
 void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
   static const int water[] = {56, 123, 172};
-  if (id == 266 || id == 669 || id == 821 || id == 1566 || id == 1567)
+  if (id == 266 || id == 669 || id == 821 || id == 935 || id == 1566 || id == 1567)
     ComposeFence(rgba, id);
-  // The two wall blocks under the moat opening have no central bracket.
+  // Align both ends of a tower with the straight run (1102/1181).
+  // Walk outwards so the next source pixel is still untouched.
+  if (id == 1131 || id == 1179 || id == 1139 || id == 1217) {
+    bool west = id == 1131 || id == 1139;
+    bool upper = id == 1131 || id == 1179;
+    for (int d = 0; d < 24; d++) {
+      int y = upper ? kHdTileSize - 1 - d : d;
+      for (int u = 5; u <= 10; u++) {
+        int x = west ? kHdTileSize - 1 - u : u;
+        uint8_t *dst = rgba + 4 * (y * kHdTileSize + x);
+        const uint8_t *src = dst + (west ? -4 : 4);
+        for (int c = 0; c < 3; c++)
+          dst[c] = (src[c] * (24 - d) + dst[c] * d + 12) / 24;
+      }
+    }
+  }
+  if (UsesRampartShadow(id) && bank) {
+    ExtendRampartShadow(rgba, bank, id);
+    bank = NULL;
+  }
+  if (id == 1530 || id == 1531) ComposeRearParapet(rgba, id);
+  if ((id == 1108 || id == 1132 || id == 1180) && bank) {
+    ExtendMasonry(rgba, bank);
+    bank = NULL;
+  }
+  // The two wall blocks under the rampart opening have no central bracket.
   // Continue the plain course of 1116 across both ends of each block.
-  if (id == 1175 || id == 1176) {
+  if (id == 1175 || id == 1176 || id == 1121 || id == 1229) {
     for (int y = 0; y < kHdTileSize / 2; y++) {
       uint8_t *row = rgba + y * kHdTileSize * 4;
       for (int x = 0; x < 12; x++) {
-        memcpy(row + 4 * x, row + 4 * (23 - x), 4);
-        memcpy(row + 4 * (63 - x), row + 4 * (40 + x), 4);
+        if (id != 1121) memcpy(row + 4 * x, row + 4 * (23 - x), 4);
+        if (id != 1229) memcpy(row + 4 * (63 - x), row + 4 * (40 + x), 4);
       }
     }
+  }
+  // The lower half of the descending fence post overlaps the cliff tile.
+  if (id == 1525 && bank) {
+    const int half = kHdTileSubtileSize;
+    for (int y = 0; y < half; y++)
+      memcpy(rgba + 4 * (y * kHdTileSize + half),
+             bank + 4 * ((y + half) * kHdTileSize), 4 * half);
+    bank = NULL;
   }
   // Mirror the west bank fence art (822 and 2818) for the east bank,
   // and the right-hand stone edging (1267) for the left bridge edge.
   // Its Map8 words differ in palette/ground, so auto-flip cannot match it.
-  if (id == 823 || id == 1569 || id == 1549) {
+  if (id == 270 || id == 823 || id == 1569 || id == 1549) {
     for (int y = 0; y < kHdTileSize; y++) {
       uint8_t *row = rgba + y * kHdTileSize * 4;
       for (int x = 0; x < kHdTileSize / 2; x++) {
@@ -560,43 +672,66 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     if (!pixel[3]) continue;
     int x = i % kHdTileSize;
     int y = i / kHdTileSize;
-    // The inner border of the parapet turns at the foot of the moat.
-    // Join the vertical stroke from 1134/1167 to the existing stone sill.
-    if ((id == 1156 && x < 49) || (id == 1183 && x >= 15)) {
-      float u = id == 1156 ? x - 1.5f : 61.25f - x;
-      float v = 54 - y;
-      float dist = fabsf(hypotf(fmaxf(0, 9 - u), fmaxf(0, 9 - v)) - 9);
-      float ink = ClampF(1.55f - dist, 0, 1);
-      const int outline[] = {71, 48, 29};
-      for (int c = 0; c < 3; c++)
-        pixel[c] = (uint8_t)(pixel[c] + ink * (outline[c] - pixel[c]) + 0.5f);
+    // Keep the two outlines independent. The outside edge continues
+    // down to the lower mitre, while the inset starts at the upper sill.
+    if (id == 1156 || id == 1183 || ((id == 1140 || id == 1547) && y <= 34) ||
+        ((id == 1157 || id == 1215) && y >= 54)) {
+      bool left = id == 1156 || id == 1140 || id == 1157;
+      int u = left ? x : kHdTileSize - 1 - x;
+      if (u == 1 || u == 2) memcpy(pixel, (uint8_t[]){71, 48, 29}, 3);
     }
-    // The garden path uses four flips of Map8 0x0cfd. Leave the paving
-    // visible underneath and replace only the grass between the stones.
-    if (id == 1250) {
+    // Expose the original paving through HD grass, including the eight
+    // partial blocks around the bush at the eastern end of the path.
+    if (id == 1250 || (id >= 1238 && id <= 1247 && id != 1241 && id != 1242)) {
+      // Keep tufts from the donor tile from being cut off by a stone.
+      if (id != 1250) {
+        for (int c = 0; c < 3; c++) pixel[c] = (uint8_t)grass[c];
+      }
+      int quadrant = (x >= kHdTileSubtileSize) + 2 * (y >= kHdTileSubtileSize);
+      if (id != 1250) {
+        // Bit order follows Map8: top left, top right, bottom left, bottom right.
+        static const uint8_t paved[] = {8, 12, 4, 0, 0, 10, 5, 2, 3, 1};
+        if (!(paved[id - 1238] & (1u << quadrant))) continue;
+        if (id == 1239 || id == 1243 || id == 1244 || id == 1246) {
+          pixel[3] = 0;  // Full paving stone, Map8 0x0d0e.
+          continue;
+        }
+        quadrant ^= 3;  // Corner stones face the centre of the square.
+      }
       static const uint8_t gaps[] = {0x93, 1, 1, 1, 1, 3, 3, 0xff};
-      int u = x / kHdTileScale, v = y / kHdTileScale;
-      if (v >= 8) u = 15 - u;
-      if ((x >= kHdTileSize / 2) != (y >= kHdTileSize / 2)) v = 15 - v;
-      if (!(gaps[v % 8] & (1 << (u % 8)))) pixel[3] = 0;
+      int u = (x / kHdTileScale) % 8;
+      int v = (y / kHdTileScale) % 8;
+      if (quadrant >= 2) u = 7 - u;
+      if (quadrant == 1 || quadrant == 2) v = 7 - v;
+      if (!(gaps[v] & (1u << u))) pixel[3] = 0;
     }
-    // Turn the two vertical parapets inward at the top of the basin.
-    // The last 16 HD pixels open onto the water in the row below.
-    if ((id == 1208 || id == 1209) && y >= 32) {
-      int edge = id == 1208 ? 63 - x : x;
-      if (y >= 48) {
-        memcpy(pixel, (uint8_t[]){42, 116, 131}, 3);
-      } else if (edge >= 48 - y) {
-        memcpy(pixel, y >= 46 ? (uint8_t[]){55, 45, 37} :
-                      y >= 36 ? (uint8_t[]){196, 179, 149} :
-                      y >= 34 ? (uint8_t[]){96, 76, 56} :
-                                (uint8_t[]){249, 239, 218}, 3);
+    // The straight coping and its two mitred ends share the same bevel.
+    if ((id == 1208 || id == 1209 || id == 1534) && y >= 32) {
+      int edge = id == 1208 ? 63 - x : (id == 1209 ? x : 64);
+      if (y >= 56) {
+        memcpy(pixel, (uint8_t[]){39, 110, 128}, 3);
+      } else if (edge >= 56 - y) {
+        if (y >= 54) memcpy(pixel, (uint8_t[]){55, 45, 37}, 3);
+        else if (y >= 44) memcpy(pixel, (uint8_t[]){202, 180, 138}, 3);
+        else if (y >= 42) memcpy(pixel, (uint8_t[]){96, 76, 56}, 3);
+        else memcpy(pixel, (uint8_t[]){246, 235, 213}, 3);
       }
     }
-    // Continue the shadow on the west side through the lower bend.
-    if (id == 1157 && y < 32 && x < 24 && pixel[2] > pixel[0]) {
-      float factor = 1 - 0.25f * ClampF((24 - x) / 5.0f, 0, 1);
-      for (int c = 0; c < 3; c++) pixel[c] = (uint8_t)(pixel[c] * factor);
+    if (BalanceRampart(pixel, id, x, y)) continue;
+    // The opening ends on a narrow row of capstones above the front wall.
+    if ((id == 1175 || id == 1176) && y < 12 && (id == 1175 ? x >= 32 : x < 32)) {
+      int seam = x % 16;
+      int delta = seam == 0 || y == 0 ? -65 : seam == 1 || y == 1 ? 12 : 0;
+      pixel[0] = 220 + delta;
+      pixel[1] = 200 + delta;
+      pixel[2] = 164 + delta;
+    }
+
+    // Carry the brick colour to the edges of the sloping faces.
+    if ((id == 1131 || id == 1179 || id == 1122 || id == 1218) &&
+        pixel[1] > pixel[0] && pixel[1] > 100) {
+      pixel[0] = (uint8_t)ClampF(pixel[1] + 14, 0, 255);
+      pixel[2] = pixel[1] - 35;
     }
     // Remove grass colour bleeding into the stone above the plinth.
     if (y >= 30 && y < 46 && pixel[1] > pixel[0] - 6 &&
@@ -630,7 +765,11 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     // Replace sky-facing grass above the riverbank crown with the bank.
     if (bank && !inside_crown[x]) {
       float background = GroundWeight(pixel, grass, 22, 46);
-      // Stop at the first outline so green highlights inside the crown survive.
+      if (id >= 929 && id <= 932) {
+        // The bright fringe above this crown belongs to the old meadow.
+        // Follow the darker outline to keep the highlights inside the leaves.
+        background = (pixel[0] < 115 && pixel[1] < 150) ? 0.0f : 1.0f;
+      }
       if (background == 0.0f) inside_crown[x] = true;
       for (int c = 0; c < 3; c++)
         pixel[c] = (uint8_t)(pixel[c] + background * (bank[i * 4 + c] - pixel[c]) + 0.5f);
@@ -984,6 +1123,16 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
         out_match->origin_y = (uint8_t)(ty & 1);
         const HdTileEntry *entry = &reg->entries[out_match->slot - 1];
         int id = entry->map16_count ? entry->map16_ids[0] : -1;
+        // A turret flank also occurs in the middle of a straight wall.
+        // Only the outside half under a return carries the vertical edge.
+        if (!out_match->flags && ((id == 1141 && !(tx & 1)) || (id == 1143 && (tx & 1)))) {
+          int inner_x = id == 1141 ? ox + 1 : ox;
+          uint16_t above = ReadTilemapWord(vram, tilemap_adr, wider, higher, inner_x, oy - 1);
+          if (above == (id == 1141 ? 0x9d03 : 0xdd03)) {
+            uint16_t slot = HdTile_LookupByMap16(reg, scene, id == 1141 ? 1140 : 1547);
+            if (slot) out_match->slot = slot;
+          }
+        }
         if (id == 52 || id == 158 || id == 380) {
           int above = CliffNeighbor(reg, vram, tilemap_adr, wider, higher, ox, oy - 2);
           if (above == 629) out_match->flags |= kHdTileFlag_CliffLeft;
@@ -2313,6 +2462,21 @@ static const char kTileFsEs[] =
     "  FragColor = vec4(rgb, color.a);\n"
     "}\n";
 
+static uint8_t *LoadCompanionTile(int target, int source) {
+  uint16_t slot = HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, source);
+  if (!slot || !HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, target))
+    return NULL;
+  char path[kHdTileMaxPathLen + 16];
+  snprintf(path, sizeof(path), "hd-pack/%s", g_reg.entries[slot - 1].file);
+  int w, h;
+  uint8_t *pixels = stbi_load(path, &w, &h, NULL, 4);
+  if (pixels && (w != kHdTileSize || h != kHdTileSize)) {
+    stbi_image_free(pixels);
+    return NULL;
+  }
+  return pixels;
+}
+
 void HdTile_GlInit(bool opengl_es) {
   HdTile_GlDestroy();
   g_tile_gl.opengl_es = opengl_es;
@@ -2365,19 +2529,10 @@ void HdTile_GlInit(bool opengl_es) {
     return;
   }
 
-  // The riverbank crowns share the same cliff backing (Map16 563).
-  uint8_t *bank = NULL;
-  uint16_t bank_slot = HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, 563);
-  if (bank_slot && HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, 929)) {
-    char path[kHdTileMaxPathLen + 16];
-    snprintf(path, sizeof(path), "hd-pack/%s", g_reg.entries[bank_slot - 1].file);
-    int w, h;
-    bank = stbi_load(path, &w, &h, NULL, 4);
-    if (bank && (w != kHdTileSize || h != kHdTileSize)) {
-      stbi_image_free(bank);
-      bank = NULL;
-    }
-  }
+  uint8_t *bank = LoadCompanionTile(929, 563);
+  uint8_t *bricks = LoadCompanionTile(1108, 1174);
+  uint8_t *rampart = LoadCompanionTile(1156, 1134);
+  uint8_t *post = LoadCompanionTile(1525, 264);
 
   bool load_ok = true;
   // The repeated three-tile crowns use 17/18/19 directly above 1/2/0.
@@ -2405,7 +2560,11 @@ void HdTile_GlInit(bool opengl_es) {
       if (e->scene_group == kHdScene_OverworldLightWorld) {
         const bool canopy = strncmp(e->id, "ow_bank_canopy_", 15) == 0;
         int id = e->map16_count ? e->map16_ids[0] : -1;
-        HdTile_BalanceGround(pix, canopy ? bank : NULL, id);
+        const uint8_t *companion = canopy ? bank : NULL;
+        if (UsesRampartShadow(id)) companion = rampart;
+        if (id == 1525) companion = post;
+        if (id == 1108 || id == 1132 || id == 1180) companion = bricks;
+        HdTile_BalanceGround(pix, companion, id);
         if (fcount == 1) {
           uint8_t *cell = atlas_rgba + 4 * kHdTileAtlasStride *
               ((cur_slot / cols) * atlas_w + cur_slot % cols);
@@ -2438,6 +2597,9 @@ void HdTile_GlInit(bool opengl_es) {
     m2[2] = 0;
     m2[3] = 0;
   }
+  stbi_image_free(rampart);
+  stbi_image_free(bricks);
+  stbi_image_free(post);
   stbi_image_free(bank);
   if (!load_ok) {
     free(atlas_rgba);
