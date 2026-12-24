@@ -101,7 +101,7 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertTrue(res.ok, f"Bundled pilot pack failed: {res.errors}")
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
-        self.assertEqual(res.terrain_tile_count, 1453)
+        self.assertEqual(res.terrain_tile_count, 1482)
         self.assertEqual(res.sprite_sheet_count, 13)
         self.assertEqual(res.alpha_metrics["hud_items"]["halo_pixels"], 0)
         self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
@@ -245,6 +245,20 @@ class TestHdValidatePack(unittest.TestCase):
             res = validator.validate_pack(root)
             self.assertFalse(res.ok)
             self.assertTrue(any("max_total_decoded_bytes" in e for e in res.errors))
+
+    def test_too_many_terrain_tiles_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = build_valid_pack(root)
+            limit = validator.HARD_MAX_TERRAIN_TILES
+            header = (SCRIPTS_DIR.parent / "app/src/main/cpp/hd_tile_layer.h").read_text(encoding="utf-8")
+            self.assertIn(f"kHdTileMaxEntries = {limit},", header)
+            # Invalid entries are cheap: only the count matters here.
+            manifest["terrain_tiles"] = [None] * (limit + 1)
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertFalse(res.ok)
+            self.assertTrue(any("exceed the limit of" in e for e in res.errors))
 
     def test_opaque_terrain_transparent_hole_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

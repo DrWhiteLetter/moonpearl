@@ -803,6 +803,15 @@ static bool IsPrebalanced(int id) {
       id == 763 || id == 767 || id == 768 || id == 769 || id == 772 ||
       (id >= 804 && id <= 806))
     return true;
+  // Dry meadow of area 15 on one ground tone, with its cliffs and stairs.
+  if ((id >= 737 && id <= 739) || (id >= 741 && id <= 744) ||
+      id == 748 || id == 749 || id == 750 || (id >= 753 && id <= 757) ||
+      id == 764 || id == 765 || id == 770 || id == 771 ||
+      (id >= 773 && id <= 775) || id == 780 || (id >= 789 && id <= 796) ||
+      (id >= 798 && id <= 803) || id == 810 || id == 230 || id == 371 ||
+      id == 388 || id == 389 || id == 546 || id == 724 || id == 725 ||
+      id == 732 || id == 734)
+    return true;
   switch (id) {
     // Grass banks around shallow water.
     case 712: case 713: case 723: case 731: case 745: case 746: case 747: case 752:
@@ -1598,6 +1607,12 @@ void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
   if (out_rows) *out_rows = rows;
   if (out_w) *out_w = cols * stride;
   if (out_h) *out_h = rows * stride;
+}
+
+bool HdTile_FitsTextureLimit(int atlas_w, int atlas_h, int entry_count,
+                             int gl_max_texture_size) {
+  return atlas_w <= gl_max_texture_size && atlas_h <= gl_max_texture_size &&
+         entry_count <= gl_max_texture_size;
 }
 
 void HdTile_ComputeAtlasUv(int slot_0based, int atlas_cols,
@@ -2795,6 +2810,18 @@ void HdTile_GlInit(bool opengl_es) {
   if (cols <= 0 || rows <= 0 || atlas_w > g_reg.max_atlas_dim || atlas_h > g_reg.max_atlas_dim) {
     HD_TILE_LOGW("HD tile atlas %dx%d exceeds max_atlas_dimension %d",
                  atlas_w, atlas_h, g_reg.max_atlas_dim);
+    HdTile_RegistryFree(&g_reg);
+    g_reg_loaded = false;
+    return;
+  }
+
+  // OpenGL ES 3.0 only guarantees 2048. Keep the stock graphics on GPUs that
+  // cannot hold the atlas instead of drawing from an incomplete texture.
+  GLint gl_max = 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gl_max);
+  if (!HdTile_FitsTextureLimit(atlas_w, atlas_h, g_reg.entry_count, gl_max)) {
+    HD_TILE_LOGW("HD tile atlas %dx%d (%d tiles) exceeds GL_MAX_TEXTURE_SIZE %d (falling back to stock)",
+                 atlas_w, atlas_h, g_reg.entry_count, (int)gl_max);
     HdTile_RegistryFree(&g_reg);
     g_reg_loaded = false;
     return;

@@ -17,7 +17,7 @@ enum {
   kHdTileAtlasStride = kHdTileSize + kHdTileAtlasGutter * 2,  // 66
   kHdTileMaxAtlasDim = 4096,
   kHdTileMaxDecodedBytes = 64 * 1024 * 1024,
-  kHdTileMaxEntries = 2048,
+  kHdTileMaxEntries = 3072,
   kHdTileMaxMap16Ids = 8,
   kHdTileMaxAnimFrames = 8,
   kHdTileMaxAnimPeriod = 255,
@@ -251,6 +251,9 @@ bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
 void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
                              int max_atlas_dim, int *out_cols, int *out_rows,
                              int *out_w, int *out_h);
+// Whether the GPU can hold the atlas and the per-tile metadata row.
+bool HdTile_FitsTextureLimit(int atlas_w, int atlas_h, int entry_count,
+                             int gl_max_texture_size);
 void HdTile_ComputeAtlasUv(int slot_0based, int atlas_cols,
                            int atlas_w, int atlas_h,
                            float local_x, float local_y,

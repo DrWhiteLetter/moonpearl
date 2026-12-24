@@ -27,6 +27,7 @@ REQUIRED_TILE_SIZE = 64
 REQUIRED_SUBTILE_SIZE = 32
 HARD_MAX_ATLAS_DIMENSION = 4096
 HARD_MAX_DECODED_BYTES = 64 * 1024 * 1024  # 64 MiB safety ceiling
+HARD_MAX_TERRAIN_TILES = 3072  # kHdTileMaxEntries in hd_tile_layer.h
 
 DEFAULT_MAX_SEAM_DELTA = 12.0
 DEFAULT_MAX_HALO_PIXELS = 0
@@ -316,6 +317,10 @@ def validate_pack(
     if not isinstance(terrain_tiles, list):
         result.errors.append("terrain_tiles must be a JSON array")
         terrain_tiles = []
+    if len(terrain_tiles) > HARD_MAX_TERRAIN_TILES:
+        result.errors.append(
+            f"{len(terrain_tiles)} terrain_tiles exceed the limit of {HARD_MAX_TERRAIN_TILES}"
+        )
     if not isinstance(sprites, list):
         result.errors.append("sprites must be a JSON array")
         sprites = []

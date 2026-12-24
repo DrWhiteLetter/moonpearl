@@ -1305,8 +1305,8 @@ static void TestShallowWater(void) {
   // ... while dark pebbles keep their contrast, and finished banks and depth
   // edges stay as drawn, like the boulders, the ruin and the river.
   static const int ids[] = {730, 710, 751, 723, 899, 2970, 2953, 3085, 3070,
-                            695, 718, 767, 777, 787, 806};
-  for (int i = 0; i < 15; i++) {
+                            695, 718, 767, 777, 787, 806, 725, 742, 749, 794};
+  for (int i = 0; i < 19; i++) {
     for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
       memcpy(tile + 4 * p, (uint8_t[]){35, 80, 130, 255}, 4);
     HdTile_BalanceGround(tile, NULL, ids[i]);
@@ -1330,7 +1330,37 @@ static void TestShallowWater(void) {
   free(tile);
 }
 
+static void TestPackLimits(void) {
+  // An atlas or metadata row beyond the GPU limit keeps the stock graphics.
+  assert(HdTile_FitsTextureLimit(2640, 2574, 1482, 4096));
+  assert(HdTile_FitsTextureLimit(4096, 4096, 4096, 4096));
+  assert(!HdTile_FitsTextureLimit(2640, 1980, 1482, 2048));
+  assert(!HdTile_FitsTextureLimit(1980, 2640, 1482, 2048));
+  assert(!HdTile_FitsTextureLimit(1980, 1980, 2049, 2048));
+  assert(!HdTile_FitsTextureLimit(66, 66, 1, 0));
+
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  HdTileEntry e = {.scene_group = kHdScene_OverworldLightWorld, .map16_count = 1};
+  snprintf(e.file, sizeof(e.file), "tiles/a.png");
+  for (int i = 0; i <= kHdTileMaxEntries; i++) {
+    snprintf(e.id, sizeof(e.id), "t%d", i);
+    e.map16_ids[0] = (uint16_t)i;
+    for (int q = 0; q < 4; q++) e.map8_words[q] = (uint16_t)i;
+    assert(HdTile_RegistryAddTile(&reg, &e) == (i < kHdTileMaxEntries));
+  }
+  assert(reg.entry_count == 3072);
+  for (int i = 0; i < kHdTileMaxEntries; i += 511)
+    assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, i) == i + 1);
+  uint16_t slot = 0;
+  uint8_t lx = 0, ly = 0, flags = 0;
+  HdTile_UnpackProvenance(HdTile_PackProvenance(kHdTileMaxEntries, 3, 4, 0), &slot, &lx, &ly, &flags);
+  assert(slot == kHdTileMaxEntries);
+  HdTile_RegistryFree(&reg);
+}
+
 int main(void) {
+  TestPackLimits();
   TestCastleLayout();
   TestTerrainEdges();
   TestCrownSeam();
