@@ -96,6 +96,46 @@ static void TestLoadBundledManifestAndLookups(void) {
     {1531, 0x14bc, 0x14bc, 0x1d74, 0x5d74},
     {1532, 0x14bc, 0x14bc, 0x5d43, 0x5d01},
     {1558, 0x1d12, 0x1d65, 0x5d64, 0x1d7e},
+    {1107, 0x1d20, 0x1d71, 0x1d34, 0x1d31},
+    {1115, 0x1d6f, 0x1d62, 0x1d70, 0x1d71},
+    {1124, 0x1d42, 0x1d20, 0x1d42, 0x1d34},
+    {1149, 0x1d20, 0x1d71, 0x1d7a, 0x1d31},
+    {1234, 0x1d71, 0x5d20, 0x5d31, 0x5d7a},
+    {1535, 0x5d7e, 0x3d64, 0x1d42, 0x3d42},
+    {1536, 0x3d44, 0x3d47, 0x3d42, 0x3d42},
+    {1537, 0x3d3d, 0x3d3d, 0x3d1d, 0x3d1d},
+    {1538, 0x1d42, 0x3d42, 0x5d73, 0x3d52},
+    {1539, 0x3d42, 0x3d42, 0x3d52, 0x3d41},
+    {1540, 0x3d1d, 0x3d1d, 0x3d7c, 0x7d7c},
+    {1542, 0x5d7f, 0x3d61, 0x5d65, 0x5d75},
+    {1543, 0x3d61, 0x3d46, 0x1d71, 0x1d72},
+    {1544, 0x3d7d, 0x7d7d, 0x3945, 0x7945},
+    {1545, 0x1d71, 0x1d25, 0x1d31, 0x1d78},
+    {1546, 0x1955, 0x5955, 0x1935, 0x5935},
+    {1550, 0x1d22, 0x5d22, 0x1d14, 0x5d14},
+    {1552, 0x1d14, 0x5d14, 0x1d14, 0x5d14},
+    {1555, 0x1d24, 0x5d24, 0x1d32, 0x5d32},
+    {1559, 0x7d47, 0x3d44, 0x3d42, 0x3d42},
+    {1560, 0x7d64, 0x1d7e, 0x3d42, 0x1d42},
+    {1561, 0x3d42, 0x3d42, 0x7d41, 0x7d52},
+    {1562, 0x3d42, 0x1d42, 0x7d52, 0x1d73},
+    {1563, 0x7d46, 0x7d61, 0x5d72, 0x1d71},
+    {1564, 0x7d61, 0x1d7f, 0x1d75, 0x1d65},
+    {1565, 0x5d25, 0x1d71, 0x5d78, 0x1d31},
+    {3518, 0x0d1e, 0x090c, 0x4d1e, 0x090c},
+    {3519, 0x090c, 0x090c, 0x090c, 0x090c},
+    {3520, 0x090c, 0x4d1e, 0x090c, 0x0d1e},
+    {3521, 0x3d7d, 0x7d7d, 0x4d1e, 0x090c},
+    {3522, 0x3d7d, 0x7d7d, 0x090c, 0x090c},
+    {3523, 0x3d7d, 0x7d7d, 0x090c, 0x0d1e},
+    {1137, 0x190f, 0x1d18, 0x190f, 0x1d28},
+    {1138, 0x5d18, 0x190f, 0x5d28, 0x190f},
+    {1153, 0x190f, 0x1d19, 0x190f, 0x1d28},
+    {1155, 0x5d19, 0x190f, 0x5d28, 0x190f},
+    {1232, 0x3d42, 0x1d42, 0x3d52, 0x1d52},
+    {1233, 0x1d42, 0x1d42, 0x1d52, 0x5d52},
+    {1222, 0x5d20, 0x1d42, 0x5d34, 0x1d42},
+    {1227, 0x5d62, 0x5d6f, 0x1d71, 0x5d70},
     {1250, 0x8cfd, 0x0cfd, 0x4cfd, 0xccfd},
     {1121, 0x5d62, 0x1d61, 0x1d71, 0x1d71},
     {1229, 0x1d61, 0x1d62, 0x5d71, 0x1d71},
@@ -323,6 +363,77 @@ static void TestTurretFlanks(void) {
   }
   free(vram);
   HdTile_RegistryFree(&reg);
+}
+
+static void TestParapetEnds(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+  uint16_t *vram = calloc(0x8000, sizeof(uint16_t));
+  assert(vram);
+  // Wall block, block below, expected block. Elsewhere nothing changes.
+  static const int cases[][3] = {
+    {1111, 1117, 1184}, {1112, 1117, 1184}, {1111, 1120, 1253}, {1112, 1120, 1253},
+    {1111, 1116, 1111}, {1112, 1118, 1112}, {1112, 1119, 1112}, {1232, 1120, 1232},
+    // The basin shadow ends above open floor and continues below a coping.
+    {1135, 1136, 4135}, {1135, 1135, 1135}, {1135, 1182, 1135},
+    {1208, 1135, 4208}, {1208, 1136, 1208}, {1534, 1135, 4534}, {1534, 1136, 1534},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    // The second position reads the lower block across the tilemap wrap.
+    for (int row = 0; row <= 62; row += 62) {
+      WriteOverworldBlock(&reg, vram, 0, row, cases[i][0]);
+      WriteOverworldBlock(&reg, vram, 0, (row + 2) & 63, cases[i][1]);
+      for (int j = 0; j < 4; j++) {
+        HdTileMatch match;
+        const uint16_t *words = reg.entries[HdTile_LookupByMap16(&reg,
+            kHdScene_OverworldLightWorld, cases[i][0]) - 1].map8_words;
+        assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld,
+            vram, 0, true, true, j & 1, row + (j >> 1), words[j], &match));
+        assert(match.slot == HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, cases[i][2]));
+        assert(match.origin_x == (j & 1) && match.origin_y == (j >> 1));
+      }
+    }
+  }
+  free(vram);
+  HdTile_RegistryFree(&reg);
+}
+
+static void TestWallEdges(void) {
+  const int row = 4 * kHdTileSize;
+  uint8_t *tile = malloc(kHdTileSize * row);
+  uint8_t *open = malloc(kHdTileSize * row);
+  assert(tile && open);
+  // Shadow on the basin floor: full on top, gone at the open lower edge.
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++) {
+    memcpy(tile + 4 * i, (uint8_t[]){39, 110, 128, 255}, 4);
+    memcpy(open + 4 * i, tile + 4 * i, 4);
+  }
+  HdTile_BalanceGround(tile, NULL, 1135);
+  HdTile_BalanceGround(open, NULL, 4135);
+  assert(!memcmp(tile, open, 16 * row));
+  assert(tile[63 * row + 1] < 90);
+  assert(open[63 * row + 1] >= 109);
+  assert(!memcmp(open + 63 * row, open + 63 * row + 4 * 63, 3));
+  // Outer corner: the shadow beside the wall (240) meets the turn (1025).
+  static const uint8_t meadow[] = {138, 179, 85, 255};
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++) {
+    memcpy(tile + 4 * i, meadow, 4);
+    memcpy(open + 4 * i, meadow, 4);
+  }
+  HdTile_BalanceGround(tile, NULL, 240);
+  HdTile_BalanceGround(open, NULL, 1025);
+  for (int x = 0; x < kHdTileSize; x++)
+    for (int c = 0; c < 3; c++)
+      assert(abs(tile[4 * x + c] - open[63 * row + 4 * x + c]) <= 3);
+  // The coping at the opening (1161) moves up by two pixels.
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++)
+    memset(tile + 4 * i, i / kHdTileSize == 34 ? 40 : 200, 3);
+  HdTile_BalanceGround(tile, NULL, 1161);
+  assert(tile[32 * row] == 40 && tile[34 * row] == 200);
+  free(tile);
+  free(open);
 }
 
 static void TestCliffContinuations(void) {
@@ -1118,6 +1229,44 @@ static void TestCastleLayout(void) {
     int stone_pixels = (i == 0 || i == 2 || i == 5 || i == 7) ? 44 : 128;
     assert(transparent == stone_pixels * kHdTileScale * kHdTileScale);
   }
+  // The basin corners continue the straight wall and mitre into the coping.
+  memset(corner, 200, sizeof(corner));
+  memset(straight, 90, sizeof(straight));
+  for (int side = 0; side < 2; side++) {
+    memset(corner, 200, sizeof(corner));
+    HdTile_BalanceGround(corner, straight, side ? 1210 : 1207);
+    const int edge = side ? 0 : kHdTileSize - 1;
+    const int cap = side ? 14 : kHdTileSize - 15;
+    assert(corner[4 * (42 * kHdTileSize + edge)] == 96);
+    assert(abs(corner[4 * (48 * kHdTileSize + edge)] - 208) <= 2);
+    assert(corner[4 * (54 * kHdTileSize + edge)] == 55);
+    assert(corner[4 * (50 * kHdTileSize + cap)] == 90);
+    assert(corner[4 * (63 * kHdTileSize + edge)] == 90);
+  }
+  // Emblem paint sits on the plain rampart floor and keeps its ink.
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++)
+    memcpy(corner + 4 * i, i & 1 ? (uint8_t[]){47, 119, 146, 255} : (uint8_t[]){30, 40, 50, 255}, 4);
+  HdTile_BalanceGround(corner, NULL, 1165);
+  assert(corner[0] == 30 && corner[1] == 44 && corner[2] == 52);
+  assert(corner[4] == 40 && corner[5] == 111 && corner[6] == 129);
+  // Both inner outlines meet the block below two pixels further in.
+  for (int side = 0; side < 2; side++) {
+    const int from = side ? 6 : 57, to = side ? 8 : 55;
+    memset(corner, 200, sizeof(corner));
+    for (int y = 0; y < kHdTileSize; y++) memset(corner + 4 * (y * kHdTileSize + from), 40, 3);
+    HdTile_BalanceGround(corner, NULL, side ? 1218 : 1166);
+    assert(corner[4 * (20 * kHdTileSize + from)] < 80);
+    assert(corner[4 * (63 * kHdTileSize + to)] < 80);
+    assert(corner[4 * (63 * kHdTileSize + from)] > 150);
+  }
+  // Prebalanced rampart corners pass through unchanged.
+  memset(corner, 150, sizeof(corner));
+  memcpy(straight, corner, sizeof(corner));
+  static const int prebalanced[] = {1115, 1137, 1232, 1535, 1540, 1546, 1552, 1565, 3518, 3523};
+  for (size_t i = 0; i < sizeof(prebalanced) / sizeof(prebalanced[0]); i++) {
+    HdTile_BalanceGround(corner, NULL, prebalanced[i]);
+    assert(!memcmp(corner, straight, sizeof(corner)));
+  }
   HdTile_BalanceGround(tile, NULL, 1548);
   assert(tile[1] < 100 && tile[4 * 32 + 1] == 179);
   assert(tile[4 * 32 * kHdTileSize + 1] == 179);
@@ -1140,6 +1289,8 @@ int main(void) {
   TestBankAndBridgeOrientation();
   TestGrassShadowContinuity();
   TestTurretFlanks();
+  TestParapetEnds();
+  TestWallEdges();
   TestCliffContinuations();
   TestCroppedShadows();
   TestGroundBalance();
