@@ -801,7 +801,7 @@ static bool IsPrebalanced(int id) {
       (id >= 714 && id <= 716) || (id >= 776 && id <= 779) ||
       (id >= 781 && id <= 788) || id == 797 || id == 718 || id == 762 ||
       id == 763 || id == 767 || id == 768 || id == 769 || id == 772 ||
-      (id >= 804 && id <= 806))
+      (id >= 804 && id <= 808) || id == 928 || id == 933 || id == 1697)
     return true;
   // Dry meadow of area 15 on one ground tone, with its cliffs and stairs.
   if ((id >= 737 && id <= 739) || (id >= 741 && id <= 744) ||
@@ -810,7 +810,13 @@ static bool IsPrebalanced(int id) {
       (id >= 773 && id <= 775) || id == 780 || (id >= 789 && id <= 796) ||
       (id >= 798 && id <= 803) || id == 810 || id == 230 || id == 371 ||
       id == 388 || id == 389 || id == 546 || id == 724 || id == 725 ||
-      id == 732 || id == 734)
+      id == 732 || id == 734 || id == 1932 || id == 1933 ||
+      (id >= 3040 && id <= 3042))
+    return true;
+  // Cliff tops, slopes and their end pieces, built from finished cliffs.
+  if (id == 265 || id == 268 || id == 549 || (id >= 1358 && id <= 1360) ||
+      id == 1387 || (id >= 1840 && id <= 1843) || (id >= 1872 && id <= 1874) ||
+      id == 1917 || id == 1918)
     return true;
   switch (id) {
     // Grass banks around shallow water.

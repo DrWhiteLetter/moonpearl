@@ -43,5 +43,5 @@ Die Kacheln stehen in `IsPrebalanced` (`hd_tile_layer.c`), damit die Farbkorrekt
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
 | Kleiner achteckiger Block in 51 und 60 | Vorhandene HD-Kacheln, kräftigeres Türkis als Statuen und Felsen. | Bestand, bei Bedarf farblich angleichen. |
-| Fels in 55, echtes Gerät | Nur in der PNG-Vorschau beziehungsweise nicht geprüft. | Offen, kein bekannter Fehler. |
+| Fels in 55 | In `restgebiete-qa` im Spiel geprüft. | Erledigt. Echtes Gerät weiterhin offen. |
 | Trockenes Gras in 60 | Einzelne klassische Kacheln als dunklere Quadrate. | Außerhalb des Umfangs, eigene Charge. |

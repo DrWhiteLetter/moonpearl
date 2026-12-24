@@ -1,9 +1,9 @@
 # HD-Kachelcharge Trockene Wiese in Gebiet 15
 
 - **Ziel und Umfang** – Die letzten 47 klassischen Blöcke (28 IDs) in Gebiet 15 der Lichtwelt: Ränder der trockenen Wiese, Holztreppe und Klippenstücke. Dazu ein gemeinsamer Ton für die vorhandenen Wiesenkacheln, das Ostufer 724, 725 und zwei auffällige Nachbarn (371, 732).
-- **Revision** – `rev-01`, nicht committet, baut auf `a5a1527` auf. Belege unter `build/hd-batches/wiese-15/rev-01/`, Paket unter `app/src/main/assets/hd-pack/`.
+- **Revision** – `rev-01`, committet in `6aede31`. Belege unter `build/hd-batches/wiese-15/rev-01/`, Paket unter `app/src/main/assets/hd-pack/`.
 - **Status** – abgenommen
-- **Nächster Schritt** – Keiner in dieser Charge. Änderungen committen, sobald gewünscht. Restpunkte stehen unten.
+- **Nächster Schritt** – Keiner in dieser Charge. Restpunkte stehen unten.
 
 ## Eingaben und Ausgabe
 
@@ -50,7 +50,7 @@
 
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
-| Wiese in 23, 30, 60, 63 | Nur als PNG-Vorschau geprüft. Wiesenkacheln außerhalb dieser Charge weichen dort noch leicht im Ton ab. | Bei den Chargen dieser Gebiete angleichen. |
+| Wiese in 23, 30, 60, 63 | Nur als PNG-Vorschau geprüft. Wiesenkacheln außerhalb dieser Charge weichen dort noch leicht im Ton ab. | Im Spiel geprüft in `restgebiete-qa`, dort stehen die offenen Punkte. |
 | Gebiete 23 und 30 | Exporter kennt ihre Zusatzblätter (Themen 41 und 37) nicht. | Vor einer Charge `K_AUX_TILESETS` in `scripts/hd_export_assets.py` ergänzen. |
 | Speichergrenze des Pakets | War mit 32 MiB fast erreicht, dazu höchstens 2.048 Einträge. | Auf 48 MiB und 3.072 Einträge angehoben, Belege unter `build/hd-limits/`. Es ist Platz für 1.266 weitere Kachelbilder. |
 | Echtes Gerät | Nicht getestet. | Offen, kein bekannter Fehler. |

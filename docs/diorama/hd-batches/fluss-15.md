@@ -52,5 +52,5 @@
 |---|---|---|
 | Ostufer 724, 725 | Dunkler Uferstreifen beginnt unter 718 mit sichtbarer Kante. | In der Charge `wiese-15` behoben. |
 | Übrige 47 Blöcke in 15 | Trockene Wiese, Treppe, Klippenstücke noch klassisch, Wiese mit sichtbaren Quadraten. | In der Charge `wiese-15` ergänzt. |
-| Andere Gebiete, echtes Gerät | 718 und 804–806 kommen in vielen Gebieten vor, im Spiel nur in 15 und kurz in 23 gesehen. Kein Gerät getestet. | Offen, kein bekannter Fehler. |
+| Andere Gebiete, echtes Gerät | 718 und 804–806 kommen in vielen Gebieten vor, 804–808 zeigten in 55 dunkle Flecken mit Blockkanten. Kein Gerät getestet. | Behoben als R1 in `restgebiete-qa` `rev-02`. |
 | Emulator | Beim Start ohne `-gpu host` rechnet er in Software und erreicht etwa 5 Bilder/s, auch mit Preview 32. | AVD mit `-gpu host` starten, dann 59–60 Bilder/s. |

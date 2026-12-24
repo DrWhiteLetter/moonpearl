@@ -64,4 +64,4 @@ Geprüft mit `rev-02/Moon-Pearl-HD-0.3.0-hd.preview.31.apk` (Versionscode 355).
 | Tiefes Wasser 717 | Das Glanzmuster des Shaders endete an den Blockkanten und zeigte ein Punktraster. | In `rev-02` behoben. |
 | Ruine in 59, Felsen in 51, 52 und 60 | Noch klassische Kacheln mit dunkelgrünem Rand. | In der Charge `ruine-felsen` ergänzt. |
 | Gebiet 15 | Ufer und Flachwasser nur in der PNG-Vorschau geprüft. Wasserfall, Steine und einige Uferstücke sind noch klassisch. | Im Spiel prüfen, sobald die Flusskacheln an der Reihe sind. |
-| Kleiner Teich in 60, echtes Gerät | Im Spiel nicht geprüft. | Offen, kein bekannter Fehler. |
+| Kleiner Teich in 60 | In `restgebiete-qa` im Spiel geprüft. | Erledigt. Echtes Gerät weiterhin offen. |

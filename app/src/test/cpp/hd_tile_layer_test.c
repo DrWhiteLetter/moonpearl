@@ -1305,8 +1305,9 @@ static void TestShallowWater(void) {
   // ... while dark pebbles keep their contrast, and finished banks and depth
   // edges stay as drawn, like the boulders, the ruin and the river.
   static const int ids[] = {730, 710, 751, 723, 899, 2970, 2953, 3085, 3070,
-                            695, 718, 767, 777, 787, 806, 725, 742, 749, 794};
-  for (int i = 0; i < 19; i++) {
+                            695, 718, 767, 777, 787, 806, 807, 928, 725, 742, 749, 794, 1933, 3041,
+                            265, 1359, 1873};
+  for (int i = 0; i < 26; i++) {
     for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
       memcpy(tile + 4 * p, (uint8_t[]){35, 80, 130, 255}, 4);
     HdTile_BalanceGround(tile, NULL, ids[i]);
