@@ -31,6 +31,8 @@ Ausgangspunkt ist **Moon Pearl Diorama 0.3.0-hd.diorama-preview**. Ziel ist das 
 
 ## 4. Asset-Export & Tile-Katalog aus `zelda3_assets.dat`
 
+[HD-Kachelworkflow für neue Chargen und KI-Wechsel](HD-Kachelworkflow.md)
+
 Ziel ist eine reproduzierbare Arbeitsgrundlage: Statt fertige Szenenbilder zu zerschneiden, werden die echten SNES-Kacheln (`kBgGfx`, `kMap16ToMap8`), Link-Frames, Sprite-Sheets (`kSprGfx`) und HUD-/Schriftdaten mit ihren aktiven Paletten als saubere RGBA-PNGs im `4×`-Raster (`32×32` pro `8×8`-Tile bzw. `64×64` pro `16×16`-Block) samt JSON-Index exportierbar und prüfbar gemacht.
 
 - [x] Einen reproduzierbaren Python-Exporter für `zelda3_assets.dat` entwickeln, der Hintergrund-Tilesets (`kBgGfx`, `kMap16ToMap8`), Links Sprite-Sheet, die häufigsten Gegner-/Prop-Sheets (`kSprGfx`) sowie HUD-Icons und Dialogschrift (DE/EN) mit Szenenpaletten in 1× und als bearbeitbare 4×-Rastervorlagen (PNG + JSON-Metadaten) ausgibt und die Export-Pfade dokumentiert. (Sol, mittel) <!-- hd:tiles-extract build -->
