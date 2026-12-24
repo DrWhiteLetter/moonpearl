@@ -131,7 +131,8 @@ class HdPackTest {
         assertNotNull(pack.terrainById("dungeon_switch_down"))
         val water = pack.terrainById("ow_water")
         assertNotNull(water)
-        assertEquals("water", water!!.animKind)
+        // No per-block glint: it would outline the animated blocks.
+        assertEquals("none", water!!.animKind)
         assertEquals(16, water.animPeriod)
         assertEquals(4, water.frames.size)
         val torch = pack.terrainById("in_torch_lit")

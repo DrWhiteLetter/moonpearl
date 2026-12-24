@@ -220,7 +220,6 @@
       ],
       "repeatable": true,
       "alpha_cutout": false,
-      "anim_kind": "water",
       "anim_period": 16,
       "frames": [
         "tiles/overworld/ow_water.png",
@@ -244,7 +243,6 @@
       ],
       "repeatable": true,
       "alpha_cutout": false,
-      "anim_kind": "water",
       "anim_period": 16,
       "frames": [
         "tiles/overworld/ow_water_shallow.png",
@@ -13978,7 +13976,7 @@
     },
     {
       "id": "ow_m16_0700",
-      "file": "tiles/overworld/ow_m16_0700.png",
+      "file": "tiles/overworld/ow_water_shallow.png",
       "scene_group": "overworld_lightworld",
       "map16_ids": [
         700
@@ -13991,7 +13989,14 @@
       ],
       "representative_map16": 700,
       "repeatable": false,
-      "alpha_cutout": false
+      "alpha_cutout": false,
+      "anim_period": 16,
+      "frames": [
+        "tiles/overworld/ow_water_shallow.png",
+        "tiles/overworld/ow_water_shallow_f1.png",
+        "tiles/overworld/ow_water_shallow_f2.png",
+        "tiles/overworld/ow_water_shallow_f3.png"
+      ]
     },
     {
       "id": "ow_m16_0710",
@@ -22917,6 +22922,1826 @@
       "representative_map16": 1534,
       "repeatable": false,
       "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0712",
+      "file": "tiles/overworld/ow_m16_0712.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        712
+      ],
+      "map8_words": [
+        "0x1db4",
+        "0x1db4",
+        "0x1db4",
+        "0x596c"
+      ],
+      "representative_map16": 712,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0713",
+      "file": "tiles/overworld/ow_m16_0713.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        713
+      ],
+      "map8_words": [
+        "0x596c",
+        "0x596b",
+        "0x596b",
+        "0x08aa"
+      ],
+      "representative_map16": 713,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0723",
+      "file": "tiles/overworld/ow_m16_0723.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        723
+      ],
+      "map8_words": [
+        "0x1db4",
+        "0x595d",
+        "0x1db4",
+        "0x595d"
+      ],
+      "representative_map16": 723,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0731",
+      "file": "tiles/overworld/ow_m16_0731.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        731
+      ],
+      "map8_words": [
+        "0x1db4",
+        "0x1db4",
+        "0x196d",
+        "0x596d"
+      ],
+      "representative_map16": 731,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0745",
+      "file": "tiles/overworld/ow_m16_0745.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        745
+      ],
+      "map8_words": [
+        "0x1db4",
+        "0x595c",
+        "0x1db4",
+        "0x1db4"
+      ],
+      "representative_map16": 745,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0746",
+      "file": "tiles/overworld/ow_m16_0746.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        746
+      ],
+      "map8_words": [
+        "0x194d",
+        "0x594d",
+        "0x1db4",
+        "0x1db4"
+      ],
+      "representative_map16": 746,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0747",
+      "file": "tiles/overworld/ow_m16_0747.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        747
+      ],
+      "map8_words": [
+        "0x594c",
+        "0x08aa",
+        "0x595c",
+        "0x554c"
+      ],
+      "representative_map16": 747,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0752",
+      "file": "tiles/overworld/ow_m16_0752.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        752
+      ],
+      "map8_words": [
+        "0x594c",
+        "0x08aa",
+        "0x595c",
+        "0x594c"
+      ],
+      "representative_map16": 752,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0899",
+      "file": "tiles/overworld/ow_m16_0899.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        899
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x08aa",
+        "0x598b",
+        "0x08aa"
+      ],
+      "representative_map16": 899,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2819",
+      "file": "tiles/overworld/ow_m16_2819.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2819
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x194c",
+        "0x194c",
+        "0x195c"
+      ],
+      "representative_map16": 2819,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2820",
+      "file": "tiles/overworld/ow_m16_2820.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2820
+      ],
+      "map8_words": [
+        "0x195c",
+        "0x1db4",
+        "0x1db4",
+        "0x1db4"
+      ],
+      "representative_map16": 2820,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2821",
+      "file": "tiles/overworld/ow_m16_2821.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2821
+      ],
+      "map8_words": [
+        "0x195d",
+        "0x1db4",
+        "0x195d",
+        "0x1db4"
+      ],
+      "representative_map16": 2821,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2822",
+      "file": "tiles/overworld/ow_m16_2822.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2822
+      ],
+      "map8_words": [
+        "0x156b",
+        "0x196c",
+        "0x08aa",
+        "0x156b"
+      ],
+      "representative_map16": 2822,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2823",
+      "file": "tiles/overworld/ow_m16_2823.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2823
+      ],
+      "map8_words": [
+        "0x1db4",
+        "0x1db4",
+        "0x196c",
+        "0x1db4"
+      ],
+      "representative_map16": 2823,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2967",
+      "file": "tiles/overworld/ow_m16_2967.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2967
+      ],
+      "map8_words": [
+        "0x594c",
+        "0x199b",
+        "0x595c",
+        "0x594c"
+      ],
+      "representative_map16": 2967,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2968",
+      "file": "tiles/overworld/ow_m16_2968.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2968
+      ],
+      "map8_words": [
+        "0x596c",
+        "0x596b",
+        "0x596b",
+        "0x198b"
+      ],
+      "representative_map16": 2968,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2969",
+      "file": "tiles/overworld/ow_m16_2969.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2969
+      ],
+      "map8_words": [
+        "0x156b",
+        "0x196c",
+        "0x08aa",
+        "0x196b"
+      ],
+      "representative_map16": 2969,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2970",
+      "file": "tiles/overworld/ow_m16_2970.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2970
+      ],
+      "map8_words": [
+        "0x156b",
+        "0x196c",
+        "0x598b",
+        "0x156b"
+      ],
+      "representative_map16": 2970,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2949",
+      "file": "tiles/overworld/ow_m16_2949.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2949
+      ],
+      "map8_words": [
+        "0x08aa",
+        "0x55a6",
+        "0x55a6",
+        "0x55b6"
+      ],
+      "representative_map16": 2949,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2950",
+      "file": "tiles/overworld/ow_m16_2950.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2950
+      ],
+      "map8_words": [
+        "0x4d47",
+        "0x0d47",
+        "0xd5b5",
+        "0x15b5"
+      ],
+      "representative_map16": 2950,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2951",
+      "file": "tiles/overworld/ow_m16_2951.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2951
+      ],
+      "map8_words": [
+        "0x15a6",
+        "0x08aa",
+        "0x15b6",
+        "0x15a6"
+      ],
+      "representative_map16": 2951,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2952",
+      "file": "tiles/overworld/ow_m16_2952.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2952
+      ],
+      "map8_words": [
+        "0x4d08",
+        "0x15b5",
+        "0x4d35",
+        "0x4d57"
+      ],
+      "representative_map16": 2952,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2953",
+      "file": "tiles/overworld/ow_m16_2953.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2953
+      ],
+      "map8_words": [
+        "0x95b5",
+        "0x15b5",
+        "0x15b5",
+        "0x55b5"
+      ],
+      "representative_map16": 2953,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2954",
+      "file": "tiles/overworld/ow_m16_2954.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2954
+      ],
+      "map8_words": [
+        "0x95b5",
+        "0x0d08",
+        "0x15b5",
+        "0x0d08"
+      ],
+      "representative_map16": 2954,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2955",
+      "file": "tiles/overworld/ow_m16_2955.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2955
+      ],
+      "map8_words": [
+        "0x155c",
+        "0x88ba",
+        "0x88ba",
+        "0x08ba"
+      ],
+      "representative_map16": 2955,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2956",
+      "file": "tiles/overworld/ow_m16_2956.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2956
+      ],
+      "map8_words": [
+        "0x88ba",
+        "0xc8ba",
+        "0xc8ba",
+        "0x88ba"
+      ],
+      "representative_map16": 2956,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2957",
+      "file": "tiles/overworld/ow_m16_2957.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2957
+      ],
+      "map8_words": [
+        "0x55b7",
+        "0x55a7",
+        "0x08aa",
+        "0x55b7"
+      ],
+      "representative_map16": 2957,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2958",
+      "file": "tiles/overworld/ow_m16_2958.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2958
+      ],
+      "map8_words": [
+        "0x4d57",
+        "0x15b5",
+        "0x55a7",
+        "0x4d57"
+      ],
+      "representative_map16": 2958,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2959",
+      "file": "tiles/overworld/ow_m16_2959.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2959
+      ],
+      "map8_words": [
+        "0xc8ba",
+        "0x48ba",
+        "0x48ba",
+        "0x556c"
+      ],
+      "representative_map16": 2959,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2960",
+      "file": "tiles/overworld/ow_m16_2960.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2960
+      ],
+      "map8_words": [
+        "0x4d46",
+        "0x0d35",
+        "0x4d5a",
+        "0x15b7"
+      ],
+      "representative_map16": 2960,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2961",
+      "file": "tiles/overworld/ow_m16_2961.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2961
+      ],
+      "map8_words": [
+        "0x55b6",
+        "0x15b5",
+        "0x15b5",
+        "0x95b5"
+      ],
+      "representative_map16": 2961,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2962",
+      "file": "tiles/overworld/ow_m16_2962.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2962
+      ],
+      "map8_words": [
+        "0x15a5",
+        "0x15b5",
+        "0x15b5",
+        "0x15b5"
+      ],
+      "representative_map16": 2962,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2963",
+      "file": "tiles/overworld/ow_m16_2963.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2963
+      ],
+      "map8_words": [
+        "0x4d08",
+        "0x15b5",
+        "0x4d08",
+        "0x95b5"
+      ],
+      "representative_map16": 2963,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2964",
+      "file": "tiles/overworld/ow_m16_2964.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2964
+      ],
+      "map8_words": [
+        "0x95b5",
+        "0x0d08",
+        "0x0d57",
+        "0x0d35"
+      ],
+      "representative_map16": 2964,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2965",
+      "file": "tiles/overworld/ow_m16_2965.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2965
+      ],
+      "map8_words": [
+        "0x0d46",
+        "0x4d46",
+        "0x0d5a",
+        "0x4d5a"
+      ],
+      "representative_map16": 2965,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_2966",
+      "file": "tiles/overworld/ow_m16_2966.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        2966
+      ],
+      "map8_words": [
+        "0x15a7",
+        "0x15b7",
+        "0x15b7",
+        "0x08aa"
+      ],
+      "representative_map16": 2966,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3035",
+      "file": "tiles/overworld/ow_m16_3035.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3035
+      ],
+      "map8_words": [
+        "0xd5b5",
+        "0x0d57",
+        "0x0d57",
+        "0x15a7"
+      ],
+      "representative_map16": 3035,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3055",
+      "file": "tiles/overworld/ow_m16_3055.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3055
+      ],
+      "map8_words": [
+        "0x0d30",
+        "0x0d31",
+        "0x0d52",
+        "0x0d44"
+      ],
+      "representative_map16": 3055,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3056",
+      "file": "tiles/overworld/ow_m16_3056.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3056
+      ],
+      "map8_words": [
+        "0x0d32",
+        "0x0d32",
+        "0x0d78",
+        "0x0d79"
+      ],
+      "representative_map16": 3056,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3057",
+      "file": "tiles/overworld/ow_m16_3057.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3057
+      ],
+      "map8_words": [
+        "0x4d32",
+        "0x4d32",
+        "0x4d79",
+        "0x4d78"
+      ],
+      "representative_map16": 3057,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3058",
+      "file": "tiles/overworld/ow_m16_3058.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3058
+      ],
+      "map8_words": [
+        "0x4d31",
+        "0x4d30",
+        "0x4d44",
+        "0x4d52"
+      ],
+      "representative_map16": 3058,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3059",
+      "file": "tiles/overworld/ow_m16_3059.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3059
+      ],
+      "map8_words": [
+        "0x0d52",
+        "0x0d43",
+        "0x0d52",
+        "0x0d43"
+      ],
+      "representative_map16": 3059,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3060",
+      "file": "tiles/overworld/ow_m16_3060.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3060
+      ],
+      "map8_words": [
+        "0x0d48",
+        "0x0d49",
+        "0x0d48",
+        "0x0d49"
+      ],
+      "representative_map16": 3060,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3061",
+      "file": "tiles/overworld/ow_m16_3061.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3061
+      ],
+      "map8_words": [
+        "0x4d49",
+        "0x4d48",
+        "0x4d49",
+        "0x4d48"
+      ],
+      "representative_map16": 3061,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3062",
+      "file": "tiles/overworld/ow_m16_3062.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3062
+      ],
+      "map8_words": [
+        "0x4d43",
+        "0x4d52",
+        "0x4d43",
+        "0x4d52"
+      ],
+      "representative_map16": 3062,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3063",
+      "file": "tiles/overworld/ow_m16_3063.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3063
+      ],
+      "map8_words": [
+        "0x2d48",
+        "0x2d49",
+        "0x2d58",
+        "0x2d59"
+      ],
+      "representative_map16": 3063,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3064",
+      "file": "tiles/overworld/ow_m16_3064.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3064
+      ],
+      "map8_words": [
+        "0x6d49",
+        "0x6d48",
+        "0x6d59",
+        "0x6d58"
+      ],
+      "representative_map16": 3064,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3065",
+      "file": "tiles/overworld/ow_m16_3065.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3065
+      ],
+      "map8_words": [
+        "0x0d52",
+        "0x0d53",
+        "0x0d52",
+        "0x0d63"
+      ],
+      "representative_map16": 3065,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3066",
+      "file": "tiles/overworld/ow_m16_3066.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3066
+      ],
+      "map8_words": [
+        "0x2d54",
+        "0x2d62",
+        "0x2d64",
+        "0x2d72"
+      ],
+      "representative_map16": 3066,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3067",
+      "file": "tiles/overworld/ow_m16_3067.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3067
+      ],
+      "map8_words": [
+        "0x6d62",
+        "0x6d54",
+        "0x6d72",
+        "0x6d64"
+      ],
+      "representative_map16": 3067,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3068",
+      "file": "tiles/overworld/ow_m16_3068.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3068
+      ],
+      "map8_words": [
+        "0x4d53",
+        "0x4d52",
+        "0x4d63",
+        "0x4d52"
+      ],
+      "representative_map16": 3068,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3069",
+      "file": "tiles/overworld/ow_m16_3069.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3069
+      ],
+      "map8_words": [
+        "0x0d52",
+        "0x0d73",
+        "0x0d52",
+        "0x4d52"
+      ],
+      "representative_map16": 3069,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3070",
+      "file": "tiles/overworld/ow_m16_3070.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3070
+      ],
+      "map8_words": [
+        "0x0d74",
+        "0x08fe",
+        "0x0d33",
+        "0x0d3f"
+      ],
+      "representative_map16": 3070,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3071",
+      "file": "tiles/overworld/ow_m16_3071.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3071
+      ],
+      "map8_words": [
+        "0x48fe",
+        "0x4d74",
+        "0x4d3f",
+        "0x4d33"
+      ],
+      "representative_map16": 3071,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3072",
+      "file": "tiles/overworld/ow_m16_3072.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3072
+      ],
+      "map8_words": [
+        "0x4d73",
+        "0x4d52",
+        "0x0d52",
+        "0x4d52"
+      ],
+      "representative_map16": 3072,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3073",
+      "file": "tiles/overworld/ow_m16_3073.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3073
+      ],
+      "map8_words": [
+        "0x0d52",
+        "0x4d52",
+        "0x0d52",
+        "0x4d52"
+      ],
+      "representative_map16": 3073,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3074",
+      "file": "tiles/overworld/ow_m16_3074.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3074
+      ],
+      "map8_words": [
+        "0x0d1f",
+        "0x0d3e",
+        "0x0d1f",
+        "0x0d3c"
+      ],
+      "representative_map16": 3074,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3075",
+      "file": "tiles/overworld/ow_m16_3075.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3075
+      ],
+      "map8_words": [
+        "0x4d3e",
+        "0x4d1f",
+        "0x4d3c",
+        "0x4d1f"
+      ],
+      "representative_map16": 3075,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3076",
+      "file": "tiles/overworld/ow_m16_3076.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3076
+      ],
+      "map8_words": [
+        "0x0d1f",
+        "0x0d3c",
+        "0x0d1f",
+        "0x0d3c"
+      ],
+      "representative_map16": 3076,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3077",
+      "file": "tiles/overworld/ow_m16_3077.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3077
+      ],
+      "map8_words": [
+        "0x4d3c",
+        "0x4d1f",
+        "0x4d3c",
+        "0x4d1f"
+      ],
+      "representative_map16": 3077,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3078",
+      "file": "tiles/overworld/ow_m16_3078.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3078
+      ],
+      "map8_words": [
+        "0x0d52",
+        "0x4d52",
+        "0x0d68",
+        "0x4d68"
+      ],
+      "representative_map16": 3078,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3079",
+      "file": "tiles/overworld/ow_m16_3079.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3079
+      ],
+      "map8_words": [
+        "0x0d45",
+        "0x4d45",
+        "0x0d34",
+        "0x4d34"
+      ],
+      "representative_map16": 3079,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3080",
+      "file": "tiles/overworld/ow_m16_3080.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3080
+      ],
+      "map8_words": [
+        "0x0d0b",
+        "0x0d1b",
+        "0x0d0b",
+        "0x0d1b"
+      ],
+      "representative_map16": 3080,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3081",
+      "file": "tiles/overworld/ow_m16_3081.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3081
+      ],
+      "map8_words": [
+        "0x4d1b",
+        "0x4d0b",
+        "0x4d1b",
+        "0x4d0b"
+      ],
+      "representative_map16": 3081,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3083",
+      "file": "tiles/overworld/ow_m16_3083.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3083
+      ],
+      "map8_words": [
+        "0x0d47",
+        "0x15a6",
+        "0x15b5",
+        "0x0d08"
+      ],
+      "representative_map16": 3083,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_3085",
+      "file": "tiles/overworld/ow_m16_3085.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        3085
+      ],
+      "map8_words": [
+        "0x4d35",
+        "0x0d46",
+        "0x55b7",
+        "0x0d5a"
+      ],
+      "representative_map16": 3085,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0694",
+      "file": "tiles/overworld/ow_m16_0694.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        694
+      ],
+      "map8_words": [
+        "0x1df5",
+        "0x1df4",
+        "0x0874",
+        "0x1de6"
+      ],
+      "representative_map16": 694,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0694.png",
+        "tiles/overworld/ow_m16_0694_f1.png",
+        "tiles/overworld/ow_m16_0694_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0695",
+      "file": "tiles/overworld/ow_m16_0695.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        695
+      ],
+      "map8_words": [
+        "0x1dcc",
+        "0x5dcc",
+        "0x1dcc",
+        "0x5dcc"
+      ],
+      "representative_map16": 695,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0695.png",
+        "tiles/overworld/ow_m16_0695_f1.png",
+        "tiles/overworld/ow_m16_0695_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0696",
+      "file": "tiles/overworld/ow_m16_0696.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        696
+      ],
+      "map8_words": [
+        "0x3dcc",
+        "0x7dcc",
+        "0x3dcc",
+        "0x7dcc"
+      ],
+      "representative_map16": 696,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0696.png",
+        "tiles/overworld/ow_m16_0696_f1.png",
+        "tiles/overworld/ow_m16_0696_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0697",
+      "file": "tiles/overworld/ow_m16_0697.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        697
+      ],
+      "map8_words": [
+        "0x5df4",
+        "0x5df5",
+        "0x5de6",
+        "0x4874"
+      ],
+      "representative_map16": 697,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0697.png",
+        "tiles/overworld/ow_m16_0697_f1.png",
+        "tiles/overworld/ow_m16_0697_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0698",
+      "file": "tiles/overworld/ow_m16_0698.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        698
+      ],
+      "map8_words": [
+        "0x9dc1",
+        "0x1df1",
+        "0x1dc1",
+        "0x1de2"
+      ],
+      "representative_map16": 698,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0699",
+      "file": "tiles/overworld/ow_m16_0699.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        699
+      ],
+      "map8_words": [
+        "0x5de1",
+        "0x1cad",
+        "0x5dcf",
+        "0x1cad"
+      ],
+      "representative_map16": 699,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0701",
+      "file": "tiles/overworld/ow_m16_0701.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        701
+      ],
+      "map8_words": [
+        "0x0864",
+        "0x1df6",
+        "0x0874",
+        "0x09f2"
+      ],
+      "representative_map16": 701,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0701.png",
+        "tiles/overworld/ow_m16_0701_f1.png",
+        "tiles/overworld/ow_m16_0701_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0702",
+      "file": "tiles/overworld/ow_m16_0702.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        702
+      ],
+      "map8_words": [
+        "0x1df4",
+        "0x1dcc",
+        "0x1de6",
+        "0x1dcc"
+      ],
+      "representative_map16": 702,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0702.png",
+        "tiles/overworld/ow_m16_0702_f1.png",
+        "tiles/overworld/ow_m16_0702_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0703",
+      "file": "tiles/overworld/ow_m16_0703.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        703
+      ],
+      "map8_words": [
+        "0x5dcc",
+        "0x5df4",
+        "0x5dcc",
+        "0x5de6"
+      ],
+      "representative_map16": 703,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0703.png",
+        "tiles/overworld/ow_m16_0703_f1.png",
+        "tiles/overworld/ow_m16_0703_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0704",
+      "file": "tiles/overworld/ow_m16_0704.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        704
+      ],
+      "map8_words": [
+        "0x5df6",
+        "0x4864",
+        "0x49f2",
+        "0x4874"
+      ],
+      "representative_map16": 704,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0704.png",
+        "tiles/overworld/ow_m16_0704_f1.png",
+        "tiles/overworld/ow_m16_0704_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0705",
+      "file": "tiles/overworld/ow_m16_0705.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        705
+      ],
+      "map8_words": [
+        "0x5de1",
+        "0x1cad",
+        "0x5dcf",
+        "0x9dd9"
+      ],
+      "representative_map16": 705,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0707",
+      "file": "tiles/overworld/ow_m16_0707.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        707
+      ],
+      "map8_words": [
+        "0x1cad",
+        "0x1cad",
+        "0x1db4",
+        "0x596c"
+      ],
+      "representative_map16": 707,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0708",
+      "file": "tiles/overworld/ow_m16_0708.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        708
+      ],
+      "map8_words": [
+        "0x1dc7",
+        "0x5dc7",
+        "0x1dc7",
+        "0x5dc7"
+      ],
+      "representative_map16": 708,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0708.png",
+        "tiles/overworld/ow_m16_0708_f1.png",
+        "tiles/overworld/ow_m16_0708_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0714",
+      "file": "tiles/overworld/ow_m16_0714.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        714
+      ],
+      "map8_words": [
+        "0x1dcd",
+        "0x5dcd",
+        "0x1dc1",
+        "0x1dd1"
+      ],
+      "representative_map16": 714,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0714.png",
+        "tiles/overworld/ow_m16_0714_f1.png",
+        "tiles/overworld/ow_m16_0714_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0715",
+      "file": "tiles/overworld/ow_m16_0715.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        715
+      ],
+      "map8_words": [
+        "0x1dc6",
+        "0x5dc6",
+        "0x1dc9",
+        "0x5dc9"
+      ],
+      "representative_map16": 715,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0715.png",
+        "tiles/overworld/ow_m16_0715_f1.png",
+        "tiles/overworld/ow_m16_0715_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0716",
+      "file": "tiles/overworld/ow_m16_0716.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        716
+      ],
+      "map8_words": [
+        "0x1dcd",
+        "0x5dcd",
+        "0x5dd1",
+        "0x5dc1"
+      ],
+      "representative_map16": 716,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0716.png",
+        "tiles/overworld/ow_m16_0716_f1.png",
+        "tiles/overworld/ow_m16_0716_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0762",
+      "file": "tiles/overworld/ow_m16_0762.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        762
+      ],
+      "map8_words": [
+        "0x1dfe",
+        "0x1de1",
+        "0x1dfe",
+        "0x1dcf"
+      ],
+      "representative_map16": 762,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0763",
+      "file": "tiles/overworld/ow_m16_0763.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        763
+      ],
+      "map8_words": [
+        "0x5de1",
+        "0x1dfe",
+        "0x5dcf",
+        "0x1dfe"
+      ],
+      "representative_map16": 763,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0767",
+      "file": "tiles/overworld/ow_m16_0767.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        767
+      ],
+      "map8_words": [
+        "0x9dfe",
+        "0xddd3",
+        "0xddd3",
+        "0x5dd4"
+      ],
+      "representative_map16": 767,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0769",
+      "file": "tiles/overworld/ow_m16_0769.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        769
+      ],
+      "map8_words": [
+        "0x596c",
+        "0x48be",
+        "0x0880",
+        "0x0881"
+      ],
+      "representative_map16": 769,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0772",
+      "file": "tiles/overworld/ow_m16_0772.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        772
+      ],
+      "map8_words": [
+        "0x5dd4",
+        "0x5dce",
+        "0x5dce",
+        "0x4854"
+      ],
+      "representative_map16": 772,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0776",
+      "file": "tiles/overworld/ow_m16_0776.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        776
+      ],
+      "map8_words": [
+        "0x9dc1",
+        "0x9dd1",
+        "0x1dc1",
+        "0x1df1"
+      ],
+      "representative_map16": 776,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0777",
+      "file": "tiles/overworld/ow_m16_0777.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        777
+      ],
+      "map8_words": [
+        "0x1dfe",
+        "0x1de1",
+        "0x5de1",
+        "0x1dcf"
+      ],
+      "representative_map16": 777,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0778",
+      "file": "tiles/overworld/ow_m16_0778.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        778
+      ],
+      "map8_words": [
+        "0x5de1",
+        "0x1dfe",
+        "0x5dcf",
+        "0x1de1"
+      ],
+      "representative_map16": 778,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0779",
+      "file": "tiles/overworld/ow_m16_0779.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        779
+      ],
+      "map8_words": [
+        "0x1dfe",
+        "0x1dfe",
+        "0x5de1",
+        "0x1dfe"
+      ],
+      "representative_map16": 779,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0781",
+      "file": "tiles/overworld/ow_m16_0781.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        781
+      ],
+      "map8_words": [
+        "0x9dc1",
+        "0x1de2",
+        "0x1dc1",
+        "0x1dd1"
+      ],
+      "representative_map16": 781,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0782",
+      "file": "tiles/overworld/ow_m16_0782.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        782
+      ],
+      "map8_words": [
+        "0x5dcf",
+        "0x1dfe",
+        "0x1dfe",
+        "0x1dfe"
+      ],
+      "representative_map16": 782,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0783",
+      "file": "tiles/overworld/ow_m16_0783.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        783
+      ],
+      "map8_words": [
+        "0x1dfe",
+        "0x1dcf",
+        "0x1dfe",
+        "0x1dfe"
+      ],
+      "representative_map16": 783,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0784",
+      "file": "tiles/overworld/ow_m16_0784.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        784
+      ],
+      "map8_words": [
+        "0x5dcf",
+        "0x1de1",
+        "0x1dfe",
+        "0x1dcf"
+      ],
+      "representative_map16": 784,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0785",
+      "file": "tiles/overworld/ow_m16_0785.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        785
+      ],
+      "map8_words": [
+        "0x5df1",
+        "0xddc1",
+        "0x5de2",
+        "0x5dc1"
+      ],
+      "representative_map16": 785,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
+      "id": "ow_m16_0786",
+      "file": "tiles/overworld/ow_m16_0786.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        786
+      ],
+      "map8_words": [
+        "0x1df3",
+        "0x1dc8",
+        "0x1de5",
+        "0x5dcb"
+      ],
+      "representative_map16": 786,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0786.png",
+        "tiles/overworld/ow_m16_0786_f1.png",
+        "tiles/overworld/ow_m16_0786_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0787",
+      "file": "tiles/overworld/ow_m16_0787.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        787
+      ],
+      "map8_words": [
+        "0x1dca",
+        "0x5dca",
+        "0x1dcb",
+        "0x5dcb"
+      ],
+      "representative_map16": 787,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0787.png",
+        "tiles/overworld/ow_m16_0787_f1.png",
+        "tiles/overworld/ow_m16_0787_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0788",
+      "file": "tiles/overworld/ow_m16_0788.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        788
+      ],
+      "map8_words": [
+        "0x5dc8",
+        "0x5df3",
+        "0x1dcb",
+        "0x5de5"
+      ],
+      "representative_map16": 788,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0788.png",
+        "tiles/overworld/ow_m16_0788_f1.png",
+        "tiles/overworld/ow_m16_0788_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0797",
+      "file": "tiles/overworld/ow_m16_0797.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        797
+      ],
+      "map8_words": [
+        "0x1dcd",
+        "0x5dcd",
+        "0x1dc9",
+        "0x5dc9"
+      ],
+      "representative_map16": 797,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 9,
+      "frames": [
+        "tiles/overworld/ow_m16_0797.png",
+        "tiles/overworld/ow_m16_0797_f1.png",
+        "tiles/overworld/ow_m16_0797_f2.png"
+      ]
+    },
+    {
+      "id": "ow_m16_0706",
+      "file": "tiles/overworld/ow_water_shallow.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        706
+      ],
+      "map8_words": [
+        "0x1cad",
+        "0x1cad",
+        "0x1db4",
+        "0x1db4"
+      ],
+      "representative_map16": 706,
+      "repeatable": false,
+      "alpha_cutout": false,
+      "anim_period": 16,
+      "frames": [
+        "tiles/overworld/ow_water_shallow.png",
+        "tiles/overworld/ow_water_shallow_f1.png",
+        "tiles/overworld/ow_water_shallow_f2.png",
+        "tiles/overworld/ow_water_shallow_f3.png"
+      ]
     }
   ]
 }

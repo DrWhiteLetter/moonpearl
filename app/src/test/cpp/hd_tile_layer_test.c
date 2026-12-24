@@ -731,9 +731,15 @@ static void TestAnimationsAndDynamicPropTransitions(void) {
 
   uint16_t s_water = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 717);
   assert(s_water > 0);
-  assert(reg.entries[s_water - 1].anim_kind == kHdAnim_Water);
   assert(reg.entries[s_water - 1].anim_period == 16);
   assert(reg.entries[s_water - 1].frame_count == 4);
+  // Water cycles its frames without the per-block glint, which would outline
+  // the animated blocks between still ones.
+  assert(reg.entries[s_water - 1].anim_kind == kHdAnim_None);
+  uint16_t s_shallow = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 711);
+  assert(s_shallow > 0);
+  assert(reg.entries[s_shallow - 1].anim_kind == kHdAnim_None);
+  assert(reg.entries[s_shallow - 1].frame_count == 4);
 
   // Frame index cycling in lockstep with anim_clock.
   assert(HdTile_SelectAnimFrameIndex(0, 4, 16) == 0);
@@ -1281,6 +1287,49 @@ static void TestCastleLayout(void) {
   assert(tile[4 * 32 * kHdTileSize] == 71 && tile[4 * (32 * kHdTileSize + 32)] == 60);
 }
 
+static void TestShallowWater(void) {
+  uint8_t *tile = malloc(4 * kHdTileSize * kHdTileSize);
+  assert(tile);
+  // Surface and pebble ground meet on the same shallow tone ...
+  static const struct { int id; uint8_t rgb[3]; } water[] = {
+    {711, {77, 173, 213}}, {730, {85, 148, 194}}, {733, {89, 150, 194}},
+    {700, {77, 173, 213}}, {706, {77, 173, 213}},
+  };
+  for (int i = 0; i < 5; i++) {
+    for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
+      memcpy(tile + 4 * p, (uint8_t[]){water[i].rgb[0], water[i].rgb[1], water[i].rgb[2], 255}, 4);
+    HdTile_BalanceGround(tile, NULL, water[i].id);
+    assert(abs(tile[0] - 94) <= 3 && abs(tile[1] - 155) <= 3 && abs(tile[2] - 199) <= 3);
+    assert(tile[3] == 255);
+  }
+  // ... while dark pebbles keep their contrast, and finished banks and depth
+  // edges stay as drawn, like the boulders, the ruin and the river.
+  static const int ids[] = {730, 710, 751, 723, 899, 2970, 2953, 3085, 3070,
+                            695, 718, 767, 777, 787, 806};
+  for (int i = 0; i < 15; i++) {
+    for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
+      memcpy(tile + 4 * p, (uint8_t[]){35, 80, 130, 255}, 4);
+    HdTile_BalanceGround(tile, NULL, ids[i]);
+    assert(tile[0] == 35 && tile[1] == 80 && tile[2] == 130);
+  }
+  // Open water: uneven tints end up on one tone, crests and the rim stay.
+  static const int open[] = {717, 740, 726, 758, 710};
+  for (int i = 0; i < 5; i++) {
+    for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
+      memcpy(tile + 4 * p, (p % 2) ? (uint8_t[]){50, 112, 166, 255} : (uint8_t[]){160, 200, 225, 255}, 4);
+    HdTile_BalanceGround(tile, NULL, open[i]);
+    assert(tile[0] == 160 && tile[1] == 200 && tile[2] == 225);
+    assert(abs(tile[4] - 56) <= 1 && abs(tile[5] - 123) <= 1 && abs(tile[6] - 172) <= 1);
+  }
+  // Post: dark water at the centre, plain water along the tile edge.
+  for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
+    memcpy(tile + 4 * p, (uint8_t[]){40, 80, 150, 255}, 4);
+  HdTile_BalanceGround(tile, NULL, 761);
+  assert(tile[0] == 56 && tile[1] == 123 && tile[2] == 172);
+  assert(tile[4 * (32 * kHdTileSize + 32) + 1] < 105);
+  free(tile);
+}
+
 int main(void) {
   TestCastleLayout();
   TestTerrainEdges();
@@ -1291,6 +1340,7 @@ int main(void) {
   TestTurretFlanks();
   TestParapetEnds();
   TestWallEdges();
+  TestShallowWater();
   TestCliffContinuations();
   TestCroppedShadows();
   TestGroundBalance();

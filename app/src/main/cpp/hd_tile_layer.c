@@ -726,6 +726,50 @@ static void PaintCornerShade(uint8_t *pixel, int id, int x, int y) {
   }
 }
 
+// Shallow water was painted in three blues. Bring the animated surface
+// (711, same images on 700 and 706) and the pebbles (730, 733) to the tone of the depth edges.
+static bool BalanceShallows(uint8_t *pixel, int id) {
+  static const int shallow[] = {94, 155, 199}, mean[] = {77, 173, 213};
+  if (id == 711 || id == 700 || id == 706) {
+    for (int c = 0; c < 3; c++)
+      pixel[c] = (uint8_t)ClampF(shallow[c] + 0.45f * (pixel[c] - mean[c]) + 0.5f, 0, 255);
+    return true;
+  }
+  if (id != 730 && id != 733) return false;
+  float weight = 0.8f * GroundWeight(pixel, shallow, 34, 72);
+  for (int c = 0; c < 3; c++)
+    pixel[c] = (uint8_t)(pixel[c] + weight * (shallow[c] - pixel[c]) + 0.5f);
+  return true;
+}
+
+static const int deep_water[] = {56, 123, 172};
+
+static bool IsOpenWater(int id) {
+  switch (id) {
+    case 710: case 717: case 722: case 726: case 727: case 728: case 729:
+    case 735: case 740: case 751: case 758: case 761: case 1698:
+      return true;
+    default: return false;
+  }
+}
+
+// Open water has no shading of its own, so every tint shows as a square.
+// Put it on one tone and keep crests, rings and the shallow rim.
+static void LevelOpenWater(uint8_t *rgba, int id) {
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++) {
+    uint8_t *pixel = rgba + 4 * i;
+    float weight = GroundWeight(pixel, deep_water, 18, 32);
+    // The dark water around a single post ends before the tile does.
+    if (id == 761 && pixel[2] > pixel[0] + 40) {
+      float dx = i % kHdTileSize - 31.5f, dy = i / kHdTileSize - 31.5f;
+      float t = ClampF((sqrtf(dx * dx + dy * dy) - 21.0f) / 10.0f, 0, 1);
+      weight = fmaxf(weight * t, t * t * (3.0f - 2.0f * t));
+    }
+    for (int c = 0; c < 3; c++)
+      pixel[c] = (uint8_t)(pixel[c] + weight * (deep_water[c] - pixel[c]) + 0.5f);
+  }
+}
+
 static bool IsRampartEmblem(int id) {
   return id == 1165 || id == 1171 || id == 1172 || id == 1177 ||
          id == 1235 || id == 1236 || id == 1237 || id == 1241;
@@ -748,7 +792,24 @@ static bool IsPrebalanced(int id) {
   if ((id >= 1535 && id <= 1546 && id != 1541) || (id >= 1559 && id <= 1565) ||
       id == 1550 || id == 1552 || id == 1555 || (id >= 3518 && id <= 3523))
     return true;
+  // Green boulders and the pond ruin, painted in the tones of the statues.
+  if ((id >= 2949 && id <= 2966) || id == 3035 || id == 3083 || id == 3085 ||
+      (id >= 3055 && id <= 3081))
+    return true;
+  // River of area 15: waterfalls, posts and banks built from finished tiles.
+  if ((id >= 694 && id <= 708 && id != 700 && id != 706) ||
+      (id >= 714 && id <= 716) || (id >= 776 && id <= 779) ||
+      (id >= 781 && id <= 788) || id == 797 || id == 718 || id == 762 ||
+      id == 763 || id == 767 || id == 768 || id == 769 || id == 772 ||
+      (id >= 804 && id <= 806))
+    return true;
   switch (id) {
+    // Grass banks around shallow water.
+    case 712: case 713: case 723: case 731: case 745: case 746: case 747: case 752:
+    case 899: case 2819: case 2820: case 2821: case 2822: case 2823:
+    case 2967: case 2968: case 2969: case 2970:
+    // Depth edges, light side already on the shallow tone.
+    case 710: case 722: case 727: case 729: case 735: case 751: case 758: case 1698:
     case 1103: case 1104: case 1107: case 1109: case 1110:
     case 1114: case 1115: case 1124: case 1149: case 1222: case 1223:
     case 1224: case 1225: case 1226: case 1227: case 1228: case 1231:
@@ -760,10 +821,10 @@ static bool IsPrebalanced(int id) {
 }
 
 void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
+  if (IsOpenWater(id)) LevelOpenWater(rgba, id);
   if (IsPrebalanced(id)) return;
   const bool context = id >= kContextVariant + 1135 && id <= kContextVariant + 1534;
   if (context) id -= kContextVariant;
-  static const int water[] = {56, 123, 172};
   if (id == 266 || id == 669 || id == 821 || id == 935 || id == 1566 || id == 1567)
     ComposeFence(rgba, id);
   // Align both ends of a tower with the straight run (1102/1181).
@@ -911,6 +972,7 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
       BalanceEmblem(pixel);
       continue;
     }
+    if (BalanceShallows(pixel, id)) continue;
     if (BalanceRampart(pixel, id, x, y, context)) continue;
     // The opening ends on a narrow row of capstones above the front wall.
     if ((id == 1175 || id == 1176) && y < 12 && (id == 1175 ? x >= 32 : x < 32)) {
@@ -971,7 +1033,7 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     if (id == 159 || id == 161 || id == 163 || id == 171 || id == 197 || id == 263 ||
         id == 379 || id == 381 || id == 507 || id == 514 || id == 518 || id == 525 || id == 599)
       RepairPathEdge(pixel, id, x, i / kHdTileSize);
-    const int *base = pixel[2] > pixel[1] ? water : (pixel[0] > pixel[1] ? path_ground : grass);
+    const int *base = pixel[2] > pixel[1] ? deep_water : (pixel[0] > pixel[1] ? path_ground : grass);
     float gain = 0.74f * GroundWeight(pixel, base, 26, 56);
     for (int c = 0; c < 3; c++)
       pixel[c] = (uint8_t)(pixel[c] + gain * (base[c] - pixel[c]) + 0.5f);
