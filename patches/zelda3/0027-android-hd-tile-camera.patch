@@ -1,0 +1,11 @@
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -267,6 +267,8 @@
+     ts.is_indoors = player_is_indoors;
+     ts.main_tile_theme = main_tile_theme_index;
+     ts.overworld_screen = overworld_screen_index;
++    ts.cam_x = BG2HOFS_copy2;
++    ts.cam_y = BG2VOFS_copy2;
+     ts.dungeon_room = dungeon_room_index;
+     ts.inidisp = INIDISP_copy;
+     ts.snes_w = snes_w;

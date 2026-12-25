@@ -400,6 +400,61 @@ static void TestParapetEnds(void) {
   HdTile_RegistryFree(&reg);
 }
 
+static void TestAreaAtTile(void) {
+  // Middle of the desert, then the scroll from area 0x3a to 0x39: tiles left
+  // of world column 128 belong to the desert, those right of it do not.
+  assert(HdTile_AreaAtTile(577, 3794, (577 / 8) & 63, (3794 / 8) & 63) == 0x39);
+  for (int cam = 768; cam <= 1024; cam += 8)
+    for (int t = cam / 8 - 8; t < cam / 8 + 40; t++) {
+      assert(HdTile_AreaAtTile(cam, 3808, t & 63, 20) == (t < 128 ? 0x39 : 0x3a));
+      assert(HdTile_AreaAtTile(cam, 3808, t, 20) == (t < 128 ? 0x39 : 0x3a));
+    }
+  // North to south across world row 384 and at the edges of the world.
+  assert(HdTile_AreaAtTile(300, 2960, 40, 383 & 63) == 0x28);
+  assert(HdTile_AreaAtTile(300, 2960, 40, 384 & 63) == 0x30);
+  assert(HdTile_AreaAtTile(0, 3700, 60, 20) == 0x38);
+  assert(HdTile_AreaAtTile(3840, 0, 2, 62) == 0x07);
+}
+
+static void TestDesertVariants(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+  static const int desert[] = {0x30, 0x31, 0x38, 0x39};
+  static const int meadow[] = {0x0f, 0x17, 0x2f, 0x32, 0x3a, 0x3f, 0x70, 0x79};
+  // Sand edge, bush, cliff shadow: the map words find the meadow tile, only
+  // the desert areas swap it. Plain sand has no second version.
+  static const int ids[] = {1764, 1834, 1431, 1767};
+  int found = 0;
+  for (int i = 0; i < reg.entry_count; i++)
+    if (reg.entries[i].map16_count && reg.entries[i].map16_ids[0] >= 20000) {
+      // Every variant belongs to an unmirrored block that its map words find.
+      uint16_t base = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld,
+                                           reg.entries[i].map16_ids[0] - 20000);
+      assert(base);
+      const uint16_t *w = reg.entries[base - 1].map8_words;
+      HdTileMatch match;
+      assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld, w[0], w[1], w[2], w[3], &match));
+      assert(match.slot == base && !match.flags);
+      assert(HdTile_DesertVariant(&reg, 0x31, base) == i + 1);
+      assert(HdTile_DesertVariant(&reg, 0x3a, base) == base);
+      found++;
+    }
+  assert(found == 102);
+  for (int k = 0; k < 4; k++) {
+    uint16_t slot = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, ids[k]);
+    uint16_t orange = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 20000 + ids[k]);
+    assert(slot && !orange == (k == 3));
+    for (int i = 0; i < 4; i++)
+      assert(HdTile_DesertVariant(&reg, desert[i], slot) == (orange ? orange : slot));
+    for (int i = 0; i < 8; i++)
+      assert(HdTile_DesertVariant(&reg, meadow[i], slot) == slot);
+  }
+  assert(HdTile_DesertVariant(&reg, 0x30, 0) == 0);
+  HdTile_RegistryFree(&reg);
+}
+
 static void TestWallEdges(void) {
   const int row = 4 * kHdTileSize;
   uint8_t *tile = malloc(kHdTileSize * row);
@@ -1306,8 +1361,9 @@ static void TestShallowWater(void) {
   // edges stay as drawn, like the boulders, the ruin and the river.
   static const int ids[] = {730, 710, 751, 723, 899, 2970, 2953, 3085, 3070,
                             695, 718, 767, 777, 787, 806, 807, 928, 725, 742, 749, 794, 1933, 3041,
-                            265, 1359, 1873};
-  for (int i = 0; i < 26; i++) {
+                            265, 1359, 1873, 1764, 1834, 1916,
+                            1346, 1934, 2486, 384, 916, 919, 195, 536, 569, 2494, 3039, 1311, 1696, 1835, 21764, 1927, 1338, 1363};
+  for (int i = 0; i < 47; i++) {
     for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
       memcpy(tile + 4 * p, (uint8_t[]){35, 80, 130, 255}, 4);
     HdTile_BalanceGround(tile, NULL, ids[i]);
@@ -1370,6 +1426,8 @@ int main(void) {
   TestGrassShadowContinuity();
   TestTurretFlanks();
   TestParapetEnds();
+  TestAreaAtTile();
+  TestDesertVariants();
   TestWallEdges();
   TestShallowWater();
   TestCliffContinuations();

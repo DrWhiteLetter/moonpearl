@@ -515,6 +515,12 @@ static void ComposeFence(uint8_t *rgba, int id) {
 // has 3752 block types.
 enum { kContextVariant = 3000 };
 
+// Manifest ID 20000 + n is block n on the orange sand of the desert. The
+// original draws dry grass and desert sand in the same olive, so both use
+// the same blocks and the map area has to decide (see HdTile_DesertVariant).
+// List block n first in the manifest: the first entry owns the map words.
+enum { kDesertVariant = 20000 };
+
 // The blue rampart is normal ground (Map8 0x10f), shaded on its left
 // edge (0x12d). Use one surface across the straight runs and the turns.
 // `context` marks the variants picked by ContextVariant: the last shaded
@@ -788,6 +794,7 @@ static void BalanceEmblem(uint8_t *pixel) {
 // The inner rampart corners, gate plinths and gates are assembled from tiles that already went
 // through HdTile_BalanceGround. A second pass would shift their stone.
 static bool IsPrebalanced(int id) {
+  if (id >= kDesertVariant) return true;
   // South gate: walls and grating (1535-1565), open passage (3518-3523).
   if ((id >= 1535 && id <= 1546 && id != 1541) || (id >= 1559 && id <= 1565) ||
       id == 1550 || id == 1552 || id == 1555 || (id >= 3518 && id <= 3523))
@@ -819,6 +826,46 @@ static bool IsPrebalanced(int id) {
       id == 1917 || id == 1918)
     return true;
   switch (id) {
+    // Dry bush and the edges of sand patches in the dry meadow.
+    case 1764: case 1765: case 1766: case 1768: case 1775: case 1776:
+    case 1784: case 1785: case 1786: case 1797: case 1799: case 1800:
+    case 1801: case 1812: case 1825: case 1829: case 1834: case 1877:
+    case 1882: case 1883: case 1884: case 1892: case 1901: case 1903:
+    case 1904: case 1906: case 1909: case 1910: case 1911: case 1912:
+    case 1913: case 1916:
+    // Cliff tips and stair sides in the dry meadow.
+    case 907: case 1346: case 1642: case 1931: case 1934: case 1935:
+    case 1936: case 1937: case 1938: case 2486: case 2487: case 2488:
+    case 2489: case 2490:
+    // Stair head in green grass and the stone landing in the water.
+    case 384: case 385: case 916: case 917: case 918: case 919:
+    // Single pieces of areas 21, 23, 54 and 55: junctions, posts, green stones.
+    case 195: case 203: case 205: case 214: case 536: case 538: case 550:
+    case 551: case 552: case 553: case 569: case 680: case 683: case 853:
+    case 902: case 923: case 925: case 927: case 1285: case 1317: case 1839:
+    case 1869: case 1870: case 2484: case 2485: case 2491: case 2492:
+    case 2493: case 2494: case 3036: case 3037: case 3038: case 3039:
+    // Open water and mooring posts beside the bridge of area 45.
+    case 926: case 1311: case 1696:
+    // Inner court of area 30: paving, palace entrance, ground in the tone of 742.
+    // 1927 is plain sand with the art of 198.
+    case 1387: case 1320: case 1321: case 1322: case 1323: case 1330: case 1333: case 1335:
+    case 1337: case 1338: case 1339: case 1342: case 1345: case 1347: case 1348:
+    case 1349: case 1350: case 1351: case 1352: case 1353: case 1354: case 1355:
+    case 1356: case 1358: case 1360: case 1362: case 1363: case 1364: case 1365:
+    case 1366: case 1370: case 1371: case 1372: case 1373: case 1374: case 1375:
+    case 1376: case 1377: case 1378: case 1379: case 1380: case 1381: case 1382:
+    case 1383: case 1384: case 1385: case 1388: case 1390: case 1392: case 1393:
+    case 1394: case 1399: case 1400: case 1927:
+    // Desert: edges of sand patches, skeletons, cave head and cliff pieces.
+    // The first four had been mirrored copies and need their own entry there.
+    case 766: case 1343: case 1832: case 1890:
+    case 904: case 905: case 1711: case 1712: case 1713: case 1714: case 1715:
+    case 1717: case 1718: case 1819: case 1824: case 1828: case 1835: case 1836:
+    case 1837: case 1838: case 1875: case 1876: case 1878: case 1879: case 1880:
+    case 1881: case 1885: case 1886: case 1887: case 1888: case 1889: case 1891:
+    case 1893: case 1894: case 1895: case 1896: case 1897: case 1898: case 1899:
+    case 1900: case 1902: case 1905: case 1907: case 1908: case 1914:
     // Grass banks around shallow water.
     case 712: case 713: case 723: case 731: case 745: case 746: case 747: case 752:
     case 899: case 2819: case 2820: case 2821: case 2822: case 2823:
@@ -1396,6 +1443,33 @@ static int ContextVariant(int block, const HdTileRegistry *reg, const uint16_t *
     case 1208: case 1534: return id == 1135 ? kContextVariant + block : 0;
     default: return 0;
   }
+}
+
+// The tilemap repeats every 64 tiles. Pick the copy closest to the middle of
+// the 256x224 screen; the widescreen picture stays within 32 tiles of it.
+static int WorldTile(int cam, int half_screen, int t) {
+  int middle = (cam + half_screen) >> 3;
+  return middle + (((t - middle + 32) & 63) - 32);
+}
+
+int HdTile_AreaAtTile(uint16_t cam_x, uint16_t cam_y, int tx, int ty) {
+  int col = WorldTile(cam_x, 128, tx) >> 6;
+  int row = WorldTile(cam_y, 112, ty) >> 6;
+  col = col < 0 ? 0 : col > 7 ? 7 : col;
+  row = row < 0 ? 0 : row > 7 ? 7 : row;
+  return row * 8 + col;
+}
+
+uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
+                              uint16_t slot) {
+  if (overworld_screen != 0x30 && overworld_screen != 0x31 &&
+      overworld_screen != 0x38 && overworld_screen != 0x39) return slot;
+  if (!reg || slot == 0 || slot > reg->entry_count) return slot;
+  const HdTileEntry *entry = &reg->entries[slot - 1];
+  if (!entry->map16_count) return slot;
+  uint16_t variant = HdTile_LookupByMap16(reg, kHdScene_OverworldLightWorld,
+                                          (uint16_t)(kDesertVariant + entry->map16_ids[0]));
+  return variant ? variant : slot;
 }
 
 bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
@@ -2318,6 +2392,9 @@ bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
   if (!g_tile_active) return false;
   if (HdTile_ResolveAtTilemapPos(&g_reg, g_active_scene, vram, tilemap_adr,
                                  wider, higher, tx, ty, tile_word, out_match)) {
+    if (out_match && g_active_scene == kHdScene_OverworldLightWorld)
+      out_match->slot = HdTile_DesertVariant(
+          &g_reg, HdTile_AreaAtTile(g_frame.cam_x, g_frame.cam_y, tx, ty), out_match->slot);
     return true;
   }
   // Room 0x104 uses a coordinate-based grid fallback for room terrain on BG2;

@@ -92,6 +92,8 @@ typedef struct HdTileFrameState {
   uint8_t is_indoors;
   uint8_t main_tile_theme;
   uint16_t overworld_screen;
+  uint16_t cam_x;  // overworld camera in world pixels
+  uint16_t cam_y;
   uint16_t dungeon_room;
   uint8_t inidisp;
   int snes_w;
@@ -218,6 +220,16 @@ bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
                               uint16_t w_tl, uint16_t w_tr,
                               uint16_t w_bl, uint16_t w_br,
                               HdTileMatch *out_match);
+
+// Light World area (0-63) under tilemap position (tx, ty) for this camera.
+// While the screen scrolls to a new area, both areas are visible, but the game
+// has already switched its area number.
+int HdTile_AreaAtTile(uint16_t cam_x, uint16_t cam_y, int tx, int ty);
+
+// In the desert (areas 0x30, 0x31, 0x38, 0x39) returns the slot with orange
+// sand for a block that shows dry grass elsewhere. Otherwise returns `slot`.
+uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
+                              uint16_t slot);
 
 // Resolves the 2x2 cell containing tilemap position (tx, ty) in VRAM.
 // Enforces even-aligned Map16 grid for Overworld Light World; allows arbitrary
