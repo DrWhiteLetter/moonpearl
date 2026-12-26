@@ -1,0 +1,9 @@
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -285,5 +285,6 @@
+     }
+     HdTile_SyncFrame(&ts);
++    HdTile_SyncGraphics(g_zenv.ppu->vram, g_zenv.ppu->bgLayer[1].tileAdr, g_zenv.ppu->cgram);
+   }
+   {
+     HdCommonFrameInput cs;

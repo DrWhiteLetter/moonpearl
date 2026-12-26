@@ -101,7 +101,8 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertTrue(res.ok, f"Bundled pilot pack failed: {res.errors}")
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
-        self.assertEqual(res.terrain_tile_count, 4354)
+        self.assertEqual(res.terrain_tile_count, 4351)
+        self.assertGreater(res.room_shape_count, 2000)
         self.assertEqual(res.sprite_sheet_count, 13)
         self.assertEqual(res.alpha_metrics["hud_items"]["halo_pixels"], 0)
         self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
@@ -295,6 +296,77 @@ class TestHdValidatePack(unittest.TestCase):
             (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             res = validator.validate_pack(root)
             self.assertEqual(sum("max_total_decoded_bytes" in e for e in res.errors), 2)
+
+    @staticmethod
+    def write_room_shapes(root: Path, keys: list[int], columns: int, texel: bytes = b"\x21\x40\x80\xff") -> bytearray:
+        w, h = columns * 32, -(-len(keys) // columns) * 32
+        pix = bytearray(w * h * 4)
+        for n in range(len(keys)):
+            for y in range(32):
+                o = ((n // columns * 32 + y) * w + n % columns * 32) * 4
+                pix[o:o + 128] = texel * 32
+        make_png(root / "rooms/shapes.png", w, h, pix)
+        (root / "rooms/shapes.keys").write_bytes(
+            b"MPRS" + struct.pack("<III", 1, len(keys), columns) + struct.pack(f"<{len(keys)}Q", *keys)
+        )
+        return pix
+
+    def test_room_shapes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = build_valid_pack(root)
+            manifest["room_shapes"] = {"file": "rooms/shapes.png", "keys": "rooms/shapes.keys"}
+
+            def errors() -> list[str]:
+                (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                self.result = validator.validate_pack(root)
+                return self.result.errors
+
+            self.assertTrue(any("missing rooms/shapes.png" in e for e in errors()))
+            keys = [3, 7, 1 << 63]
+            pix = self.write_room_shapes(root, keys, 2)
+            self.assertEqual(errors(), [])
+            self.assertEqual((self.result.room_shape_count, self.result.room_shape_bytes), (3, 64 * 64 * 4))
+
+            # The library is resident next to the atlas of either group.
+            atlas = 66 * 66 * 4
+            manifest["max_total_decoded_bytes"] = max(2 * 64 * 64 * 4, atlas + 64 * 64 * 4)
+            self.assertEqual(errors(), [])
+            manifest["max_total_decoded_bytes"] = atlas + 64 * 64 * 4 - 1
+            self.assertTrue(any("with room_shapes exceed" in e for e in errors()))
+            manifest["max_total_decoded_bytes"] = 1 << 20
+
+            for offset, value, message in (
+                (0, 0x20, "palette index 0"),
+                (0, 0x01, "palette index 0"),
+                (3, 128, "alpha must be"),
+                (3, 0, "transparent texels must be zero"),
+            ):
+                bad = bytearray(pix)
+                bad[offset] = value
+                make_png(root / "rooms/shapes.png", 64, 64, bad)
+                self.assertTrue(any(message in e for e in errors()), (message, self.result.errors))
+            bad = bytearray(pix)
+            bad[0:4] = bytes(4)
+            make_png(root / "rooms/shapes.png", 64, 64, bad)
+            self.assertTrue(any("4x4 blocks" in e for e in errors()))
+            bad = bytearray(pix)
+            bad[-4:] = b"\x11\x00\x80\xff"
+            make_png(root / "rooms/shapes.png", 64, 64, bad)
+            self.assertTrue(errors())
+            make_png(root / "rooms/shapes.png", 64, 32, pix[:64 * 32 * 4])
+            self.assertTrue(any("dimensions 64x32" in e for e in errors()))
+
+            for broken in ([7, 3], [3, 3]):
+                self.write_room_shapes(root, broken, 2)
+                self.assertTrue(any("ascending" in e for e in errors()))
+            self.write_room_shapes(root, keys, 2)
+            path = root / "rooms/shapes.keys"
+            path.write_bytes(path.read_bytes()[:-1])
+            self.assertTrue(any("invalid keys" in e for e in errors()))
+            for entry in ("x", {}, {"file": "../a.png", "keys": "rooms/shapes.keys"}):
+                manifest["room_shapes"] = entry
+                self.assertTrue(any(e.startswith("room_shapes") for e in errors()))
 
     def test_atlas_size_matches_renderer(self) -> None:
         self.assertEqual(validator.atlas_size(0, 4096), (0, 0))

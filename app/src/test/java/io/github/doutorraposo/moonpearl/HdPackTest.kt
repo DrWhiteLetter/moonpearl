@@ -44,6 +44,7 @@ class HdPackTest {
         hudFile: String = "hud/hud_items.png",
         tileFile: String = "tiles/ow_grass.png",
         extraTerrain: String = "",
+        extraRoot: String = "",
     ): String = """
         {
           "schema_version": $schemaVersion,
@@ -76,7 +77,7 @@ class HdPackTest {
               "repeatable": true,
               "alpha_cutout": false
             }$extraTerrain
-          ]
+          ]$extraRoot
         }
     """.trimIndent()
 
@@ -127,8 +128,7 @@ class HdPackTest {
         assertNotNull(pack.terrainById("in_pot_pedestal"))
         assertNotNull(pack.terrainById("in_chest_closed"))
         assertNotNull(pack.terrainById("in_chest_open"))
-        assertNotNull(pack.terrainById("dungeon_switch_up"))
-        assertNotNull(pack.terrainById("dungeon_switch_down"))
+        assertTrue(pack.roomShapes!!.count > 2000)
         val water = pack.terrainById("ow_water")
         assertNotNull(water)
         // No per-block glint: it would outline the animated blocks.
@@ -364,6 +364,81 @@ class HdPackTest {
         assertTrue("Expected Ready, got $res", res is HdPack.Resolution.Ready)
         assertEquals(budget, (res as HdPack.Resolution.Ready).pack.totalDecodedBytes)
         assertTrue(load(budget - 1) is HdPack.Resolution.Fallback)
+    }
+
+    private fun roomKeys(vararg keys: Long, version: Int = 1, columns: Int = 2): ByteArray {
+        val buf = ByteBuffer.allocate(16 + keys.size * 8).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put("MPRS".toByteArray(StandardCharsets.US_ASCII)).putInt(version).putInt(keys.size).putInt(columns)
+        keys.forEach(buf::putLong)
+        return buf.array()
+    }
+
+    @Test
+    fun roomShapesAreCheckedAndCountNextToATileGroup() {
+        val entry = """, "room_shapes": {"file": "rooms/s.png", "keys": "rooms/s.keys"}"""
+        fun load(
+            keys: ByteArray? = roomKeys(3, 7, Long.MIN_VALUE), // unsigned: the last key is the largest
+            png: ByteArray? = pngHeader(64, 64),
+            max: Long = 1048576L,
+            root: String = entry,
+        ) = HdPack.load(
+            memorySource(
+                buildMap {
+                    put("manifest.json", validManifestJson(maxTotalDecodedBytes = max, extraRoot = root).toByteArray())
+                    put("hud/hud_items.png", pngHeader(128, 128))
+                    put("tiles/ow_grass.png", pngHeader(64, 64))
+                    keys?.let { put("rooms/s.keys", it) }
+                    png?.let { put("rooms/s.png", it) }
+                },
+            ),
+        )
+
+        val res = load()
+        assertTrue("Expected Ready, got $res", res is HdPack.Resolution.Ready)
+        assertEquals(
+            HdPack.RoomShapes("rooms/s.png", "rooms/s.keys", 3, 64, 64),
+            (res as HdPack.Resolution.Ready).pack.roomShapes,
+        )
+        assertEquals(null, (load(root = "") as HdPack.Resolution.Ready).pack.roomShapes)
+
+        val bad = listOf(
+            load(keys = null),
+            load(png = null),
+            load(keys = roomKeys(7, 3)),
+            load(keys = roomKeys(3, 3)),
+            load(keys = roomKeys(3, 7, 9, version = 2)),
+            load(keys = roomKeys(3, 7, 9, columns = 0)),
+            load(keys = roomKeys(3, 7, 9).copyOf(39)),
+            load(keys = ByteArray(0)),
+            load(png = pngHeader(64, 32)),
+            load(root = """, "room_shapes": 1"""),
+            load(root = """, "room_shapes": {"file": "rooms/s.png"}"""),
+            load(root = """, "room_shapes": {"file": "rooms/s.png", "keys": "../s.keys"}"""),
+        )
+        bad.forEach { assertTrue("Expected Fallback, got $it", it is HdPack.Resolution.Fallback) }
+    }
+
+    @Test
+    fun roomShapesShareTheBudgetWithATileGroup() {
+        val shapes = (1L..64L).toList().toLongArray() // 8 x 8 shapes: 256 x 256
+        val group = 64L * 64L * 4L
+        val rooms = 256L * 256L * 4L
+        fun load(max: Long) = HdPack.load(
+            memorySource(
+                mapOf(
+                    "manifest.json" to validManifestJson(
+                        maxTotalDecodedBytes = max,
+                        extraRoot = """, "room_shapes": {"file": "s.png", "keys": "s.keys"}""",
+                    ).toByteArray(),
+                    "hud/hud_items.png" to pngHeader(128, 128),
+                    "tiles/ow_grass.png" to pngHeader(64, 64),
+                    "s.keys" to roomKeys(*shapes, columns = 8),
+                    "s.png" to pngHeader(256, 256),
+                ),
+            ),
+        )
+        assertTrue(load(group + rooms) is HdPack.Resolution.Ready)
+        assertTrue((load(group + rooms - 1) as HdPack.Resolution.Fallback).reason.contains("room_shapes"))
     }
 
     @Test

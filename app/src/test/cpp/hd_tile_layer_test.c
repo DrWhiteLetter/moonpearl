@@ -7,7 +7,7 @@
 //     app/src/main/cpp/hd_tile_layer.c app/src/test/cpp/hd_tile_layer_test.c -lm \
 //     -o /tmp/hd_tile_layer_test && /tmp/hd_tile_layer_test
 
-#define _POSIX_C_SOURCE 200809L  // nanosleep
+#define _POSIX_C_SOURCE 200809L  // nanosleep, getpid
 #include "hd_tile_layer.h"
 
 #include <assert.h>
@@ -16,7 +16,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 static void AssertNear(float actual, float expected, float eps, const char *label) {
   if (fabsf(actual - expected) > eps) {
@@ -805,7 +807,7 @@ static void TestLightingParamsAndLifecycle(void) {
   fs.link_v = 0.58f;
   fs.anim_frame = 10;
 
-  HdTileLightingParams ow_post, ow_fb, ind, dng_dark, dng_lit;
+  HdTileLightingParams ow_post, ow_fb, ind, dng;
   HdTile_ComputeLightingParams(kHdScene_OverworldLightWorld, &fs, true, &ow_post);
   assert(ow_post.harmonize_strength == 0.0f);
   assert(ow_post.contact_shadow == 0.0f);
@@ -825,14 +827,12 @@ static void TestLightingParamsAndLifecycle(void) {
   AssertNear(ind.lamp_v, 0.58f, 1e-5f, "indoor lamp_v");
   assert(ind.contact_shadow == 0.0f);
 
+  // Other rooms show the game's own colours, lit torches or not.
   fs.dark_room = 1;
-  fs.lit_torches = 0;
-  HdTile_ComputeLightingParams(kHdScene_Dungeon, &fs, true, &dng_dark);
-  fs.dark_room = 0;
   fs.lit_torches = 2;
-  HdTile_ComputeLightingParams(kHdScene_Dungeon, &fs, true, &dng_lit);
-  assert(dng_dark.lamp_strength > dng_lit.lamp_strength);
-  assert(dng_dark.lamp_radius < dng_lit.lamp_radius);
+  HdTile_ComputeLightingParams(kHdScene_Dungeon, &fs, true, &dng);
+  assert(dng.harmonize_strength == 0.0f && dng.contact_shadow == 0.0f && dng.material_relief == 0.0f);
+  assert(dng.lamp_strength == 0.0f && dng.ambient_warmth == 0.0f);
 
   // Extreme Link coordinates clamp gracefully.
   fs.link_u = -3.0f;
@@ -963,23 +963,6 @@ static void TestAnimationsAndDynamicPropTransitions(void) {
   assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_IndoorLinksHouse, vram, tm,
                                     true, true, 10, 6, 0x19e2, &m));
   assert(strcmp(reg.entries[m.slot - 1].id, "in_chest_open") == 0);
-
-  // 4) Dungeon floor switch up -> switch down immediately on VRAM update.
-  WriteTilemap(vram, tm, true, true, 12, 10, 0x0cd2);
-  WriteTilemap(vram, tm, true, true, 13, 10, 0x0cd3);
-  WriteTilemap(vram, tm, true, true, 12, 11, 0x0ceb);
-  WriteTilemap(vram, tm, true, true, 13, 11, 0x0cfb);
-  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_Dungeon, vram, tm,
-                                    true, true, 12, 10, 0x0cd2, &m));
-  assert(strcmp(reg.entries[m.slot - 1].id, "dungeon_switch_up") == 0);
-
-  WriteTilemap(vram, tm, true, true, 12, 10, 0x0cee);
-  WriteTilemap(vram, tm, true, true, 13, 10, 0x0cef);
-  WriteTilemap(vram, tm, true, true, 12, 11, 0x0cfe);
-  WriteTilemap(vram, tm, true, true, 13, 11, 0x0cff);
-  assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_Dungeon, vram, tm,
-                                    true, true, 12, 10, 0x0cee, &m));
-  assert(strcmp(reg.entries[m.slot - 1].id, "dungeon_switch_down") == 0);
 
   // Reject malformed anim_kind / anim_period / empty frames in C manifest parser.
   HdTileRegistry bad_reg;
@@ -1517,30 +1500,29 @@ static void TestGroupSplit(void) {
   assert(!HdTile_AtlasLayout(&all, 4096, &cols, &w, &h));
 }
 
-static HdTileGroup Wanted(int mod, int indoors, int screen, HdTileGroup current, bool hit) {
+static HdTileGroup Wanted(int mod, int indoors, int screen, HdTileGroup current) {
   HdTileFrameState fs = {.main_mod = (uint8_t)mod, .is_indoors = (uint8_t)indoors,
                          .overworld_screen = (uint16_t)screen, .main_tile_theme = 0x20};
-  return HdTile_WantedGroup(&fs, HdTile_ClassifyScene(&fs), current, hit);
+  return HdTile_WantedGroup(&fs, HdTile_ClassifyScene(&fs), current);
 }
 
 static void TestWantedGroup(void) {
   const HdTileGroup L = kHdTileGroup_Light, D = kHdTileGroup_Dark, N = kHdTileGroup_None;
   for (int cur = N; cur <= D; cur++) {
-    assert(Wanted(9, 0, 0x2c, cur, false) == L);
-    assert(Wanted(9, 0, 0x58, cur, false) == D);
-    assert(Wanted(9, 0, 0x5b, cur, false) == D);  // pyramid
-    assert(Wanted(9, 0, 0x43, cur, false) == D);  // Death Mountain
+    assert(Wanted(9, 0, 0x2c, cur) == L);
+    assert(Wanted(9, 0, 0x58, cur) == D);
+    assert(Wanted(9, 0, 0x5b, cur) == D);  // pyramid
+    assert(Wanted(9, 0, 0x43, cur) == D);  // Death Mountain
     // The way out of a building, before the first picture.
-    assert(Wanted(8, 0, 0x2c, cur, false) == L);
-    assert(Wanted(16, 0, 0x6c, cur, false) == D);
+    assert(Wanted(8, 0, 0x2c, cur) == L);
+    assert(Wanted(16, 0, 0x6c, cur) == D);
     // Title, menus, special areas and rooms keep what is there.
     const HdTileGroup keep = cur == N ? L : (HdTileGroup)cur;
-    assert(Wanted(0, 0, 0, cur, false) == keep);
-    assert(Wanted(14, 0, 0x58, cur, false) == keep);
-    assert(Wanted(9, 0, 0x80, cur, false) == keep);
-    assert(Wanted(7, 1, 0x58, cur, false) == keep);
-    assert(Wanted(7, 1, 0x2c, cur, false) == keep);
-    assert(Wanted(7, 1, 0x58, cur, true) == L);
+    assert(Wanted(0, 0, 0, cur) == keep);
+    assert(Wanted(14, 0, 0x58, cur) == keep);
+    assert(Wanted(9, 0, 0x80, cur) == keep);
+    assert(Wanted(7, 1, 0x58, cur) == keep);
+    assert(Wanted(7, 1, 0x2c, cur) == keep);
   }
 }
 
@@ -1649,7 +1631,33 @@ static void FakeUpload(int w, int y, int rows, const uint8_t *rgba) {
   g_gpu.rows += rows;
 }
 
-static const HdTileAtlasOps kFakeOps = {FakeRelease, FakeAlloc, FakeUpload};
+static struct {
+  int w, h, rows, allocs;
+  bool allocated, out_of_memory;
+} g_room_gpu;
+
+static void FakeRoomsRelease(void) {
+  g_room_gpu.allocated = false;
+}
+
+static bool FakeRoomsAlloc(int w, int h) {
+  assert(!g_room_gpu.allocated);
+  g_room_gpu.allocs++;
+  g_room_gpu.allocated = !g_room_gpu.out_of_memory;
+  g_room_gpu.w = w;
+  g_room_gpu.h = h;
+  g_room_gpu.rows = 0;
+  return g_room_gpu.allocated;
+}
+
+static void FakeRoomsUpload(int w, int y, int rows, const uint8_t *rgba) {
+  assert(g_room_gpu.allocated && w == g_room_gpu.w && y == g_room_gpu.rows && rows > 0 && rgba);
+  assert((size_t)w * (size_t)rows * 4 <= 2u << 20);
+  g_room_gpu.rows += rows;
+}
+
+static const HdTileAtlasOps kFakeOps = {FakeRelease, FakeAlloc, FakeUpload,
+                                        FakeRoomsRelease, FakeRoomsAlloc, FakeRoomsUpload};
 
 static uint16_t *g_vram;
 
@@ -1701,7 +1709,6 @@ static void TestGroupLoading(void) {
   assert(HdTile_LoadManifestGroups(regs, PACK "/manifest.json", NULL, 0));
   g_vram = (uint16_t *)calloc(0x8000, sizeof(uint16_t));
   const uint16_t grass[4] = {0x08aa, 0x08aa, 0x08aa, 0x08aa};
-  const uint16_t torch[4] = {0x0dc0, 0x4dc0, 0x0dc1, 0x4dc1};
   HdTileMatch m;
   assert(HdTile_LookupByMap8Block(&regs[0], kHdScene_OverworldLightWorld, grass[0], grass[1], grass[2], grass[3], &m));
   assert(HdTile_LookupByMap8Block(&regs[1], kHdScene_OverworldDarkWorld, grass[0], grass[1], grass[2], grass[3], &m));
@@ -1727,19 +1734,12 @@ static void TestGroupLoading(void) {
   RunUntil(regs, 9, 0x18, 0, kHdTileGroup_Light);
   assert(Frame(regs, 9, 0x18, 0) && g_gpu.allocs == 2);
 
-  // A cave of the dark world keeps the dark tiles until it shows a torch.
+  // A cave of the dark world keeps the dark tiles for the way out.
   RunUntil(regs, 9, 0x58, 0, kHdTileGroup_Dark);
   int images = atomic_load(&g_images);
   for (int i = 0; i < 50; i++) assert(!Frame(regs, 7, 0x58, 0x11a));
-  assert(HdTile_IsActive());
   assert(HdTile_GetLinePixelForScreen(false, 0) == 0);
   assert(images == atomic_load(&g_images) && Frame(regs, 9, 0x58, 0));
-  PutBlock(torch);
-  assert(!Frame(regs, 7, 0x58, 0x11a));
-  assert(!HdTile_IsActive());
-  RunUntil(regs, 7, 0x58, 0x11a, kHdTileGroup_Light);
-  assert(Frame(regs, 7, 0x58, 0x11a));
-  PutBlock(grass);
 
   // Switched off: nothing is loaded.
   HdTile_SetEnabled(false);
@@ -1813,6 +1813,275 @@ static void TestGroupLoading(void) {
   free(g_vram);
 }
 
+// ---------------------------------------------------------------------------
+// Shape library of the rooms, with a small pack of its own.
+
+static char g_room_root[64];
+static int g_room_png_w, g_room_png_h;
+
+static void WriteFile(const char *name, const void *data, size_t size) {
+  char path[256];
+  snprintf(path, sizeof(path), "%s/%s", g_room_root, name);
+  FILE *f = fopen(path, "wb");
+  assert(f && fwrite(data, 1, size, f) == size);
+  fclose(f);
+}
+
+static void WriteRoomManifest(long budget) {
+  char text[1024];
+  snprintf(text, sizeof(text),
+           "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
+           "\"max_atlas_dimension\":4096,\"max_total_decoded_bytes\":%ld,"
+           "\"room_shapes\":{\"file\":\"s.png\",\"keys\":\"s.keys\",\"note\":[1]},"
+           "\"terrain_tiles\":[{\"id\":\"x\",\"file\":\"a.png\","
+           "\"scene_group\":\"indoor_links_house\",\"map16_ids\":[],"
+           "\"map8_words\":[\"0x0001\",\"0x0002\",\"0x0003\",\"0x0004\"],"
+           "\"repeatable\":false,\"alpha_cutout\":false}]}", budget);
+  WriteFile("manifest.json", text, strlen(text));
+}
+
+static uint8_t *RoomImage(const char *path, int *w, int *h) {
+  *w = strstr(path, "s.png") ? g_room_png_w : kHdTileSize;
+  *h = strstr(path, "s.png") ? g_room_png_h : kHdTileSize;
+  return (uint8_t *)calloc((size_t)*w * (size_t)*h, 4);
+}
+
+static void PackTile(const uint8_t px[64], uint16_t words[16]) {
+  memset(words, 0, 32);
+  for (int i = 0; i < 64; i++)
+    for (int p = 0; p < 4; p++)
+      if (px[i] >> p & 1) words[(p >> 1) * 8 + i / 8] |= (uint16_t)(1 << ((p & 1) * 8 + 7 - i % 8));
+}
+
+static void SyncRoom(int mod, int room) {
+  HdTileFrameState fs = {.main_mod = (uint8_t)mod, .is_indoors = mod == 7, .inidisp = 15,
+                         .main_tile_theme = 0x20, .overworld_screen = 0x2c,
+                         .dungeon_room = (uint16_t)room, .snes_w = 256, .snes_h = 224};
+  HdTile_SyncFrame(&fs);
+}
+
+static bool RoomsBecomeReady(void) {
+  for (int i = 0; i < 500 && !HdTile_RoomShapesReady(); i++) {
+    SyncRoom(7, 0x12);
+    SleepUs(100);
+  }
+  return HdTile_RoomShapesReady();
+}
+
+static void TestRoomShapeKeys(void) {
+  uint8_t px[64], back[64];
+  for (int i = 0; i < 64; i++) px[i] = (uint8_t)((i * 7 + i / 9) & 15);
+  uint16_t words[16];
+  PackTile(px, words);
+  HdRoom_UnpackTile(words, back);
+  assert(memcmp(px, back, 64) == 0);
+
+  // All four mirrored versions share a key, and their flags lead back to one shape.
+  uint8_t shape[4][64];
+  uint64_t key[4];
+  for (int f = 0; f < 4; f++) {
+    uint8_t m[64], flags;
+    const int fx = f & kHdTileFlag_HFlip ? 7 : 0, fy = f & kHdTileFlag_VFlip ? 7 : 0;
+    for (int i = 0; i < 64; i++) m[i] = px[(i / 8 ^ fy) * 8 + (i % 8 ^ fx)];
+    key[f] = HdRoom_ShapeKey(m, &flags);
+    const int gx = flags & kHdTileFlag_HFlip ? 7 : 0, gy = flags & kHdTileFlag_VFlip ? 7 : 0;
+    for (int i = 0; i < 64; i++) shape[f][i] = m[(i / 8 ^ gy) * 8 + (i % 8 ^ gx)];
+    assert(key[f] == key[0] && memcmp(shape[f], shape[0], 64) == 0);
+    assert(memcmp(shape[f], m, 64) <= 0);
+  }
+  // The same key as the pack tools: FNV-1a-64 of 64 zero bytes.
+  memset(px, 0, sizeof(px));
+  uint64_t zero = 0xcbf29ce484222325ull;
+  for (int i = 0; i < 64; i++) zero *= 0x100000001b3ull;
+  assert(HdRoom_ShapeKey(px, NULL) == zero);
+
+  uint8_t file[16 + 3 * 8] = {'M', 'P', 'R', 'S', 1, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0};
+  file[16] = 5; file[24 + 7] = 1; file[32 + 7] = 0x80;
+  HdRoomShapes shapes;
+  assert(HdRoom_ParseKeys(file, sizeof(file), &shapes));
+  int w, h;
+  HdRoom_SheetSize(&shapes, &w, &h);
+  assert(shapes.count == 3 && w == 64 && h == 64);
+  assert(HdRoom_FindShape(&shapes, 5) == 1 && HdRoom_FindShape(&shapes, 1ull << 56) == 2);
+  assert(HdRoom_FindShape(&shapes, 1ull << 63) == 3);
+  assert(!HdRoom_FindShape(&shapes, 0) && !HdRoom_FindShape(&shapes, 6) && !HdRoom_FindShape(&shapes, ~0ull));
+  HdRoom_FreeShapes(&shapes);
+  assert(!HdRoom_FindShape(&shapes, 5));
+  assert(!HdRoom_ParseKeys(file, sizeof(file) - 1, &shapes));
+  assert(!HdRoom_ParseKeys(NULL, 0, &shapes));
+  static const struct { uint8_t at, value; } kBad[] = {
+    {0, 'X'}, {4, 2}, {8, 0}, {8, 4}, {9, 0x10}, {11, 0xff}, {12, 0}, {12, 129}, {16 + 7, 2}};
+  for (size_t i = 0; i < sizeof(kBad) / sizeof(kBad[0]); i++) {
+    const uint8_t old = file[kBad[i].at];
+    file[kBad[i].at] = kBad[i].value;
+    assert(!HdRoom_ParseKeys(file, sizeof(file), &shapes) && !shapes.keys);
+    file[kBad[i].at] = old;
+  }
+
+  uint16_t cgram[kHdRoomPaletteColors] = {0x7fff, 0x001f, 16 << 5, 1 << 10};
+  uint8_t rgba[kHdRoomPaletteColors * 4];
+  HdRoom_PaletteRgba(cgram, rgba);
+  static const uint8_t kExpected[16] = {255, 255, 255, 255, 255, 0, 0, 255, 0, 132, 0, 255, 0, 0, 8, 255};
+  assert(memcmp(rgba, kExpected, 16) == 0);
+}
+
+static void TestRoomShapeOperand(void) {
+  const uint32_t main_prov = HdTile_PackProvenance(7 | 3 << 12, 1, 2, kHdTileFlag_Shape | kHdTileFlag_HFlip);
+  const uint32_t sub_prov = HdTile_PackProvenance(0xabc | 5 << 12, 6, 7,
+                                                  kHdTileFlag_Shape | kHdTileFlag_VFlip | kHdTileFlag_Bg1);
+  uint32_t prov, math;
+  assert(HdTile_ResolveMathPixel(main_prov, sub_prov, 1, false, true, true, true, true, true,
+                                 0x1111, 0x2222, &prov, &math));
+  assert(prov == (main_prov | (uint32_t)kHdTileFlag_Math << 24));
+  assert(math >> 24 == (kHdMathFlag_Shape | kHdMathFlag_Subtract | kHdMathFlag_Half));
+  assert((math & 0xff) == 0xbc && (math >> 16 & 0xff) == (0xa | 5 << 4));
+  assert((math >> 8 & 0xff) == (6 | 7 << 4 | 0x80));
+  assert((HdTile_PackShapeOperand(HdTile_PackProvenance(1, 0, 0, kHdTileFlag_Shape | kHdTileFlag_HFlip),
+                                  false, false) >> 8 & 0xff) == 8);
+  // The fixed colour or a subscreen pixel without a shape stays a plain colour.
+  assert(HdTile_ResolveMathPixel(main_prov, sub_prov, 1, false, true, false, false, false, false,
+                                 0x1111, 0x2222, &prov, &math));
+  assert(!(math >> 24 & kHdMathFlag_Shape));
+  assert(HdTile_ResolveMathPixel(main_prov, HdTile_PackProvenance(9, 1, 1, 0), 1, false, true, true, true,
+                                 false, false, 0x1111, 0x2222, &prov, &math));
+  assert(!(math >> 24 & kHdMathFlag_Shape));
+  // A shape shown through the subscreen alone.
+  assert(!HdTile_ResolveMathPixel(0, sub_prov, 5, false, true, true, true, false, false, 0, 0x2222, &prov, &math));
+  assert(prov == sub_prov && math == 0);
+}
+
+static void TestRoomShapesInRooms(void) {
+  snprintf(g_room_root, sizeof(g_room_root), "/tmp/hd_rooms_%ld", (long)getpid());
+  assert(mkdir(g_room_root, 0700) == 0);
+  uint8_t a[64], b[64];
+  for (int i = 0; i < 64; i++) {
+    a[i] = (uint8_t)(i & 15);
+    b[i] = (uint8_t)((i * i) & 15);
+  }
+  uint8_t fa, fb;
+  uint64_t ka = HdRoom_ShapeKey(a, &fa), kb = HdRoom_ShapeKey(b, &fb);
+  assert(ka != kb);
+  const int sa = ka < kb ? 1 : 2, sb = 3 - sa;
+  uint8_t file[32] = {'M', 'P', 'R', 'S', 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0};
+  for (int i = 0; i < 8; i++) {
+    file[16 + (sa - 1) * 8 + i] = (uint8_t)(ka >> (i * 8));
+    file[16 + (sb - 1) * 8 + i] = (uint8_t)(kb >> (i * 8));
+  }
+  WriteFile("s.keys", file, sizeof(file));
+  WriteRoomManifest(1 << 20);
+  g_room_png_w = 32;
+  g_room_png_h = 64;
+
+  const uint16_t adr = 0x2000;
+  uint16_t *vram = (uint16_t *)calloc(0x8000, sizeof(uint16_t));
+  uint16_t cgram[256] = {0};
+  PackTile(a, vram + adr + 5 * 16);
+  PackTile(b, vram + adr + 511 * 16);
+  PackTile(b, vram + adr + 512 * 16);
+
+  assert(HdTile_GroupsInit(g_room_root, 4096, RoomImage, &kFakeOps));
+  assert(!HdTile_RoomShapesReady() && !HdTile_IsActive());
+  // Switched off: nothing is loaded.
+  HdTile_SetEnabled(false);
+  assert(!RoomsBecomeReady() && !g_room_gpu.allocated);
+  HdTile_SetEnabled(true);
+  assert(RoomsBecomeReady());
+  assert(g_room_gpu.w == 32 && g_room_gpu.h == 64 && g_room_gpu.rows == 64);
+
+  HdTileMatch m;
+  SyncRoom(7, 0x12);
+  assert(HdTile_IsActive());
+  // Nothing before this frame's graphics are known.
+  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
+  HdTile_SyncGraphics(vram, 0x7000, cgram);  // beyond the VRAM
+  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
+  HdTile_SyncGraphics(vram, adr, cgram);
+  for (int flip = 0; flip < 4; flip++) {
+    const uint16_t word = (uint16_t)(5 | 6 << 10 | 0x2000 | flip << 14);
+    assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 9, 9, word, true, (uint8_t)(flip & 1), &m));
+    assert(m.slot == (sa | 6 << 12) && m.origin_x == 0 && m.origin_y == 0);
+    assert(m.flags == (kHdTileFlag_Shape | (fa ^ flip)));
+  }
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 511, &m) && m.slot == sb);
+  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 512, &m));
+  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 4, &m));
+  assert(!HdTile_FillsBackdrop(5));
+
+  // Animation, doors, another tileset: the new content counts at once.
+  PackTile(b, vram + adr + 5 * 16);
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, cgram);
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m) && m.slot == sb);
+  vram[adr + 5 * 16] ^= 1;
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, cgram);
+  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
+
+  // Tiles made for Link's house win there, shapes fill the rest.
+  vram[0] = 1; vram[1] = 2; vram[32] = 3; vram[33] = 4;
+  PackTile(a, vram + adr + 16);
+  SyncRoom(7, 0x104);
+  HdTile_SyncGraphics(vram, adr, cgram);
+  assert(HdTile_ResidentGroup() == kHdTileGroup_Light);
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && !(m.flags & kHdTileFlag_Shape));
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 9, 9, 1, &m) && (m.flags & kHdTileFlag_Shape));
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, cgram);
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && (m.flags & kHdTileFlag_Shape));
+
+  // Only in rooms, and only while switched on.
+  SyncRoom(9, 0);
+  HdTile_SyncGraphics(vram, adr, cgram);
+  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 9, 9, 1, &m));
+  HdTile_SetEnabled(false);
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, cgram);
+  assert(!HdTile_IsActive());
+  HdTile_SetEnabled(true);
+  HdTile_GroupsDestroy();
+  assert(!g_room_gpu.allocated && !HdTile_RoomShapesReady());
+
+  // Broken libraries leave the rooms to the stock graphics and Link's house as it was.
+  for (int broken = 0; broken < 5; broken++) {
+    g_room_png_h = broken == 0 ? 32 : 64;
+    g_room_gpu.out_of_memory = broken == 1;
+    // One 66x66 tile fits, the tile and the library do not.
+    WriteRoomManifest(broken == 2 ? 66 * 66 * 4 + 32 * 64 * 4 - 1 : 66 * 66 * 4 + 32 * 64 * 4);
+    if (broken == 3) WriteFile("s.keys", file, sizeof(file) - 1);
+    g_room_gpu.allocs = 0;
+    assert(HdTile_GroupsInit(g_room_root, 4096, RoomImage, &kFakeOps));
+    assert(RoomsBecomeReady() == (broken == 4));
+    assert(g_room_gpu.allocs <= 1 && g_room_gpu.allocated == (broken == 4));
+    if (broken == 3) WriteFile("s.keys", file, sizeof(file));
+    SyncRoom(7, 0x104);
+    HdTile_SyncGraphics(vram, adr, cgram);
+    assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && !(m.flags & kHdTileFlag_Shape));
+    SyncRoom(7, 0x12);
+    assert(HdTile_IsActive() == (broken == 4));
+  }
+  HdTile_GroupsDestroy();
+
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  static const char *const kBadShapes[] = {"1", "{}", "{\"file\":\"a.png\"}", "{\"file\":\"../a\",\"keys\":\"b\"}",
+                                           "{\"file\":1,\"keys\":\"b\"}"};
+  for (int i = 0; i < 5; i++) {
+    char text[512];
+    snprintf(text, sizeof(text),
+             "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
+             "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":1000,\"room_shapes\":%s}", kBadShapes[i]);
+    assert(!HdTile_RegistryLoadManifestString(&reg, text, NULL, 0));
+  }
+  free(vram);
+  static const char *const kFiles[] = {"manifest.json", "s.keys"};
+  for (int i = 0; i < 2; i++) {
+    char path[256];
+    snprintf(path, sizeof(path), "%s/%s", g_room_root, kFiles[i]);
+    remove(path);
+  }
+  rmdir(g_room_root);
+}
+
 static void TestPackLimits(void) {
   // An atlas or metadata row beyond the GPU limit keeps the stock graphics.
   assert(HdTile_FitsTextureLimit(2640, 2574, 1482, 4096));
@@ -1857,6 +2126,9 @@ int main(void) {
   TestWantedGroup();
   TestSwitchSteps();
   TestGroupLoading();
+  TestRoomShapeKeys();
+  TestRoomShapeOperand();
+  TestRoomShapesInRooms();
   TestCastleLayout();
   TestTerrainEdges();
   TestCrownSeam();

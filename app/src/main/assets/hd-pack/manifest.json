@@ -188,6 +188,10 @@
       "alpha_cutout": true
     }
   ],
+  "room_shapes": {
+    "file": "tiles/rooms/shapes.png",
+    "keys": "tiles/rooms/shapes.keys"
+  },
   "terrain_tiles": [
     {
       "id": "ow_bush_cut",
@@ -331,58 +335,6 @@
         "tiles/indoor/in_torch_lit_f1.png",
         "tiles/indoor/in_torch_lit_f2.png"
       ]
-    },
-    {
-      "id": "dungeon_torch",
-      "file": "tiles/indoor/in_torch_lit.png",
-      "scene_group": "dungeon",
-      "map16_ids": [],
-      "map8_words": [
-        "0x0dc0",
-        "0x4dc0",
-        "0x0dc1",
-        "0x4dc1"
-      ],
-      "predef_byte_offset": "0x0eca",
-      "repeatable": false,
-      "alpha_cutout": false,
-      "anim_kind": "torch",
-      "anim_period": 8,
-      "frames": [
-        "tiles/indoor/in_torch_lit.png",
-        "tiles/indoor/in_torch_lit_f1.png",
-        "tiles/indoor/in_torch_lit_f2.png"
-      ]
-    },
-    {
-      "id": "dungeon_switch_up",
-      "file": "tiles/dungeon/dungeon_switch_up.png",
-      "scene_group": "dungeon",
-      "map16_ids": [],
-      "map8_words": [
-        "0x0cd2",
-        "0x0cd3",
-        "0x0ceb",
-        "0x0cfb"
-      ],
-      "predef_byte_offset": "0x0eaa",
-      "repeatable": false,
-      "alpha_cutout": false
-    },
-    {
-      "id": "dungeon_switch_down",
-      "file": "tiles/dungeon/dungeon_switch_down.png",
-      "scene_group": "dungeon",
-      "map16_ids": [],
-      "map8_words": [
-        "0x0cee",
-        "0x0cef",
-        "0x0cfe",
-        "0x0cff"
-      ],
-      "predef_byte_offset": "0x0eb2",
-      "repeatable": false,
-      "alpha_cutout": false
     },
     {
       "id": "ow_m16_0000",

@@ -4,6 +4,8 @@ import android.content.res.AssetManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
 
 /**
@@ -24,6 +26,8 @@ object HdPack {
     const val HARD_MAX_DECODED_BYTES = 64L * 1024L * 1024L
     const val MAX_ANIM_FRAMES = 8
     const val MAX_ANIM_PERIOD = 255
+    const val ROOM_SHAPE_SIZE = 32
+    const val MAX_ROOM_SHAPES = 4095
     val VALID_ANIM_KINDS = setOf("none", "water", "flower", "torch")
     private const val DARK_SCENE_GROUP = "overworld_darkworld"
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
@@ -75,6 +79,15 @@ object HdPack {
         val alphaCutout: Boolean,
     )
 
+    /** Shape library of the rooms: palette indices, see hd_tile_layer.c. It stays loaded next to either tile group. */
+    data class RoomShapes(
+        val file: String,
+        val keys: String,
+        val count: Int,
+        val width: Int,
+        val height: Int,
+    )
+
     data class Pack(
         val packId: String,
         val name: String,
@@ -83,11 +96,12 @@ object HdPack {
         val subtileSize: Int,
         val maxAtlasDimension: Int,
         val maxTotalDecodedBytes: Long,
-        /** HUD, sprites and the largest tile group: the game loads one group at a time. */
+        /** HUD, sprites and the largest tile group: the game loads one group at a time. Without [roomShapes]. */
         val totalDecodedBytes: Long,
         val hudSheets: List<HudSheet>,
         val terrainTiles: List<TerrainTile>,
         val sprites: List<SpriteSheet> = emptyList(),
+        val roomShapes: RoomShapes? = null,
     ) {
         fun hudSheetById(id: String): HudSheet? = hudSheets.firstOrNull { it.id == id }
         fun terrainById(id: String): TerrainTile? = terrainTiles.firstOrNull { it.id == id }
@@ -468,6 +482,43 @@ object HdPack {
             )
         }
 
+        val roomShapes = when (val v = root["room_shapes"]) {
+            null -> null
+            is Map<*, *> -> {
+                val file = v.nonBlankString("file")
+                    ?: return Resolution.Fallback("room_shapes missing file")
+                val keysFile = v.nonBlankString("keys")
+                    ?: return Resolution.Fallback("room_shapes missing keys")
+                if (!isSafeRelativePath(file) || !isSafeRelativePath(keysFile)) {
+                    return Resolution.Fallback("Unsafe relative path in room_shapes")
+                }
+                val keys = source.open(keysFile)?.use { readBounded(it, 16 + MAX_ROOM_SHAPES * 8) }
+                    ?: return Resolution.Fallback("Missing room_shapes keys '$keysFile'")
+                val (count, columns) = parseRoomShapeKeys(keys)
+                    ?: return Resolution.Fallback("Invalid room_shapes keys '$keysFile'")
+                val png = readPngInfo(source, file)
+                    ?: return Resolution.Fallback("Missing or invalid RGBA PNG '$file' for room_shapes")
+                val expectedW = columns * ROOM_SHAPE_SIZE
+                val expectedH = (count + columns - 1) / columns * ROOM_SHAPE_SIZE
+                if (png.width != expectedW || png.height != expectedH) {
+                    return Resolution.Fallback(
+                        "room_shapes dimensions ${png.width}x${png.height} != expected ${expectedW}x$expectedH",
+                    )
+                }
+                if (png.width > maxAtlasDim || png.height > maxAtlasDim) {
+                    return Resolution.Fallback("room_shapes exceed max_atlas_dimension $maxAtlasDim")
+                }
+                val bytes = maxOf(lightBytes, darkBytes) + png.width.toLong() * png.height.toLong() * 4L
+                if (bytes > maxDecodedBytes) {
+                    return Resolution.Fallback(
+                        "Tile group with room_shapes takes $bytes bytes, more than max_total_decoded_bytes $maxDecodedBytes",
+                    )
+                }
+                RoomShapes(file, keysFile, count, png.width, png.height)
+            }
+            else -> return Resolution.Fallback("room_shapes must be a JSON object")
+        }
+
         return Resolution.Ready(
             Pack(
                 packId = packId,
@@ -481,6 +532,7 @@ object HdPack {
                 hudSheets = hudSheets,
                 terrainTiles = terrainTiles,
                 sprites = sprites,
+                roomShapes = roomShapes,
             ),
         )
     }
@@ -514,6 +566,23 @@ object HdPack {
         if (width <= 0 || height <= 0) return null
         if (bitDepth != 8 || colorType != 6 || compression != 0 || filter != 0 || interlace != 0) return null
         return PngInfo(width, height, bitDepth, colorType)
+    }
+
+    /** Count and columns of a `.keys` file ("MPRS", version, count, columns, ascending 64-bit keys), or null. */
+    internal fun parseRoomShapeKeys(data: ByteArray): Pair<Int, Int>? {
+        if (data.size < 16 || String(data, 0, 4, StandardCharsets.ISO_8859_1) != "MPRS") return null
+        val buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val count = buf.getInt(8)
+        val columns = buf.getInt(12)
+        if (buf.getInt(4) != 1 || count !in 1..MAX_ROOM_SHAPES ||
+            columns !in 1..HARD_MAX_ATLAS_DIMENSION / ROOM_SHAPE_SIZE || data.size != 16 + count * 8
+        ) {
+            return null
+        }
+        for (i in 1 until count) {
+            if (buf.getLong(16 + i * 8).toULong() <= buf.getLong(8 + i * 8).toULong()) return null
+        }
+        return count to columns
     }
 
     private fun readPngInfo(source: AssetSource, relativePath: String): PngInfo? {

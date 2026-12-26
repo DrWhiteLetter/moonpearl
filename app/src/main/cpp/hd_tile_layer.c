@@ -7,6 +7,11 @@
 // composited at native OpenGL ES output resolution with continuous subpixel UV
 // interpolation, H/V flip support, INIDISP brightness fade, and exact fallback
 // to stock/Diorama pixels for unmapped tiles, sprites, BG3 HUD, and color math.
+//
+// Rooms use a second texture, the shape library: every 8x8 tile of the game as
+// 32x32 pairs of palette indices. Tiles are recognized by their VRAM content and
+// coloured with the current palette, so animated tiles, doors, switches and
+// palette changes need no entries of their own.
 
 #include "hd_tile_layer.h"
 
@@ -180,14 +185,14 @@ HdTileGroup HdTile_GroupOfScene(HdTileSceneGroup scene) {
 }
 
 HdTileGroup HdTile_WantedGroup(const HdTileFrameState *state, HdTileSceneGroup scene,
-                               HdTileGroup current, bool room_hit) {
+                               HdTileGroup current) {
   if (current == kHdTileGroup_None) current = kHdTileGroup_Light;
   switch (scene) {
     case kHdScene_OverworldLightWorld:
     case kHdScene_IndoorLinksHouse: return kHdTileGroup_Light;
     case kHdScene_OverworldDarkWorld: return kHdTileGroup_Dark;
     // Caves and houses of the dark world keep its tiles for the way out.
-    case kHdScene_Dungeon: return room_hit ? kHdTileGroup_Light : current;
+    case kHdScene_Dungeon: return current;
     default: break;
   }
   // Start while the screen is still dark, and stay in areas without tiles.
@@ -341,8 +346,6 @@ void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
   out_params->lamp_radius = 0.40f;
 
   uint8_t fc = state ? state->anim_frame : 0;
-  float lit = state ? (float)(state->lit_torches > 3 ? 3 : state->lit_torches) : 0.0f;
-  bool dark = state && state->dark_room != 0;
   float shimmer = 0.010f * sinf((float)fc * 0.14f) +
                   0.005f * sinf((float)fc * 0.37f);
 
@@ -368,23 +371,7 @@ void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
       out_params->lamp_radius = 0.48f;
       out_params->ambient_warmth = 0.0f;
       break;
-    case kHdScene_Dungeon:
-      out_params->harmonize_strength = 0.56f;
-      out_params->contact_shadow = post_xbr_mode ? 0.32f : 0.28f;
-      out_params->material_relief = 0.26f;
-      if (dark) {
-        out_params->lamp_strength = ClampF(0.28f - 0.04f * lit + shimmer * 1.4f, 0.14f, 0.34f);
-        out_params->lamp_radius = 0.34f;
-      } else if (lit > 0.0f) {
-        out_params->lamp_strength = ClampF(0.13f + 0.03f * lit + shimmer, 0.10f, 0.25f);
-        out_params->lamp_radius = 0.42f;
-      } else {
-        out_params->lamp_strength = 0.07f;
-        out_params->lamp_radius = 0.46f;
-      }
-      out_params->ambient_warmth = post_xbr_mode ? 0.02f : 0.04f;
-      break;
-    default:
+    default:  // Other rooms only show the shape library, which has the game's colours.
       out_params->harmonize_strength = 0.0f;
       out_params->contact_shadow = 0.0f;
       out_params->material_relief = 0.0f;
@@ -1790,6 +1777,15 @@ uint32_t HdTile_PackMath(uint8_t r2_5, uint8_t g2_5, uint8_t b2_5,
   return r | (g << 8) | (b << 16) | (a << 24);
 }
 
+uint32_t HdTile_PackShapeOperand(uint32_t sub_prov, bool subtract, bool half) {
+  uint32_t flags = sub_prov >> 24;
+  uint32_t a = kHdMathFlag_Shape | (subtract ? kHdMathFlag_Subtract : 0u) |
+               (half ? kHdMathFlag_Half : 0u);
+  return (sub_prov & 0x00ff77ffu) |
+         (flags & kHdTileFlag_HFlip ? 0x0800u : 0u) |
+         (flags & kHdTileFlag_VFlip ? 0x8000u : 0u) | (a << 24);
+}
+
 void HdTile_UnpackMath(uint32_t packed, uint8_t *out_r2_8, uint8_t *out_g2_8,
                        uint8_t *out_b2_8, uint8_t *out_flags) {
   if (out_r2_8) *out_r2_8 = (uint8_t)(packed & 0xffu);
@@ -1826,7 +1822,10 @@ bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
       return false;
     }
     if (out_prov) *out_prov = main_prov | math_bit;
-    if (out_math) *out_math = HdTile_PackMath(r2, g2, b2, subtract_color, half_applied);
+    if (out_math)
+      *out_math = add_subscreen && sub_hit && ((sub_prov >> 24) & kHdTileFlag_Shape)
+          ? HdTile_PackShapeOperand(sub_prov, subtract_color, half_applied)
+          : HdTile_PackMath(r2, g2, b2, subtract_color, half_applied);
     return true;
   }
 
@@ -1855,6 +1854,95 @@ bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
   if (out_prov) *out_prov = 0u;
   if (out_math) *out_math = 0u;
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Shape library of the rooms
+// ---------------------------------------------------------------------------
+
+void HdRoom_UnpackTile(const uint16_t words[16], uint8_t out_indices[64]) {
+  for (int y = 0; y < 8; y++) {
+    const uint32_t lo = words[y], hi = words[y + 8];
+    for (int x = 0; x < 8; x++) {
+      const int bit = 7 - x;
+      out_indices[y * 8 + x] = (uint8_t)(((lo >> bit) & 1) | ((lo >> (bit + 8)) & 1) << 1 |
+                                         ((hi >> bit) & 1) << 2 | ((hi >> (bit + 8)) & 1) << 3);
+    }
+  }
+}
+
+uint64_t HdRoom_ShapeKey(const uint8_t indices[64], uint8_t *out_flags) {
+  uint8_t best[64], cand[64];
+  uint8_t flags = 0;
+  memcpy(best, indices, 64);
+  for (int f = 1; f < 4; f++) {
+    const int fx = f & kHdTileFlag_HFlip ? 7 : 0;
+    const int fy = f & kHdTileFlag_VFlip ? 7 : 0;
+    for (int i = 0; i < 64; i++) cand[i] = indices[((i >> 3) ^ fy) * 8 + ((i & 7) ^ fx)];
+    if (memcmp(cand, best, 64) < 0) {
+      memcpy(best, cand, 64);
+      flags = (uint8_t)f;
+    }
+  }
+  uint64_t h = 0xcbf29ce484222325ull;
+  for (int i = 0; i < 64; i++) h = (h ^ best[i]) * 0x100000001b3ull;
+  if (out_flags) *out_flags = flags;
+  return h;
+}
+
+static uint64_t ReadLe(const uint8_t *p, int bytes) {
+  uint64_t v = 0;
+  for (int i = bytes - 1; i >= 0; i--) v = v << 8 | p[i];
+  return v;
+}
+
+bool HdRoom_ParseKeys(const uint8_t *data, size_t size, HdRoomShapes *out) {
+  memset(out, 0, sizeof(*out));
+  if (!data || size < 16 || memcmp(data, "MPRS", 4) != 0 || ReadLe(data + 4, 4) != 1) return false;
+  const uint64_t count = ReadLe(data + 8, 4), cols = ReadLe(data + 12, 4);
+  if (count < 1 || count > kHdRoomMaxShapes || cols < 1 || cols > kHdTileMaxAtlasDim / kHdRoomShapeSize ||
+      size != 16 + (size_t)count * 8) return false;
+  uint64_t *keys = (uint64_t *)malloc((size_t)count * sizeof(*keys));
+  if (!keys) return false;
+  for (size_t i = 0; i < count; i++) {
+    keys[i] = ReadLe(data + 16 + i * 8, 8);
+    if (i && keys[i] <= keys[i - 1]) {
+      free(keys);
+      return false;
+    }
+  }
+  out->keys = keys;
+  out->count = (int)count;
+  out->cols = (int)cols;
+  return true;
+}
+
+void HdRoom_FreeShapes(HdRoomShapes *shapes) {
+  free(shapes->keys);
+  memset(shapes, 0, sizeof(*shapes));
+}
+
+void HdRoom_SheetSize(const HdRoomShapes *shapes, int *out_w, int *out_h) {
+  *out_w = shapes->cols * kHdRoomShapeSize;
+  *out_h = shapes->cols ? (shapes->count + shapes->cols - 1) / shapes->cols * kHdRoomShapeSize : 0;
+}
+
+int HdRoom_FindShape(const HdRoomShapes *shapes, uint64_t key) {
+  int lo = 0, hi = shapes->count;
+  while (lo < hi) {
+    const int mid = (lo + hi) / 2;
+    if (shapes->keys[mid] < key) lo = mid + 1; else hi = mid;
+  }
+  return lo < shapes->count && shapes->keys[lo] == key ? lo + 1 : 0;
+}
+
+void HdRoom_PaletteRgba(const uint16_t *cgram, uint8_t out[kHdRoomPaletteColors * 4]) {
+  for (int i = 0; i < kHdRoomPaletteColors; i++, out += 4) {
+    out[0] = Expand5To8((uint8_t)(cgram[i] & 0x1f));
+    out[1] = Expand5To8((uint8_t)((cgram[i] >> 5) & 0x1f));
+    out[2] = Expand5To8((uint8_t)((cgram[i] >> 10) & 0x1f));
+    out[3] = 255;
+  }
 }
 
 void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
@@ -2232,6 +2320,41 @@ static bool ParseTerrainTileObject(JsonCursor *c, HdTileEntry *entry) {
   return true;
 }
 
+static bool ParseRoomShapes(JsonCursor *c, HdTileRegistry *reg) {
+  if (*c->p != '{') {
+    JsonFail(c, "room_shapes must be object");
+    return false;
+  }
+  c->p++;
+  for (;;) {
+    char key[64];
+    JsonSkipWs(c);
+    if (!JsonParseString(c, key, sizeof(key))) return false;
+    JsonSkipWs(c);
+    if (*c->p != ':') {
+      JsonFail(c, "expected ':'");
+      return false;
+    }
+    c->p++;
+    JsonSkipWs(c);
+    char *dst = strcmp(key, "file") == 0 ? reg->room_shapes_file
+              : strcmp(key, "keys") == 0 ? reg->room_shapes_keys : NULL;
+    if (dst ? !JsonParseString(c, dst, kHdTileMaxPathLen) : !JsonSkipValue(c, 2)) return false;
+    JsonSkipWs(c);
+    if (*c->p == ',') { c->p++; continue; }
+    if (*c->p == '}') break;
+    JsonFail(c, "expected ',' or '}' in room_shapes");
+    return false;
+  }
+  c->p++;
+  if (!HdTile_IsSafeRelativePath(reg->room_shapes_file) ||
+      !HdTile_IsSafeRelativePath(reg->room_shapes_keys)) {
+    JsonFail(c, "invalid room_shapes path");
+    return false;
+  }
+  return true;
+}
+
 // `dark` receives the tiles of the dark world. NULL keeps all in `reg`.
 static bool LoadManifest(HdTileRegistry *reg, HdTileRegistry *dark, const char *json_text,
                          char *err_buf, size_t err_size) {
@@ -2301,6 +2424,8 @@ static bool LoadManifest(HdTileRegistry *reg, HdTileRegistry *dark, const char *
         }
         reg->max_decoded_bytes = (size_t)v;
         has_max_bytes = true;
+      } else if (strcmp(key, "room_shapes") == 0) {
+        if (!ParseRoomShapes(&c, reg)) goto fail;
       } else if (strcmp(key, "terrain_tiles") == 0) {
         if (*c.p != '[') { JsonFail(&c, "terrain_tiles must be array"); goto fail; }
         c.p++;
@@ -2414,13 +2539,12 @@ static HdTileSwitch g_switch = {.resident = kHdTileGroup_None, .target = kHdTile
 // slot numbers only fit the bound atlas.
 static HdTileRegistry g_reg;
 static bool g_reg_loaded;
-// A room is checked for light world tiles while the dark ones are resident.
-static bool g_tile_probe;
-static bool g_room_hit;
 static HdTileFrameState g_frame;
 static HdTileSceneGroup g_active_scene = kHdScene_None;
 static bool g_tile_enabled = true;
 static bool g_tile_active;
+static bool g_atlas_active;  // tiles of the resident group may be drawn
+static bool g_rooms_active;  // shapes may be drawn
 static bool g_force_blank;
 static float g_brightness = 1.0f;
 
@@ -2442,6 +2566,38 @@ static uint32_t g_anim_clock;
 static uint8_t g_prev_anim_frame;
 static bool g_has_anim_frame;
 
+// Shape library. The loader thread owns `shapes` and `rgba` while decoding.
+typedef enum HdRoomStage {
+  kHdRooms_None = 0,  // not in the pack, or broken
+  kHdRooms_Waiting,
+  kHdRooms_Decode,
+  kHdRooms_Alloc,
+  kHdRooms_Upload,
+  kHdRooms_Ready,
+} HdRoomStage;
+
+typedef struct HdRooms {
+  HdRoomStage stage;
+  pthread_t thread;
+  atomic_int state;  // HdTileDecodeState
+  HdRoomShapes shapes;
+  uint8_t *rgba;
+  int width;
+  int height;
+  int next_row;
+
+  // Background tiles of the last frame and what they are.
+  bool tiles_valid;
+  uint16_t tiles[kHdRoomTiles * 16];
+  uint16_t slot[kHdRoomTiles];
+  uint8_t flags[kHdRoomTiles];
+  uint8_t palette[kHdRoomPaletteColors * 4];
+  bool palette_dirty;
+  bool synced;  // HdTile_SyncGraphics has seen this frame
+} HdRooms;
+
+static HdRooms g_rooms;
+
 void HdTile_ResetFrameComposite(void) {
   g_composited_post_xbr = false;
 }
@@ -2459,6 +2615,8 @@ typedef struct HdTileGl {
   GLuint prov_tex;
   GLuint meta_tex;
   GLuint math_tex;
+  GLuint shape_tex;
+  GLuint palette_tex;
   GLuint prog;
   GLuint vao;
   GLuint vbo;
@@ -2492,12 +2650,15 @@ typedef struct HdTileGl {
   GLint u_ambient_warmth;
   GLint u_anim_frame;
   GLint u_scene_group;
+  GLint u_shape_tex;
+  GLint u_palette_tex;
 } HdTileGl;
 
 static HdTileGl g_tile_gl;
 #endif
 
 static void StepGroups(HdTileGroup wanted);
+static void StepRooms(void);
 
 static void EnsureProvBuffer(int w, int h) {
   if (w <= 0 || h <= 0) return;
@@ -2521,7 +2682,6 @@ void HdTile_SetEnabled(bool enabled) {
   g_tile_enabled = enabled;
   if (!enabled) {
     g_tile_active = false;
-    g_tile_probe = false;
     g_prov_dirty = false;
   }
 }
@@ -2550,9 +2710,9 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
 
   // Change groups only here: the picture and its atlas belong together.
   HdTileGroup current = g_switch.target != kHdTileGroup_None ? g_switch.target : g_switch.resident;
-  StepGroups(g_tile_enabled ? HdTile_WantedGroup(&g_frame, g_active_scene, current, g_room_hit)
+  StepGroups(g_tile_enabled ? HdTile_WantedGroup(&g_frame, g_active_scene, current)
                             : kHdTileGroup_None);
-  g_room_hit = false;
+  StepRooms();
 
 #ifndef HD_TILE_NO_GL
   bool gl_ok = g_tile_gl.ready;
@@ -2560,24 +2720,65 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   bool gl_ok = true;
 #endif
 
-  g_tile_active = g_tile_enabled && gl_ok && g_reg_loaded && g_reg.entry_count > 0 &&
-                  g_switch.resident == HdTile_GroupOfScene(g_active_scene) &&
-                  !g_force_blank && g_brightness > 0.001f &&
-                  (g_active_scene == kHdScene_OverworldLightWorld ||
-                   g_active_scene == kHdScene_IndoorLinksHouse ||
-                   g_active_scene == kHdScene_OverworldDarkWorld ||
-                   g_active_scene == kHdScene_Dungeon);
+  g_atlas_active = g_reg_loaded && g_reg.entry_count > 0 &&
+                   g_switch.resident == HdTile_GroupOfScene(g_active_scene) &&
+                   (g_active_scene == kHdScene_OverworldLightWorld ||
+                    g_active_scene == kHdScene_IndoorLinksHouse ||
+                    g_active_scene == kHdScene_OverworldDarkWorld);
+  g_rooms_active = g_rooms.stage == kHdRooms_Ready &&
+                   (g_active_scene == kHdScene_IndoorLinksHouse || g_active_scene == kHdScene_Dungeon);
+  g_rooms.synced = false;
+  g_tile_active = g_tile_enabled && gl_ok && (g_atlas_active || g_rooms_active) &&
+                  !g_force_blank && g_brightness > 0.001f;
   if (g_tile_active) {
     EnsureProvBuffer(g_frame.snes_w, g_frame.snes_h);
     if (!g_prov_buf) g_tile_active = false;
   }
-  g_tile_probe = g_tile_enabled && gl_ok && g_active_scene == kHdScene_Dungeon &&
-                 g_switch.resident == kHdTileGroup_Dark && g_switch.stage == kHdSwitch_Idle &&
-                 !(g_switch.failed & (1u << kHdTileGroup_Light)) &&
-                 !g_force_blank && g_brightness > 0.001f;
   g_prov_dirty = g_tile_active;
   g_frame_has_math = false;
   g_math_dirty = false;
+}
+
+void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, const uint16_t *cgram) {
+  if (!g_tile_active || !g_rooms_active || !vram || !cgram ||
+      tile_adr > 0x8000 - kHdRoomTiles * 16) return;
+  HdRooms *r = &g_rooms;
+  const uint16_t *src = vram + tile_adr;
+  if (!r->tiles_valid || memcmp(r->tiles, src, sizeof(r->tiles)) != 0) {
+    for (int i = 0; i < kHdRoomTiles; i++) {
+      uint16_t *known = r->tiles + i * 16;
+      if (r->tiles_valid && memcmp(known, src + i * 16, 32) == 0) continue;
+      memcpy(known, src + i * 16, 32);
+      uint8_t indices[64];
+      HdRoom_UnpackTile(known, indices);
+      r->slot[i] = (uint16_t)HdRoom_FindShape(&r->shapes, HdRoom_ShapeKey(indices, &r->flags[i]));
+    }
+    r->tiles_valid = true;
+  }
+  uint8_t palette[sizeof(r->palette)];
+  HdRoom_PaletteRgba(cgram, palette);
+  if (memcmp(palette, r->palette, sizeof(palette)) != 0) {
+    memcpy(r->palette, palette, sizeof(palette));
+    r->palette_dirty = true;
+  }
+  r->synced = true;
+}
+
+bool HdTile_RoomShapesReady(void) {
+  return g_rooms.stage == kHdRooms_Ready;
+}
+
+static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
+  const int tile = tile_word & 0x3ff;
+  if (!g_rooms_active || !g_rooms.synced || tile >= kHdRoomTiles || !g_rooms.slot[tile]) return false;
+  if (out_match) {
+    out_match->slot = (uint16_t)(g_rooms.slot[tile] | ((tile_word >> 10) & 7) << 12);
+    out_match->origin_x = 0;
+    out_match->origin_y = 0;
+    // Bits 14 and 15 of the tilemap word are the H and V flip.
+    out_match->flags = (uint8_t)(kHdTileFlag_Shape | (g_rooms.flags[tile] ^ (tile_word >> 14)));
+  }
+  return true;
 }
 
 bool HdTile_FillsBackdrop(uint16_t word) {
@@ -2594,7 +2795,7 @@ bool HdTile_FillsBackdrop(uint16_t word) {
 }
 
 bool HdTile_IsActive(void) {
-  return g_tile_active || g_tile_probe;  // A probe needs the lookups, but draws nothing.
+  return g_tile_active;
 }
 
 bool HdTile_FrameHasMath(void) {
@@ -2626,18 +2827,11 @@ bool HdTile_LayerHasTiles(HdTileSceneGroup scene, uint8_t layer) {
   return scene != kHdScene_OverworldDarkWorld || layer == 1;
 }
 
-bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
-                                     bool wider, bool higher,
-                                     int tx, int ty, uint16_t tile_word,
-                                     bool sub, uint8_t layer,
-                                     HdTileMatch *out_match) {
-  if (g_tile_probe) {
-    g_room_hit = HdTile_ResolveAtTilemapPos(&g_regs[kHdTileGroup_Light], g_active_scene, vram,
-                                            tilemap_adr, wider, higher, tx, ty, tile_word, NULL);
-    g_tile_probe = !g_room_hit;
-    return false;
-  }
-  if (!g_tile_active || !HdTile_LayerHasTiles(g_active_scene, layer)) return false;
+static bool LookupAtlasTile(const uint16_t *vram, uint16_t tilemap_adr,
+                            bool wider, bool higher,
+                            int tx, int ty, uint16_t tile_word,
+                            bool sub, uint8_t layer,
+                            HdTileMatch *out_match) {
   if (HdTile_ResolveAtTilemapPos(&g_reg, g_active_scene, vram, tilemap_adr,
                                  wider, higher, tx, ty, tile_word, out_match)) {
     if (out_match && g_active_scene == kHdScene_OverworldLightWorld)
@@ -2669,6 +2863,17 @@ bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
     }
   }
   return false;
+}
+
+bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
+                                     bool wider, bool higher,
+                                     int tx, int ty, uint16_t tile_word,
+                                     bool sub, uint8_t layer,
+                                     HdTileMatch *out_match) {
+  if (!g_tile_active || !HdTile_LayerHasTiles(g_active_scene, layer)) return false;
+  return (g_atlas_active && LookupAtlasTile(vram, tilemap_adr, wider, higher, tx, ty, tile_word,
+                                            sub, layer, out_match)) ||
+         LookupRoomShape(tile_word, out_match);
 }
 
 bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
@@ -2879,6 +3084,8 @@ static const char kTileFsEs[] =
     "uniform float uAmbientWarmth;\n"
     "uniform float uAnimFrame;\n"
     "uniform int uSceneGroup;\n"
+    "uniform highp sampler2D uShapeTex;\n"
+    "uniform highp sampler2D uPaletteTex;\n"
     "out vec4 FragColor;\n"
     "int unpackSlot(vec4 pr) {\n"
     "  return int(floor(pr.r * 255.0 + 0.5)) + int(floor(pr.b * 255.0 + 0.5)) * 256;\n"
@@ -2887,6 +3094,52 @@ static const char kTileFsEs[] =
     "  if (slot <= 0) return 0;\n"
     "  vec4 m = texelFetch(uMetaTex, ivec2(slot - 1, 0), 0);\n"
     "  return int(floor(m.r * 255.0 + 0.5));\n"
+    "}\n"
+    "int toByte(float v) {\n"
+    "  return int(floor(v * 255.0 + 0.5));\n"
+    "}\n"
+    "// Colour of one texel of the shape library: two palette colours, mixed and shaded.\n"
+    "vec4 shapeTexel(ivec2 origin, int pal, ivec2 t) {\n"
+    "  vec4 s = texelFetch(uShapeTex, origin + clamp(t, ivec2(0), ivec2(31)), 0);\n"
+    "  if (s.a < 0.5) return vec4(0.0);\n"
+    "  int ab = toByte(s.r);\n"
+    "  vec3 a = texelFetch(uPaletteTex, ivec2(ab & 15, pal), 0).rgb;\n"
+    "  vec3 b = texelFetch(uPaletteTex, ivec2(ab >> 4, pal), 0).rgb;\n"
+    "  return vec4(min(mix(a, b, s.g) * (s.b * (255.0 / 128.0)), vec3(1.0)), 1.0);\n"
+    "}\n"
+    "// The texture holds palette indices, so it is filtered here, after colouring.\n"
+    "// Transparent texels do not count: the SNES pixel already decided what is visible.\n"
+    "vec4 shapeColor(vec3 id, ivec2 flip, vec2 sub) {\n"
+    "  int g = toByte(id.g);\n"
+    "  int b = toByte(id.b);\n"
+    "  int shape = toByte(id.r) + (b & 15) * 256 - 1;\n"
+    "  int pal = (b >> 4) & 7;\n"
+    "  int cols = max(textureSize(uShapeTex, 0).x / 32, 1);\n"
+    "  ivec2 origin = ivec2(shape % cols, shape / cols) * 32;\n"
+    "  vec2 q = (vec2(float(g & 7), float((g >> 4) & 7)) + sub) * 4.0;\n"
+    "  if (flip.x != 0) q.x = 32.0 - q.x;\n"
+    "  if (flip.y != 0) q.y = 32.0 - q.y;\n"
+    "  q -= 0.5;\n"
+    "  vec2 f = fract(q);\n"
+    "  ivec2 t = ivec2(floor(q));\n"
+    "  vec4 c = shapeTexel(origin, pal, t) * ((1.0 - f.x) * (1.0 - f.y));\n"
+    "  c += shapeTexel(origin, pal, t + ivec2(1, 0)) * (f.x * (1.0 - f.y));\n"
+    "  c += shapeTexel(origin, pal, t + ivec2(0, 1)) * ((1.0 - f.x) * f.y);\n"
+    "  c += shapeTexel(origin, pal, t + ivec2(1, 1)) * (f.x * f.y);\n"
+    "  return c.a < 0.01 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);\n"
+    "}\n"
+    "// Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
+    "vec3 applyMath(vec3 rgb, ivec2 p, vec2 sub) {\n"
+    "  vec4 m = texelFetch(uMathTex, p, 0);\n"
+    "  int mFlags = toByte(m.a);\n"
+    "  vec3 operand = m.rgb;\n"
+    "  if ((mFlags & 4) != 0) {\n"
+    "    int g = toByte(m.g);\n"
+    "    operand = shapeColor(m.rgb, ivec2(g & 8, g & 128), sub).rgb;\n"
+    "  }\n"
+    "  vec3 base = clamp(rgb, 0.0, 1.0);\n"
+    "  rgb = (mFlags & 1) != 0 ? max(base - operand, vec3(0.0)) : base + operand;\n"
+    "  return (mFlags & 2) != 0 ? rgb * 0.5 : rgb;\n"
     "}\n"
     "float luma(vec3 c) {\n"
     "  return dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -2899,8 +3152,18 @@ static const char kTileFsEs[] =
     "  vec4 prov = texelFetch(uProvTex, p, 0);\n"
     "  int slot = unpackSlot(prov);\n"
     "  if (slot == 0) discard;\n"
+    "  int provFlags = toByte(prov.a);\n"
+    "  if ((provFlags & 64) != 0) {\n"
+    "    // Room shape: colours of the game, no extra lighting.\n"
+    "    vec4 shape = shapeColor(prov.rgb, ivec2(provFlags & 1, provFlags & 2), sub);\n"
+    "    if (shape.a < 0.5) discard;\n"
+    "    vec3 c = shape.rgb;\n"
+    "    if (uHasMathTex != 0 && (provFlags & 8) != 0) c = applyMath(c, p, sub);\n"
+    "    FragColor = vec4(clamp(c, 0.0, 1.0) * uBrightness, 1.0);\n"
+    "    return;\n"
+    "  }\n"
     "  int gByte = int(floor(prov.g * 255.0 + 0.5));\n"
-    "  int flags = int(floor(prov.a * 255.0 + 0.5));\n"
+    "  int flags = provFlags;\n"
     "  int localXInt = gByte & 15;\n"
     "  int localYInt = (gByte >> 4) & 15;\n"
     "  float lx = float(localXInt) + sub.x;\n"
@@ -3091,20 +3354,8 @@ static const char kTileFsEs[] =
     "    rgb += vec3(0.15, 0.08, 0.01) * flick * flameMask;\n"
     "  }\n"
     "\n"
-    "  // 7) Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
-    "  if (uHasMathTex != 0 && (flags & 8) != 0) {\n"
-    "    vec4 m = texelFetch(uMathTex, p, 0);\n"
-    "    int mFlags = int(floor(m.a * 255.0 + 0.5));\n"
-    "    vec3 base = clamp(rgb, 0.0, 1.0);\n"
-    "    if ((mFlags & 1) != 0) {\n"
-    "      rgb = max(base - m.rgb, vec3(0.0));\n"
-    "    } else {\n"
-    "      rgb = base + m.rgb;\n"
-    "    }\n"
-    "    if ((mFlags & 2) != 0) {\n"
-    "      rgb *= 0.5;\n"
-    "    }\n"
-    "  }\n"
+    "  // 7) SNES color math.\n"
+    "  if (uHasMathTex != 0 && (flags & 8) != 0) rgb = applyMath(rgb, p, sub);\n"
     "\n"
     "  rgb = clamp(rgb, 0.0, 1.0) * uBrightness;\n"
     "  // In post-xBR mode, write alpha=0 on opaque HD pixels so lighting.glsl skips\n"
@@ -3361,6 +3612,108 @@ static void StepGroups(HdTileGroup wanted) {
   }
 }
 
+// Largest atlas of a usable group. It is resident next to the shape library.
+static size_t LargestAtlasBytes(void) {
+  size_t largest = 0;
+  for (int i = 0; i < kHdTileGroupCount; i++) {
+    int cols, w, h;
+    if (HdTile_AtlasLayout(&g_regs[i], g_gl_max, &cols, &w, &h) &&
+        (size_t)w * (size_t)h * 4 > largest) largest = (size_t)w * (size_t)h * 4;
+  }
+  return largest;
+}
+
+static bool DecodeRooms(HdRooms *r) {
+  const HdTileRegistry *reg = &g_regs[kHdTileGroup_Light];
+  char path[kHdTileMaxPathLen + 64];
+  snprintf(path, sizeof(path), "%s/%s", g_decoder.root, reg->room_shapes_keys);
+  FILE *f = fopen(path, "rb");
+  if (!f) return false;
+  enum { kMaxKeyBytes = 16 + kHdRoomMaxShapes * 8 };
+  uint8_t *data = (uint8_t *)malloc(kMaxKeyBytes + 1);
+  const size_t size = data ? fread(data, 1, kMaxKeyBytes + 1, f) : 0;
+  fclose(f);
+  const bool keys_ok = HdRoom_ParseKeys(data, size, &r->shapes);
+  free(data);
+  if (!keys_ok) return false;
+  HdRoom_SheetSize(&r->shapes, &r->width, &r->height);
+  if (r->width > reg->max_atlas_dim || r->height > reg->max_atlas_dim ||
+      !HdTile_FitsTextureLimit(r->width, r->height, 0, g_gl_max) ||
+      LargestAtlasBytes() + (size_t)r->width * (size_t)r->height * 4 > reg->max_decoded_bytes) return false;
+  snprintf(path, sizeof(path), "%s/%s", g_decoder.root, reg->room_shapes_file);
+  int w = 0, h = 0;
+  r->rgba = g_decoder.loader(path, &w, &h);
+  return r->rgba && w == r->width && h == r->height;
+}
+
+static void *RoomsMain(void *arg) {
+  HdRooms *r = (HdRooms *)arg;
+  atomic_store(&r->state, DecodeRooms(r) ? kHdDecode_Done : kHdDecode_Failed);
+  return NULL;
+}
+
+static void FreeRooms(void) {
+  HdRooms *r = &g_rooms;
+  if (r->stage == kHdRooms_Decode) pthread_join(r->thread, NULL);
+  if (r->stage >= kHdRooms_Alloc && g_atlas_ops) g_atlas_ops->rooms_release();
+  free(r->rgba);
+  r->rgba = NULL;
+  HdRoom_FreeShapes(&r->shapes);
+  r->stage = kHdRooms_None;
+  r->tiles_valid = false;
+  r->synced = false;
+  g_rooms_active = false;
+}
+
+static void StepRooms(void) {
+  HdRooms *r = &g_rooms;
+  switch (r->stage) {
+    case kHdRooms_None:
+    case kHdRooms_Ready:
+      return;
+    case kHdRooms_Waiting:
+      if (!g_tile_enabled) return;
+      atomic_store(&r->state, kHdDecode_Running);
+      r->stage = pthread_create(&r->thread, NULL, RoomsMain, r) == 0 ? kHdRooms_Decode : kHdRooms_None;
+      return;
+    case kHdRooms_Decode:
+      if (atomic_load(&r->state) == kHdDecode_Running) return;
+      if (atomic_load(&r->state) == kHdDecode_Failed) {
+        HD_TILE_LOGW("HD room shapes not usable (rooms keep the stock graphics)");
+        FreeRooms();
+        return;
+      }
+      pthread_join(r->thread, NULL);
+      r->next_row = 0;
+      r->stage = kHdRooms_Alloc;
+      return;
+    default:
+      break;
+  }
+  // The atlas of a world uploads first, so that a frame never has to do both.
+  if (g_switch.stage == kHdSwitch_Alloc || g_switch.stage == kHdSwitch_Upload) return;
+  if (r->stage == kHdRooms_Alloc) {
+    r->stage = kHdRooms_Upload;
+    if (!g_atlas_ops->rooms_alloc(r->width, r->height)) {
+      HD_TILE_LOGW("HD room shapes %dx%d not available on this GPU", r->width, r->height);
+      FreeRooms();
+    }
+    return;
+  }
+  const int step = UploadRows(r->width);
+  const int rows = r->height - r->next_row < step ? r->height - r->next_row : step;
+  g_atlas_ops->rooms_upload(r->width, r->next_row, rows,
+                            r->rgba + (size_t)r->next_row * (size_t)r->width * 4);
+  r->next_row += rows;
+  if (r->next_row < r->height) return;
+  free(r->rgba);
+  r->rgba = NULL;
+  r->tiles_valid = false;
+  r->palette_dirty = true;
+  r->stage = kHdRooms_Ready;
+  HD_TILE_LOGI("HD room shapes ready (%d shapes, %dx%d)", r->shapes.count, r->width, r->height);
+}
+
 bool HdTile_GroupsInit(const char *root, int gl_max_texture_size,
                        HdTileImageLoader loader, const HdTileAtlasOps *ops) {
   HdTile_GroupsDestroy();
@@ -3394,18 +3747,18 @@ bool HdTile_GroupsInit(const char *root, int gl_max_texture_size,
   g_decoder.root = root;
   g_decoder.loader = loader;
   g_atlas_ops = ops;
+  if (g_regs[kHdTileGroup_Light].room_shapes_file[0]) g_rooms.stage = kHdRooms_Waiting;
   return true;
 }
 
 void HdTile_GroupsDestroy(void) {
+  FreeRooms();
   FreeDecoder();
   if (g_atlas_ops) ReleaseAtlas();
   g_atlas_ops = NULL;
   for (int i = 0; i < kHdTileGroupCount; i++) HdTile_RegistryFree(&g_regs[i]);
   HdTile_SwitchInit(&g_switch);
   g_tile_active = false;
-  g_tile_probe = false;
-  g_room_hit = false;
 }
 
 HdTileGroup HdTile_ResidentGroup(void) {
@@ -3462,7 +3815,40 @@ static void GlUploadAtlas(int width, int y, int rows, const uint8_t *rgba) {
   glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
 }
 
-static const HdTileAtlasOps kGlAtlasOps = {GlReleaseAtlas, GlAllocAtlas, GlUploadAtlas};
+static void GlReleaseRooms(void) {
+  if (g_tile_gl.shape_tex) glDeleteTextures(1, &g_tile_gl.shape_tex);
+  if (g_tile_gl.palette_tex) glDeleteTextures(1, &g_tile_gl.palette_tex);
+  g_tile_gl.shape_tex = 0;
+  g_tile_gl.palette_tex = 0;
+}
+
+static bool GlAllocRooms(int width, int height) {
+  GLint prev = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+  for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
+  // Both hold numbers: never let the GPU interpolate them.
+  g_tile_gl.shape_tex = CreateTexture(GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+  g_tile_gl.palette_tex = CreateTexture(GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+  const bool ok = glGetError() == GL_NO_ERROR;
+  glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+  return ok;
+}
+
+static void GlUploadRooms(int width, int y, int rows, const uint8_t *rgba) {
+  GLint prev = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glBindTexture(GL_TEXTURE_2D, g_tile_gl.shape_tex);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, width, rows, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+  glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+}
+
+static const HdTileAtlasOps kGlAtlasOps = {
+  GlReleaseAtlas, GlAllocAtlas, GlUploadAtlas,
+  GlReleaseRooms, GlAllocRooms, GlUploadRooms,
+};
 
 void HdTile_GlInit(bool opengl_es) {
   HdTile_GlDestroy();
@@ -3503,6 +3889,8 @@ void HdTile_GlInit(bool opengl_es) {
   g_tile_gl.u_ambient_warmth = glGetUniformLocation(g_tile_gl.prog, "uAmbientWarmth");
   g_tile_gl.u_anim_frame = glGetUniformLocation(g_tile_gl.prog, "uAnimFrame");
   g_tile_gl.u_scene_group = glGetUniformLocation(g_tile_gl.prog, "uSceneGroup");
+  g_tile_gl.u_shape_tex = glGetUniformLocation(g_tile_gl.prog, "uShapeTex");
+  g_tile_gl.u_palette_tex = glGetUniformLocation(g_tile_gl.prog, "uPaletteTex");
 
   static const float kQuadVerts[] = {
     -1.0f,  1.0f,  0.0f, 0.0f,
@@ -3553,6 +3941,12 @@ void HdTile_GlDestroy(void) {
   g_anim_clock = 0;
   g_prev_anim_frame = 0;
   g_has_anim_frame = false;
+}
+
+// Without its atlas or the shape library the shader never samples from it, but
+// every sampler needs a complete texture.
+static void BindOrPlaceholder(GLuint tex) {
+  glBindTexture(GL_TEXTURE_2D, tex ? tex : g_tile_gl.prov_tex);
 }
 
 static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
@@ -3609,7 +4003,7 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   glUniform1i(g_tile_gl.u_prov_tex, 0);
 
   glActiveTexture(GL_TEXTURE1);
-  glBindTexture(GL_TEXTURE_2D, g_tile_gl.atlas_tex);
+  BindOrPlaceholder(g_tile_gl.atlas_tex);
   glUniform1i(g_tile_gl.u_atlas_tex, 1);
 
   glActiveTexture(GL_TEXTURE2);
@@ -3624,7 +4018,7 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   }
 
   glActiveTexture(GL_TEXTURE3);
-  glBindTexture(GL_TEXTURE_2D, g_tile_gl.meta_tex);
+  BindOrPlaceholder(g_tile_gl.meta_tex);
   glUniform1i(g_tile_gl.u_meta_tex, 3);
 
   glActiveTexture(GL_TEXTURE4);
@@ -3649,6 +4043,18 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
     glUniform1i(g_tile_gl.u_math_tex, 4);
     glUniform1i(g_tile_gl.u_has_math_tex, 0);
   }
+
+  glActiveTexture(GL_TEXTURE5);
+  BindOrPlaceholder(g_tile_gl.shape_tex);
+  glUniform1i(g_tile_gl.u_shape_tex, 5);
+
+  glActiveTexture(GL_TEXTURE6);
+  BindOrPlaceholder(g_tile_gl.palette_tex);
+  if (g_rooms_active && g_rooms.palette_dirty) {
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 8, GL_RGBA, GL_UNSIGNED_BYTE, g_rooms.palette);
+    g_rooms.palette_dirty = false;
+  }
+  glUniform1i(g_tile_gl.u_palette_tex, 6);
 
   glUniform2f(g_tile_gl.u_snes_size, (float)g_prov_w, (float)g_prov_h);
   glUniform2i(g_tile_gl.u_atlas_size, g_tile_gl.atlas_w, g_tile_gl.atlas_h);

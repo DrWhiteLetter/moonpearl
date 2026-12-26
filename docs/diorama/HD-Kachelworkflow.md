@@ -77,3 +77,13 @@ Wenn du eine zweite Sichtprüfung willst, übergib ihr die Kontaktvorschauen, di
 Aktualisiere nach jedem vorbereiteten, erzeugten oder geprüften Zwischenschritt die Übergabedatei. Halte aktuelle Revision, Status je Prüfung, Belegpfade und einen konkreten nächsten Schritt fest. So findet eine andere KI auch bei einem abrupten Sitzungsende den letzten belegten Stand. Übernimm Prüfergebnisse nur für die dort genannte Revision. Aktualisiere die Übergabedatei auch, wenn Bildbearbeitung, Sichtprüfung oder Emulator in der aktuellen Sitzung fehlen, und fahre mit den verfügbaren Prüfungen fort.
 
 Verwende beim Wechsel denselben Prompt aus [Start und Fortschritt](#start-und-fortschritt).
+
+## Innenräume: Formenbibliothek
+
+Räume (Modul 7) brauchen keine Einträge je Kachel. `tiles/rooms/shapes.png` enthält jede 8x8-Form des Spiels einmal als 32x32 Palettenindizes, `shapes.keys` die Schlüssel dazu; im Manifest stehen beide unter `room_shapes`.
+
+- Texel: R = Farbe A + 16 * Farbe B (je 1..15), G = Mischung, B = Helligkeit (128 = unverändert), A = 255. Durchsichtig ist 0,0,0,0, immer in ganzen 4x4-Blöcken.
+- Schlüssel: FNV-1a-64 über die 64 Farbindizes der kleinsten der vier Spiegelungen, aufsteigend sortiert. Höchstens 4095 Formen.
+- Erkannt wird der Inhalt im VRAM, gefärbt mit der aktuellen Palette. Animationen, Türen, Schalter und andere Paletten funktionieren daher von selbst.
+- Unbekannte Kacheln bleiben klassisch. In Links Haus (0x104) gehen die gemalten Kacheln vor.
+- Die Bibliothek bleibt neben jeder Weltgruppe geladen; Atlas und Bibliothek zusammen müssen in `max_total_decoded_bytes` passen (`python3 scripts/hd_validate_pack.py` zeigt den Stand).

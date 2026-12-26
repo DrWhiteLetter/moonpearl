@@ -153,6 +153,10 @@ class GameData(private val context: Context) {
                 add(tile.file)
                 addAll(tile.frames)
             }
+            pack.roomShapes?.let {
+                add(it.file)
+                add(it.keys)
+            }
         }.distinct()
         val allPresent = files.all { File(hdPackDir, it).isFile }
         if (versionFile.isFile && allPresent && versionFile.readText() == version) return

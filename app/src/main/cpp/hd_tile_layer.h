@@ -24,6 +24,10 @@ enum {
   kHdTileMaxPathLen = 256,
   kHdTileMaxIdLen = 64,
   kHdTileLineBufSize = 512,  // >= kPpuXPixels (256 + 2 * kPpuExtraLeftRight)
+  kHdRoomShapeSize = 32,     // one 8x8 tile in the shape library
+  kHdRoomMaxShapes = 4095,   // 12 bits in the provenance
+  kHdRoomTiles = 512,        // background tiles of a room in VRAM
+  kHdRoomPaletteColors = 128,
 };
 
 // Provenance flags packed into the alpha byte of the per-pixel RGBA8 buffer.
@@ -36,12 +40,18 @@ enum {
   // Bits 4-5 identify mutually exclusive corner profiles.
   kHdTileFlag_CliffLeft = 16,
   kHdTileFlag_CliffRight = 32,
+  // The pixel comes from the shape library: `slot` holds the 1-based shape in
+  // bits 0-11 and the palette row in bits 12-14, local_x/y are 0..7.
+  kHdTileFlag_Shape = 64,
 };
 
 // Color-math operand flags packed into the alpha byte of the per-pixel RGBA8 math buffer.
 enum {
   kHdMathFlag_Subtract = 1,
   kHdMathFlag_Half     = 2,
+  // R, G, B are not a colour but the provenance bytes of a shape on the
+  // subscreen. Its H/V flips are in bits 3 and 7 of G.
+  kHdMathFlag_Shape    = 4,
 };
 
 typedef enum HdTileSceneGroup {
@@ -172,6 +182,10 @@ typedef struct HdTileRegistry {
   int entry_cap;
   int group_count[kHdTileGroupCount];
 
+  // Shape library of the rooms, empty if the pack has none.
+  char room_shapes_file[kHdTileMaxPathLen];
+  char room_shapes_keys[kHdTileMaxPathLen];
+
   HdTileMap16Slot *map16_table;
   int map16_cap;
 
@@ -225,7 +239,18 @@ typedef struct HdTileAtlasOps {
   void (*release)(void);
   bool (*alloc)(int cols, int width, int height, const uint8_t *meta, int entries);
   void (*upload)(int width, int y, int rows, const uint8_t *rgba);
+  // The same for the shape library of the rooms.
+  void (*rooms_release)(void);
+  bool (*rooms_alloc)(int width, int height);
+  void (*rooms_upload)(int width, int y, int rows, const uint8_t *rgba);
 } HdTileAtlasOps;
+
+// Index of the shape library, sorted by key.
+typedef struct HdRoomShapes {
+  uint64_t *keys;
+  int count;
+  int cols;
+} HdRoomShapes;
 
 // Returns RGBA pixels from malloc, or NULL. Called on the decoder thread.
 typedef uint8_t *(*HdTileImageLoader)(const char *path, int *width, int *height);
@@ -253,9 +278,9 @@ HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state);
 
 HdTileGroup HdTile_GroupOfScene(HdTileSceneGroup scene);
 // Group this frame needs. `current` is the loaded or loading group. Rooms keep
-// it unless `room_hit` says that they show a tile of the light group.
+// it: apart from Link's house they only use the shape library.
 HdTileGroup HdTile_WantedGroup(const HdTileFrameState *state, HdTileSceneGroup scene,
-                               HdTileGroup current, bool room_hit);
+                               HdTileGroup current);
 // Atlas size of a registry. False if it is empty or exceeds a limit.
 bool HdTile_AtlasLayout(const HdTileRegistry *reg, int gl_max_texture_size,
                         int *out_cols, int *out_w, int *out_h);
@@ -328,6 +353,17 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
                                 uint16_t tile_word,
                                 HdTileMatch *out_match);
 
+// Shape library of the rooms. A key is FNV-1a-64 over the 64 colour indices of
+// the smallest of the four mirrored versions of an 8x8 tile.
+void HdRoom_UnpackTile(const uint16_t words[16], uint8_t out_indices[64]);
+// `out_flags` receives the kHdTileFlag_HFlip/VFlip that turn the shape into the tile.
+uint64_t HdRoom_ShapeKey(const uint8_t indices[64], uint8_t *out_flags);
+bool HdRoom_ParseKeys(const uint8_t *data, size_t size, HdRoomShapes *out);
+void HdRoom_FreeShapes(HdRoomShapes *shapes);
+void HdRoom_SheetSize(const HdRoomShapes *shapes, int *out_w, int *out_h);
+int HdRoom_FindShape(const HdRoomShapes *shapes, uint64_t key);  // 1-based, 0 = none
+void HdRoom_PaletteRgba(const uint16_t *cgram, uint8_t out[kHdRoomPaletteColors * 4]);
+
 // Provenance & color-math packing & subpixel UV math.
 uint32_t HdTile_PackProvenance(uint16_t slot, uint8_t local_x,
                                uint8_t local_y, uint8_t flags);
@@ -336,6 +372,8 @@ void HdTile_UnpackProvenance(uint32_t packed, uint16_t *out_slot,
                              uint8_t *out_flags);
 uint32_t HdTile_PackMath(uint8_t r2_5, uint8_t g2_5, uint8_t b2_5,
                          bool subtract, bool half);
+// Math operand for a subscreen pixel that comes from the shape library.
+uint32_t HdTile_PackShapeOperand(uint32_t sub_prov, bool subtract, bool half);
 void HdTile_UnpackMath(uint32_t packed, uint8_t *out_r2_8, uint8_t *out_g2_8,
                        uint8_t *out_b2_8, uint8_t *out_flags);
 bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
@@ -360,6 +398,10 @@ void HdTile_ComputeAtlasUv(int slot_0based, int atlas_cols,
 void HdTile_SetEnabled(bool enabled);
 bool HdTile_IsEnabled(void);
 void HdTile_SyncFrame(const HdTileFrameState *state);
+// Call after HdTile_SyncFrame and before the first line: recognizes the
+// background tiles in VRAM (from `tile_adr`) and takes the palette.
+void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, const uint16_t *cgram);
+bool HdTile_RoomShapesReady(void);
 bool HdTile_IsActive(void);
 bool HdTile_FrameHasMath(void);
 void HdTile_BeginLine(int line);
