@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "hd_shape_store.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -24,9 +26,6 @@ enum {
   kHdTileMaxPathLen = 256,
   kHdTileMaxIdLen = 64,
   kHdTileLineBufSize = 512,  // >= kPpuXPixels (256 + 2 * kPpuExtraLeftRight)
-  kHdRoomShapeSize = 32,     // one 8x8 tile in the shape library
-  kHdRoomMaxShapes = 4095,   // 12 bits in the provenance
-  kHdRoomTiles = 512,        // background tiles of a room in VRAM
   kHdRoomPaletteColors = 128,
 };
 
@@ -40,8 +39,9 @@ enum {
   // Bits 4-5 identify mutually exclusive corner profiles.
   kHdTileFlag_CliffLeft = 16,
   kHdTileFlag_CliffRight = 32,
-  // The pixel comes from the shape library: `slot` holds the 1-based shape in
-  // bits 0-11 and the palette row in bits 12-14, local_x/y are 0..7.
+  // The pixel comes from the shape library: `slot` holds the 1-based cell of
+  // the shape store in bits 0-11 and the palette row in bits 12-14, local_x/y
+  // are 0..7.
   kHdTileFlag_Shape = 64,
 };
 
@@ -182,9 +182,9 @@ typedef struct HdTileRegistry {
   int entry_cap;
   int group_count[kHdTileGroupCount];
 
-  // Shape library of the rooms, empty if the pack has none.
+  // Shape libraries of the rooms and the sprites, empty if the pack has none.
   char room_shapes_file[kHdTileMaxPathLen];
-  char room_shapes_keys[kHdTileMaxPathLen];
+  char sprite_shapes_file[kHdTileMaxPathLen];
 
   HdTileMap16Slot *map16_table;
   int map16_cap;
@@ -239,18 +239,8 @@ typedef struct HdTileAtlasOps {
   void (*release)(void);
   bool (*alloc)(int cols, int width, int height, const uint8_t *meta, int entries);
   void (*upload)(int width, int y, int rows, const uint8_t *rgba);
-  // The same for the shape library of the rooms.
-  void (*rooms_release)(void);
-  bool (*rooms_alloc)(int width, int height);
-  void (*rooms_upload)(int width, int y, int rows, const uint8_t *rgba);
+  HdShapeOps rooms;  // the cells of the rooms' shape library
 } HdTileAtlasOps;
-
-// Index of the shape library, sorted by key.
-typedef struct HdRoomShapes {
-  uint64_t *keys;
-  int count;
-  int cols;
-} HdRoomShapes;
 
 // Returns RGBA pixels from malloc, or NULL. Called on the decoder thread.
 typedef uint8_t *(*HdTileImageLoader)(const char *path, int *width, int *height);
@@ -355,13 +345,8 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
 
 // Shape library of the rooms. A key is FNV-1a-64 over the 64 colour indices of
 // the smallest of the four mirrored versions of an 8x8 tile.
-void HdRoom_UnpackTile(const uint16_t words[16], uint8_t out_indices[64]);
 // `out_flags` receives the kHdTileFlag_HFlip/VFlip that turn the shape into the tile.
 uint64_t HdRoom_ShapeKey(const uint8_t indices[64], uint8_t *out_flags);
-bool HdRoom_ParseKeys(const uint8_t *data, size_t size, HdRoomShapes *out);
-void HdRoom_FreeShapes(HdRoomShapes *shapes);
-void HdRoom_SheetSize(const HdRoomShapes *shapes, int *out_w, int *out_h);
-int HdRoom_FindShape(const HdRoomShapes *shapes, uint64_t key);  // 1-based, 0 = none
 void HdRoom_PaletteRgba(const uint16_t *cgram, uint8_t out[kHdRoomPaletteColors * 4]);
 
 // Provenance & color-math packing & subpixel UV math.
@@ -437,11 +422,15 @@ bool HdTile_GroupsInit(const char *root, int gl_max_texture_size,
                        HdTileImageLoader loader, const HdTileAtlasOps *ops);
 void HdTile_GroupsDestroy(void);
 HdTileGroup HdTile_ResidentGroup(void);
+// Path of the sprites' shape library, or "" without one.
+const char *HdTile_SpriteShapesPath(void);
 
 // OpenGL ES renderer hooks called from glsl_shader.c / opengl.c.
 void HdTile_GlInit(bool opengl_es);
 void HdTile_GlDestroy(void);
 void HdTile_ResetFrameComposite(void);
+// Cells and palette of the rooms, for sprites that blend with a room. 0 = none.
+void HdTile_GlShapeTextures(unsigned int *out_cells, unsigned int *out_palette);
 bool HdTile_DidCompositePostXbr(void);
 bool HdTile_GlRenderPostXbr(int fbo_w, int fbo_h, unsigned int snes_tex,
                             bool is_diorama_shader, int n_pass,

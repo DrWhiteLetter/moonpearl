@@ -7,9 +7,11 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
- * Loader and strict validator for Moon Pearl 4x HD asset packs (`hd-pack/manifest.json` + RGBA PNGs).
+ * Loader and strict validator for Moon Pearl 4x HD asset packs (`hd-pack/manifest.json`, RGBA PNGs, shape libraries).
  *
  * Any malformed JSON, unsupported schema/scale, missing file, invalid PNG header/dimensions,
  * duplicate ID, or exceeded atlas/memory budget resolves to [Resolution.Fallback] so the game
@@ -26,9 +28,14 @@ object HdPack {
     const val HARD_MAX_DECODED_BYTES = 64L * 1024L * 1024L
     const val MAX_ANIM_FRAMES = 8
     const val MAX_ANIM_PERIOD = 255
-    const val ROOM_SHAPE_SIZE = 32
-    const val MAX_ROOM_SHAPES = 4095
+    const val MAX_SHAPE_TILES = 32767
+    const val MAX_SHAPE_KEYS = 65535
+    /** Cells of the two shape textures: kHdRoomCells and kHdSpriteCells in hd_shape_store.h. */
+    const val ROOM_CELL_BYTES = 512L * 32L * 32L * 4L
+    const val SPRITE_CELL_BYTES = 1024L * 32L * 32L * 4L
     val VALID_ANIM_KINDS = setOf("none", "water", "flower", "torch")
+    private const val ATLAS_STRIDE = REQUIRED_TILE_SIZE + 2 // kHdTileAtlasStride
+    private const val SHAPES_MAGIC = 0x4C53504D // "MPSL"
     private const val DARK_SCENE_GROUP = "overworld_darkworld"
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 
@@ -67,26 +74,8 @@ object HdPack {
         val frames: List<String> = listOf(file),
     )
 
-    data class SpriteSheet(
-        val id: String,
-        val path: String,
-        val cols: Int,
-        val rows: Int,
-        val cellWidth: Int,
-        val cellHeight: Int,
-        val width: Int,
-        val height: Int,
-        val alphaCutout: Boolean,
-    )
-
-    /** Shape library of the rooms: palette indices, see hd_tile_layer.c. It stays loaded next to either tile group. */
-    data class RoomShapes(
-        val file: String,
-        val keys: String,
-        val count: Int,
-        val width: Int,
-        val height: Int,
-    )
+    /** Library of 8x8 tiles redrawn in 32x32 palette texels, see hd_shape_store.h. */
+    data class Shapes(val file: String, val keys: Int, val tiles: Int)
 
     data class Pack(
         val packId: String,
@@ -96,17 +85,16 @@ object HdPack {
         val subtileSize: Int,
         val maxAtlasDimension: Int,
         val maxTotalDecodedBytes: Long,
-        /** HUD, sprites and the largest tile group: the game loads one group at a time. Without [roomShapes]. */
+        /** HUD, the largest tile atlas (the game loads one group at a time) and the cells of the shape libraries. */
         val totalDecodedBytes: Long,
         val hudSheets: List<HudSheet>,
         val terrainTiles: List<TerrainTile>,
-        val sprites: List<SpriteSheet> = emptyList(),
-        val roomShapes: RoomShapes? = null,
+        val roomShapes: Shapes? = null,
+        val spriteShapes: Shapes? = null,
     ) {
         fun hudSheetById(id: String): HudSheet? = hudSheets.firstOrNull { it.id == id }
         fun terrainById(id: String): TerrainTile? = terrainTiles.firstOrNull { it.id == id }
         fun terrainByMap16Id(map16Id: Int): List<TerrainTile> = terrainTiles.filter { map16Id in it.map16Ids }
-        fun spriteById(id: String): SpriteSheet? = sprites.firstOrNull { it.id == id }
     }
 
     sealed interface Resolution {
@@ -207,23 +195,19 @@ object HdPack {
             is List<*> -> v
             else -> return Resolution.Fallback("terrain_tiles must be a JSON array")
         }
-        val rawSprites = when (val v = root["sprites"]) {
-            null -> emptyList<Any?>()
-            is List<*> -> v
-            else -> return Resolution.Fallback("sprites must be a JSON array")
-        }
-        if (rawHudSheets.isEmpty() && rawTerrainTiles.isEmpty() && rawSprites.isEmpty()) {
-            return Resolution.Fallback("HD pack declares no HUD sheets, terrain tiles, or sprites")
+        if (rawHudSheets.isEmpty() && rawTerrainTiles.isEmpty()) {
+            return Resolution.Fallback("HD pack declares no HUD sheets or terrain tiles")
         }
 
         val seenIds = HashSet<String>()
         val hudSheets = ArrayList<HudSheet>(rawHudSheets.size)
         val terrainTiles = ArrayList<TerrainTile>(rawTerrainTiles.size)
-        val sprites = ArrayList<SpriteSheet>(rawSprites.size)
         var sharedBytes = 0L
         // Same groups as HdTile_GroupOfScene in hd_tile_layer.c: the dark world and all other tiles.
         var lightBytes = 0L
         var darkBytes = 0L
+        var lightSlots = 0
+        var darkSlots = 0
         fun decodedBytes() = sharedBytes + maxOf(lightBytes, darkBytes)
 
         for ((idx, item) in rawHudSheets.withIndex()) {
@@ -389,7 +373,13 @@ object HdPack {
                 }
                 if (firstPng == null) firstPng = png
                 val bytes = png.width.toLong() * png.height.toLong() * 4L
-                if (sceneGroup == DARK_SCENE_GROUP) darkBytes += bytes else lightBytes += bytes
+                if (sceneGroup == DARK_SCENE_GROUP) {
+                    darkBytes += bytes
+                    darkSlots++
+                } else {
+                    lightBytes += bytes
+                    lightSlots++
+                }
                 if (decodedBytes() > maxDecodedBytes) {
                     return Resolution.Fallback(
                         "Decoded pack bytes ${decodedBytes()} exceed max_total_decoded_bytes $maxDecodedBytes",
@@ -414,109 +404,27 @@ object HdPack {
             )
         }
 
-        for ((idx, item) in rawSprites.withIndex()) {
-            val obj = item as? Map<*, *>
-                ?: return Resolution.Fallback("sprites[$idx] must be a JSON object")
-            val id = obj.nonBlankString("id")
-                ?: return Resolution.Fallback("sprites[$idx] missing id")
-            if (!seenIds.add(id)) {
-                return Resolution.Fallback("Duplicate asset id '$id'")
+        val shapes = listOf("room_shapes", "sprite_shapes").map { name ->
+            when (val v = root[name]) {
+                null -> null
+                is Map<*, *> -> {
+                    val file = v.nonBlankString("file") ?: return Resolution.Fallback("$name missing file")
+                    if (!isSafeRelativePath(file)) return Resolution.Fallback("Unsafe relative path in $name")
+                    source.open(file)?.use { readShapes(file, it) }
+                        ?: return Resolution.Fallback("Missing or invalid shape library '$file' for $name")
+                }
+                else -> return Resolution.Fallback("$name must be a JSON object")
             }
-            val path = obj.nonBlankString("path")
-                ?: return Resolution.Fallback("sprites[$idx] ($id) missing path")
-            if (!isSafeRelativePath(path)) {
-                return Resolution.Fallback("Unsafe relative path '$path' for '$id'")
-            }
-            val cols = obj.intField("cols")
-                ?: return Resolution.Fallback("sprites[$idx] ($id) missing cols")
-            val rows = obj.intField("rows")
-                ?: return Resolution.Fallback("sprites[$idx] ($id) missing rows")
-            val rawCellSize = obj["cell_size"] as? List<*>
-                ?: return Resolution.Fallback("sprites[$idx] ($id) missing cell_size")
-            if (rawCellSize.size != 2) {
-                return Resolution.Fallback("sprites[$idx] ($id) cell_size must have 2 elements")
-            }
-            val cellW = (rawCellSize[0] as? Long)?.toInt()
-                ?: return Resolution.Fallback("sprites[$idx] ($id) invalid cell_size width")
-            val cellH = (rawCellSize[1] as? Long)?.toInt()
-                ?: return Resolution.Fallback("sprites[$idx] ($id) invalid cell_size height")
-            val alphaCutout = obj["alpha_cutout"] as? Boolean
-                ?: return Resolution.Fallback("sprites[$idx] ($id) missing alpha_cutout")
-
-            if (cols <= 0 || rows <= 0) {
-                return Resolution.Fallback("Invalid grid ${cols}x$rows for '$id'")
-            }
-            if (cellW <= 0 || cellH <= 0 || cellW % subtileSize != 0 || cellH % subtileSize != 0) {
-                return Resolution.Fallback("Invalid cell size ${cellW}x$cellH for '$id'")
-            }
-            val png = readPngInfo(source, path)
-                ?: return Resolution.Fallback("Missing or invalid RGBA PNG '$path' for '$id'")
-            val expectedW = cols * cellW
-            val expectedH = rows * cellH
-            if (png.width != expectedW || png.height != expectedH) {
-                return Resolution.Fallback(
-                    "Sprite sheet '$id' dimensions ${png.width}x${png.height} != expected ${expectedW}x$expectedH",
-                )
-            }
-            if (png.width > maxAtlasDim || png.height > maxAtlasDim) {
-                return Resolution.Fallback(
-                    "Sprite sheet '$id' dimensions ${png.width}x${png.height} exceed max_atlas_dimension $maxAtlasDim",
-                )
-            }
-            sharedBytes += png.width.toLong() * png.height.toLong() * 4L
-            if (decodedBytes() > maxDecodedBytes) {
-                return Resolution.Fallback(
-                    "Decoded pack bytes ${decodedBytes()} exceed max_total_decoded_bytes $maxDecodedBytes",
-                )
-            }
-            sprites += SpriteSheet(
-                id = id,
-                path = path,
-                cols = cols,
-                rows = rows,
-                cellWidth = cellW,
-                cellHeight = cellH,
-                width = png.width,
-                height = png.height,
-                alphaCutout = alphaCutout,
-            )
         }
-
-        val roomShapes = when (val v = root["room_shapes"]) {
-            null -> null
-            is Map<*, *> -> {
-                val file = v.nonBlankString("file")
-                    ?: return Resolution.Fallback("room_shapes missing file")
-                val keysFile = v.nonBlankString("keys")
-                    ?: return Resolution.Fallback("room_shapes missing keys")
-                if (!isSafeRelativePath(file) || !isSafeRelativePath(keysFile)) {
-                    return Resolution.Fallback("Unsafe relative path in room_shapes")
-                }
-                val keys = source.open(keysFile)?.use { readBounded(it, 16 + MAX_ROOM_SHAPES * 8) }
-                    ?: return Resolution.Fallback("Missing room_shapes keys '$keysFile'")
-                val (count, columns) = parseRoomShapeKeys(keys)
-                    ?: return Resolution.Fallback("Invalid room_shapes keys '$keysFile'")
-                val png = readPngInfo(source, file)
-                    ?: return Resolution.Fallback("Missing or invalid RGBA PNG '$file' for room_shapes")
-                val expectedW = columns * ROOM_SHAPE_SIZE
-                val expectedH = (count + columns - 1) / columns * ROOM_SHAPE_SIZE
-                if (png.width != expectedW || png.height != expectedH) {
-                    return Resolution.Fallback(
-                        "room_shapes dimensions ${png.width}x${png.height} != expected ${expectedW}x$expectedH",
-                    )
-                }
-                if (png.width > maxAtlasDim || png.height > maxAtlasDim) {
-                    return Resolution.Fallback("room_shapes exceed max_atlas_dimension $maxAtlasDim")
-                }
-                val bytes = maxOf(lightBytes, darkBytes) + png.width.toLong() * png.height.toLong() * 4L
-                if (bytes > maxDecodedBytes) {
-                    return Resolution.Fallback(
-                        "Tile group with room_shapes takes $bytes bytes, more than max_total_decoded_bytes $maxDecodedBytes",
-                    )
-                }
-                RoomShapes(file, keysFile, count, png.width, png.height)
-            }
-            else -> return Resolution.Fallback("room_shapes must be a JSON object")
+        val (roomShapes, spriteShapes) = shapes
+        val textureBytes = sharedBytes +
+            maxOf(atlasBytes(lightSlots, maxAtlasDim), atlasBytes(darkSlots, maxAtlasDim)) +
+            (if (roomShapes != null) ROOM_CELL_BYTES else 0L) +
+            (if (spriteShapes != null) SPRITE_CELL_BYTES else 0L)
+        if (textureBytes > maxDecodedBytes) {
+            return Resolution.Fallback(
+                "Textures take $textureBytes bytes, more than max_total_decoded_bytes $maxDecodedBytes",
+            )
         }
 
         return Resolution.Ready(
@@ -528,11 +436,11 @@ object HdPack {
                 subtileSize = subtileSize,
                 maxAtlasDimension = maxAtlasDim,
                 maxTotalDecodedBytes = maxDecodedBytes,
-                totalDecodedBytes = decodedBytes(),
+                totalDecodedBytes = textureBytes,
                 hudSheets = hudSheets,
                 terrainTiles = terrainTiles,
-                sprites = sprites,
                 roomShapes = roomShapes,
+                spriteShapes = spriteShapes,
             ),
         )
     }
@@ -568,34 +476,52 @@ object HdPack {
         return PngInfo(width, height, bitDepth, colorType)
     }
 
-    /** Count and columns of a `.keys` file ("MPRS", version, count, columns, ascending 64-bit keys), or null. */
-    internal fun parseRoomShapeKeys(data: ByteArray): Pair<Int, Int>? {
-        if (data.size < 16 || String(data, 0, 4, StandardCharsets.ISO_8859_1) != "MPRS") return null
-        val buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        val count = buf.getInt(8)
-        val columns = buf.getInt(12)
-        if (buf.getInt(4) != 1 || count !in 1..MAX_ROOM_SHAPES ||
-            columns !in 1..HARD_MAX_ATLAS_DIMENSION / ROOM_SHAPE_SIZE || data.size != 16 + count * 8
+    /** Same layout as HdTile_ComputeAtlasDims. */
+    internal fun atlasBytes(slots: Int, maxDimension: Int): Long {
+        if (slots <= 0) return 0
+        val columns = minOf(ceil(sqrt(slots.toDouble())).toInt(), maxOf(1, maxDimension / ATLAS_STRIDE))
+        val rows = (slots + columns - 1) / columns
+        return columns.toLong() * ATLAS_STRIDE * rows * ATLAS_STRIDE * 4L
+    }
+
+    /** Checks the index at the start of a shape library. The tiles behind it are checked by the game. */
+    internal fun readShapes(file: String, input: InputStream): Shapes? {
+        val head = readExactly(input, 16)?.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) } ?: return null
+        val keys = head.getInt(8)
+        val tiles = head.getInt(12)
+        if (head.getInt(0) != SHAPES_MAGIC || head.getInt(4) != 1 ||
+            keys !in 1..MAX_SHAPE_KEYS || tiles !in 1..MAX_SHAPE_TILES
         ) {
             return null
         }
-        for (i in 1 until count) {
-            if (buf.getLong(16 + i * 8).toULong() <= buf.getLong(8 + i * 8).toULong()) return null
+        val index = readExactly(input, keys * 10 + (tiles + 1) * 4)
+            ?.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) } ?: return null
+        for (i in 0 until keys) {
+            if (i > 0 && index.getLong(i * 8).toULong() <= index.getLong(i * 8 - 8).toULong()) return null
+            if ((index.getShort(keys * 8 + i * 2).toInt() and 0x7FFF) >= tiles) return null
         }
-        return count to columns
+        val offsets = keys * 10
+        if (index.getInt(offsets) != 0) return null
+        for (i in 1..tiles) {
+            if (index.getInt(offsets + i * 4) <= index.getInt(offsets + i * 4 - 4)) return null
+        }
+        return Shapes(file, keys, tiles)
+    }
+
+    private fun readExactly(input: InputStream, size: Int): ByteArray? {
+        val data = ByteArray(size)
+        var offset = 0
+        while (offset < size) {
+            val n = input.read(data, offset, size - offset)
+            if (n < 0) return null
+            offset += n
+        }
+        return data
     }
 
     private fun readPngInfo(source: AssetSource, relativePath: String): PngInfo? {
         val stream = source.open(relativePath) ?: return null
-        val header = ByteArray(29)
-        stream.use { input ->
-            var offset = 0
-            while (offset < header.size) {
-                val n = input.read(header, offset, header.size - offset)
-                if (n < 0) return null
-                offset += n
-            }
-        }
+        val header = stream.use { readExactly(it, 29) } ?: return null
         return parsePngHeader(header)
     }
 

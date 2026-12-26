@@ -148,15 +148,12 @@ class GameData(private val context: Context) {
         val files = buildList {
             add(HdPack.MANIFEST_FILE)
             for (sheet in pack.hudSheets) add(sheet.file)
-            for (sprite in pack.sprites) add(sprite.path)
             for (tile in pack.terrainTiles) {
                 add(tile.file)
                 addAll(tile.frames)
             }
-            pack.roomShapes?.let {
-                add(it.file)
-                add(it.keys)
-            }
+            pack.roomShapes?.let { add(it.file) }
+            pack.spriteShapes?.let { add(it.file) }
         }.distinct()
         val allPresent = files.all { File(hdPackDir, it).isFile }
         if (versionFile.isFile && allPresent && versionFile.readText() == version) return

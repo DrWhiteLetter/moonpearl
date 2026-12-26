@@ -1,221 +1,102 @@
 #ifndef MOONPEARL_HD_SPRITE_LAYER_H
 #define MOONPEARL_HD_SPRITE_LAYER_H
 
+// All sprites in 4x HD. Every 8x8 tile whose content is in the shape library
+// (hd_shape_store.h) is taken out of the SNES picture, so that the background
+// and the sprites behind it stay visible below its soft outline, and drawn by a
+// shader on top. Tiles that are not in the library stay in the SNES picture.
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include "hd_shape_store.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 enum {
-  kHdLinkCols = 4,          // 0=Idle, 1=WalkA, 2=WalkB, 3=Carry
-  kHdLinkRows = 3,          // 0=Down, 1=Up, 2=Side (facing Right; flip_h for Left)
-  kHdLinkCellSize = 128,    // 32x32 SNES pixels at 4x scale
-  kHdLinkSheetW = kHdLinkCols * kHdLinkCellSize,  // 512
-  kHdLinkSheetH = kHdLinkRows * kHdLinkCellSize,  // 384
-  kHdCommonSheetCols = 16,
-  kHdCommonSheetRows = 4,
-  kHdCommonTileSize = 32,   // 8x8 SNES tile at 4x scale
-  kHdCommonSheetW = kHdCommonSheetCols * kHdCommonTileSize,  // 512
-  kHdCommonSheetH = kHdCommonSheetRows * kHdCommonTileSize,  // 128
-  kHdCommonMaxSprites = 128,
   kHdSpriteLineBufSize = 512,  // >= kPpuXPixels (256 + 2 * kPpuExtraLeftRight)
+  kHdSpriteLayers = 6,         // sprites on top of each other in one SNES pixel
+  kHdSpritePaletteColors = 128,
 };
 
-// Link pose sheet indices.
+// One sprite in one SNES pixel, front to back. 0 = none.
+//   bits 0-9 cell - 1, 10-12 x, 13-15 y in the tile, 16-18 palette row,
+//   19 H flip, 20 V flip, 21 behind the background, 24-31 set
 enum {
-  kHdLinkRow_Down = 0,
-  kHdLinkRow_Up = 1,
-  kHdLinkRow_Side = 2,
+  kHdSpriteLayer_HFlip = 1 << 19,
+  kHdSpriteLayer_VFlip = 1 << 20,
+  // The sprite is hidden, but still hides the sprites after it, as on the SNES.
+  kHdSpriteLayer_Hidden = 1 << 21,
+  kHdSpriteLayer_Set = (int)0xff000000,
 };
 
+// Colour math of the sprites in one SNES pixel, in the alpha byte. R, G, B are
+// the operand: a colour, or a tile of a room as in HdTile_PackShapeOperand.
 enum {
-  kHdLinkCol_Idle = 0,
-  kHdLinkCol_WalkA = 1,
-  kHdLinkCol_WalkB = 2,
-  kHdLinkCol_Carry = 3,
+  kHdSpriteMath_Subtract = 1,
+  kHdSpriteMath_Half = 2,
+  kHdSpriteMath_Shape = 4,
+  kHdSpriteMath_Picture = 8,  // the operand is what is already below the sprite
+  kHdSpriteMath_Self = 16,    // the operand is the sprite itself
+  kHdSpriteMath_Clip = 32,    // the colour window makes the sprite black first
+  kHdSpriteMath_On = 64,      // palettes 4-7 use the operand
 };
 
-// Values stored in the per-pixel GL_R8 visibility/occlusion mask.
-enum {
-  kHdSpriteMask_None = 0,
-  kHdSpriteMask_ShadowOccluded = 32,
-  kHdSpriteMask_BodyOccluded = 64,
-  kHdSpriteMask_ShadowVisible = 128,
-  kHdSpriteMask_BodyVisible = 255,
-};
-
-// Values stored in the per-pixel GL_R8 common-sprite owner mask:
-//   0      = no sprite pixel (open air)
-//   1..128 = visible front-most common HD sprite (oam_idx + 1)
-//   255    = occluded by BG, Link, or an unmatched sprite
-enum {
-  kHdCommonMask_None = 0,
-  kHdCommonMask_Occluded = 255,
-};
-
-// Per-line OAM interception tags.
-enum {
-  kHdSpriteTag_None = 0,
-  kHdSpriteTag_Body = 1,
-  kHdSpriteTag_Shadow = 2,
-  kHdSpriteTag_BodyOccluded = 3,
-  kHdSpriteTag_ShadowOccluded = 4,
-  kHdSpriteTag_Common = 5,
-  kHdSpriteTag_CommonOccluded = 6,
-};
-
-// Anchor inside the 32x32 SNES cell (at 4x scale = 128x128 px).
-// (screen_x, screen_y) maps to (kHdLinkAnchorOffsetX, kHdLinkAnchorOffsetY),
-// placing Link's 16x24 SNES body across columns [8..24] and rows [4..28].
-#define kHdLinkSnesCellW 32.0f
-#define kHdLinkSnesCellH 32.0f
-#define kHdLinkAnchorOffsetX 16.0f
-#define kHdLinkAnchorOffsetY 28.0f
-
-typedef struct HdLinkPoseInput {
-  bool enabled;
-  bool custom_zspr;
-  bool asset_ready;
-
-  uint8_t main_mod;
-  uint8_t sub_mod;
-  uint8_t saved_mod;
+typedef struct HdSpriteFrameState {
+  bool drawable;     // background mode 1, drawn line by line at 1x
   uint8_t inidisp;
-
-  uint8_t player_state;          // link_player_handler_state
-  uint8_t pose_yt;               // value_computed_for_player_oam
-  uint8_t direction_facing;      // link_direction_facing: 0=Up, 2=Down, 4=Left, 6=Right
-  uint8_t anim_step;             // link_animation_steps
-  uint8_t state_bits;            // link_state_bits
-  uint8_t pick_throw_state;      // link_picking_throw_state
-  uint8_t draw_ripples_or_grass; // draw_water_ripples_or_grass
-  uint8_t is_bunny;              // link_is_bunny_mirror
-  uint8_t near_pit_state;        // player_near_pit_state
-  uint8_t pose_for_item;         // link_pose_for_item
-  uint8_t force_hold_sword_up;   // link_force_hold_sword_up
-  uint8_t visibility_status;     // link_visibility_status
-  uint8_t cape_mode;             // link_cape_mode
-  uint8_t aux_state;             // link_auxiliary_state
-  bool hidden;                   // blink-off, doorway hide, invisible, cape
-
-  int16_t link_x;
-  int16_t link_y;
-  int16_t link_z;
-  int16_t bg2_hofs;
-  int16_t bg2_vofs;
-  int extra_lr;
   int snes_w;
   int snes_h;
+  const uint16_t *vram;
+  uint16_t tile_adr1;
+  uint16_t tile_adr2;
+  const uint16_t *cgram;  // all 256 colours
+} HdSpriteFrameState;
 
-  uint8_t armor;                 // link_armor (sram 0x35B)
-  uint8_t shield;                // link_shield_type (sram 0x35A)
+typedef struct HdSpriteMathPixel {
+  bool clip;
+  bool math;            // colour math applies to sprite palettes 4-7
+  bool subtract;
+  bool half;
+  bool sub_hit;         // the operand comes from the subscreen
+  bool sub_is_sprite;   // ... and shows the same sprite pixel
+  bool sub_is_picture;  // ... and shows the background that is below the sprite
+  uint32_t sub_prov;    // HD tile of the subscreen pixel, 0 = none
+  uint16_t operand;     // BGR555
+} HdSpriteMathPixel;
 
-  uint8_t body_oam_first;
-  uint8_t body_oam_last;
-  uint8_t shadow_oam_first;
-  uint8_t shadow_oam_last;
-  bool has_shadow;
-} HdLinkPoseInput;
-
-typedef struct HdLinkFrameState {
-  bool active;
-  float screen_x;          // body center X in SNES screen space (incl. widescreen offset)
-  float screen_y;          // feet baseline Y in SNES screen space (with link_z lift)
-  float shadow_x;          // ground shadow center X in SNES screen space
-  float shadow_y;          // ground shadow center Y in SNES screen space (no lift)
-  float lift_z;            // positive vertical lift in SNES pixels
-  uint8_t pose_row;        // 0=Down, 1=Up, 2=Side
-  uint8_t pose_col;        // 0=Idle, 1=WalkA, 2=WalkB, 3=Carry
-  bool flip_h;             // true when facing Left (mirrors Side row)
-  uint8_t tunic_tier;      // 0=Green, 1=Blue, 2=Red
-  uint8_t shield_tier;     // 0=None, 1=Fighter, 2=Red, 3=Mirror
-  uint8_t oam_first;       // head/body first OAM slot index (inclusive)
-  uint8_t oam_last;        // head/body last OAM slot index (inclusive)
-  uint8_t shadow_oam_first; // ground shadow first OAM slot (0xff if none)
-  uint8_t shadow_oam_last;  // ground shadow last OAM slot (0xff if none)
-  bool has_shadow;
-  float brightness;
-  int snes_w;
-  int snes_h;
-} HdLinkFrameState;
-
-typedef struct HdCommonFrameInput {
-  bool enabled;
-  uint8_t main_mod;
-  uint8_t sub_mod;
-  uint8_t saved_mod;
-  uint8_t inidisp;
-  int extra_lr;
-  int snes_w;
-  int snes_h;
-  uint8_t bank_spr_gfx[8];    // Active kSprGfx ID for OAM VRAM banks 0..7
-  const uint16_t *oam;        // 272 uint16 words (0..255 low OAM, 256..271 high OAM)
-  uint8_t obj_size;           // PPU OBSEL size selector (0..7)
-  uint16_t obj_tile_adr1;     // Expected 0x4000
-  uint16_t obj_tile_adr2;     // Expected 0x5000
-  const uint16_t *cgram;      // 256 uint16 SNES BGR555 entries (128..255 = OBJ palettes)
-} HdCommonFrameInput;
-
-typedef struct HdCommonSpriteEntry {
-  uint8_t oam_idx;      // 0..127 (owner mask value = oam_idx + 1)
-  uint8_t spr_gfx_id;   // kSprGfx sheet ID (0..255)
-  uint8_t local_tile;   // 0..63 within the 16x4 sheet
-  uint8_t size;         // 8 or 16 SNES pixels
-  uint8_t palette;      // OAM palette 0..7
-  uint8_t prio;         // OAM priority 0..3
-  bool flip_h;
-  bool flip_v;
-  int16_t screen_x;     // SNES screen X (incl. extra_lr)
-  int16_t screen_y;     // SNES screen Y
-} HdCommonSpriteEntry;
-
-// Pure state/pose/UV helpers (unit-testable with -DHD_SPRITE_NO_GL).
-void HdSprite_BuildLinkState(const HdLinkPoseInput *in, HdLinkFrameState *out);
-bool HdSprite_ClassifyOamSlot(const HdLinkFrameState *state, int oam_idx,
-                              uint8_t *out_tag);
-void HdSprite_SelectCellUv(uint8_t pose_row, uint8_t pose_col, bool flip_h,
-                           float *out_u0, float *out_v0,
-                           float *out_u1, float *out_v1);
-bool HdSprite_HasCommonSheet(uint8_t spr_gfx_id);
-bool HdSprite_IsBank0StaticTile(uint8_t local_tile, uint8_t size);
-void HdSprite_SelectCommonTileUv(uint8_t local_tile, uint8_t size,
-                                 bool flip_h, bool flip_v,
-                                 float *out_u0, float *out_v0,
-                                 float *out_u1, float *out_v1);
-
-// Runtime configuration & per-frame hooks (called from zelda_rtl.c / player_oam.c).
 void HdSprite_SetEnabled(bool enabled);
 bool HdSprite_IsEnabled(void);
-bool HdSprite_IsReady(void);
-void HdSprite_BeginFrame(void);
-void HdSprite_SetLinkState(const HdLinkPoseInput *in);
-const HdLinkFrameState *HdSprite_GetLinkState(void);
-bool HdSprite_IsLinkActive(void);
-void HdSprite_SyncCommonFrame(const HdCommonFrameInput *in);
-int HdSprite_GetCommonSpriteCount(void);
-const HdCommonSpriteEntry *HdSprite_GetCommonSprites(void);
-bool HdSprite_HasCommonSprites(void);
-bool HdSprite_IsAnyActive(void);
+// Loads `path` when it is needed. NULL or "" leaves all sprites as they are.
+void HdSprite_Init(const char *path, const HdShapeOps *ops);
+void HdSprite_Destroy(void);
 
-// Per-pixel PPU occlusion mask hooks (called from zelda_rtl.c / snes/ppu.c).
-void HdSprite_PrepareMask(int snes_w, int snes_h);
-void HdSprite_BeginLine(int line);
-void HdSprite_ClearLine(int line);
-bool HdSprite_IsLineOccupiedByBody(int buf_x);
-bool HdSprite_LineHasLink(void);
-bool HdSprite_LineHasAny(void);
-bool HdSprite_TryConsumeOamPixel(int oam_idx, int buf_x, uint16_t z_val);
-void HdSprite_MarkLineSpriteOccluded(int oam_idx, int buf_x);
-void HdSprite_ResolveLineMask(int line, int snes_w, int buf_base,
-                              const uint16_t *bg_buf);
-const uint8_t *HdSprite_GetVisMask(int *out_w, int *out_h);
-const uint8_t *HdSprite_GetCommonVisMask(int *out_w, int *out_h);
+// Hooks of zelda_rtl.c and snes/ppu.c. SyncFrame comes before the first line.
+void HdSprite_SyncFrame(const HdSpriteFrameState *state);
+bool HdSprite_IsActive(void);
+void HdSprite_BeginLine(void);
+// One row of a tile, sprites in OAM order. `x` is the buffer position of its
+// left pixel. False if the tile is not HD.
+bool HdSprite_AddSliver(int x, int tile, int row, int px_left, int px_right,
+                        bool hflip, bool vflip, uint8_t palette, uint16_t z);
+// A pixel of a sprite without HD covers all sprites after it. False if a sprite
+// before it already does.
+bool HdSprite_CloseLinePixel(int x);
+bool HdSprite_LineHasPixel(int x);
+// Where a window or the screen settings show sprites. All other pixels are empty.
+// `bg` is the finished line without the HD sprites.
+void HdSprite_ShowSpan(int from, int to, const uint16_t *bg);
+void HdSprite_SetLineMath(int x, const HdSpriteMathPixel *m);
+void HdSprite_CommitLine(int line, int snes_w, int buf_base);
 
-// OpenGL ES 3.0 renderer hooks (called from glsl_shader.c / opengl.c).
-void HdSprite_GlInit(bool opengl_es);
+uint32_t HdSprite_PackMath(const HdSpriteMathPixel *m);
+// For tests: layer 0..kHdSpriteLayers-1, or -1 for the colour math.
+uint32_t HdSprite_GetPixel(int layer, int x, int y);
+
+void HdSprite_GlInit(bool opengl_es);  // after HdTile_GlInit
 void HdSprite_GlDestroy(void);
 void HdSprite_ResetFrameComposite(void);
 bool HdSprite_DidCompositePostXbr(void);

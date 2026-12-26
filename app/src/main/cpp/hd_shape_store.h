@@ -1,0 +1,93 @@
+#ifndef MOONPEARL_HD_SHAPE_STORE_H
+#define MOONPEARL_HD_SHAPE_STORE_H
+
+// 8x8 tiles redrawn as 32x32 texels of palette indices, found by the content of
+// video memory. The library stays compressed in memory. A small texture (the
+// cells) holds the tiles that are in video memory now, plus recently used ones.
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+  kHdShapeSize = 32,        // texels per tile edge
+  kHdShapeBytes = kHdShapeSize * kHdShapeSize * 4,
+  kHdShapeCols = 32,        // cells per texture row
+  kHdShapeTiles = 512,      // tiles of a layer in video memory
+  kHdShapeMaxCells = 1024,  // 10 bits in the provenance of a sprite
+  kHdShapeMaxTiles = 32767,
+  kHdShapeMaxKeys = 65535,
+  kHdShapeTail = 4,
+  kHdShapeMaxFileBytes = 32 * 1024 * 1024,
+  kHdShapeDecodesPerFrame = 64,
+  // Both textures together: 512 cells of the background, 1024 of the sprites.
+  kHdRoomCells = 512,
+  kHdSpriteCells = 1024,
+};
+
+// File (little endian), written by scripts/hd_pack_shapes.py:
+//   "MPSL", u32 version (1), u32 keys, u32 tiles
+//   u64 key[keys]             strictly ascending
+//   u16 ref[keys]             tile; bit 15: add 8 to every colour index
+//   u32 offset[tiles + 1]     into the data, the first is 0
+//   data                      per tile a raw deflate stream of 4 planes of 1024 bytes:
+//                             A | B << 4, mix, shade, coverage
+//   4 zero bytes              stb_image looks ahead at the end of a stream
+typedef struct HdShapeLib {
+  uint8_t *file;
+  const uint8_t *keys;
+  const uint8_t *refs;
+  const uint8_t *offsets;
+  const uint8_t *data;
+  int key_count;
+  int tile_count;
+} HdShapeLib;
+
+// Takes ownership of `file` (from malloc) only if it returns true.
+bool HdShapeLib_Parse(uint8_t *file, size_t size, HdShapeLib *out);
+void HdShapeLib_Free(HdShapeLib *lib);
+int HdShapeLib_Find(const HdShapeLib *lib, uint64_t key);  // ref or -1
+bool HdShapeLib_Decode(const HdShapeLib *lib, int ref, uint8_t rgba[kHdShapeBytes]);
+
+void HdShape_UnpackTile(const uint16_t words[16], uint8_t out_indices[64]);
+uint64_t HdShape_Hash(const uint8_t indices[64]);  // FNV-1a-64
+
+// Creates and fills the texture of a store. `release` must accept a missing one.
+typedef struct HdShapeOps {
+  bool (*alloc)(int width, int height);
+  void (*upload)(int x, int y, const uint8_t *rgba);  // one cell
+  void (*release)(void);
+} HdShapeOps;
+
+// Key of a tile. `out_flags` belongs to the caller.
+typedef uint64_t (*HdShapeKeyFn)(const uint8_t indices[64], uint8_t *out_flags);
+
+typedef struct HdShapeStore HdShapeStore;
+
+HdShapeStore *HdShapeStore_Create(const char *path, int cells, HdShapeKeyFn key,
+                                  const HdShapeOps *ops);
+void HdShapeStore_Destroy(HdShapeStore *s);
+// Loads the library in the background after the first call. True once the store
+// can be used. Call it on the thread that owns the graphics context.
+bool HdShapeStore_Step(HdShapeStore *s);
+bool HdShapeStore_Failed(const HdShapeStore *s);
+const HdShapeLib *HdShapeStore_Lib(const HdShapeStore *s);
+// Looks at the 512 tiles (`lo` 0..255, `hi` 256..511) and fills cells. Tiles
+// that are not in the library, or not decoded yet, have no cell.
+void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi);
+int HdShapeStore_Cell(const HdShapeStore *s, int tile);  // 1-based, 0 = none
+uint8_t HdShapeStore_Flags(const HdShapeStore *s, int tile);
+// Bit y * 8 + x: a sample inside this eighth of the tile may be covered at all /
+// is certainly covered completely.
+uint64_t HdShapeStore_AnyMask(const HdShapeStore *s, int cell);
+uint64_t HdShapeStore_SolidMask(const HdShapeStore *s, int cell);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // MOONPEARL_HD_SHAPE_STORE_H

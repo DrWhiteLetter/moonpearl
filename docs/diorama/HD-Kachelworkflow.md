@@ -78,12 +78,13 @@ Aktualisiere nach jedem vorbereiteten, erzeugten oder geprüften Zwischenschritt
 
 Verwende beim Wechsel denselben Prompt aus [Start und Fortschritt](#start-und-fortschritt).
 
-## Innenräume: Formenbibliothek
+## Formenbibliotheken: Innenräume und Figuren
 
-Räume (Modul 7) brauchen keine Einträge je Kachel. `tiles/rooms/shapes.png` enthält jede 8x8-Form des Spiels einmal als 32x32 Palettenindizes, `shapes.keys` die Schlüssel dazu; im Manifest stehen beide unter `room_shapes`.
+Räume (Modul 7) und alle Figuren brauchen keine Einträge je Kachel. `tiles/rooms/shapes.bin` und `sprites/shapes.bin` enthalten jede 8x8-Kachel des Spiels einmal als 32x32 Palettenindizes; im Manifest stehen sie unter `room_shapes` und `sprite_shapes` (jeweils nur `file`).
 
-- Texel: R = Farbe A + 16 * Farbe B (je 1..15), G = Mischung, B = Helligkeit (128 = unverändert), A = 255. Durchsichtig ist 0,0,0,0, immer in ganzen 4x4-Blöcken.
-- Schlüssel: FNV-1a-64 über die 64 Farbindizes der kleinsten der vier Spiegelungen, aufsteigend sortiert. Höchstens 4095 Formen.
+- Texel: R = Farbe A + 16 * Farbe B (je 1..15), G = Mischung, B = Helligkeit (128 = unverändert), A = Deckung. Räume: Deckung nur 0 oder 255, immer in ganzen 4x4-Blöcken. Figuren: weiche Deckung.
+- Schlüssel: FNV-1a-64 über die 64 Farbindizes. Räume nehmen die kleinste der vier Spiegelungen, Figuren die Kachel, wie sie im VRAM steht.
+- Packen: `python3 scripts/hd_pack_shapes.py --out sprites/shapes.bin basis/hd.bin link/hd.bin`. Spätere Dateien ersetzen Kacheln früherer. Gleiche Kacheln und Kacheln, deren Indizes alle um 8 höher liegen, werden einmal gespeichert. Aufbau der Datei: `hd_shape_store.h`.
 - Erkannt wird der Inhalt im VRAM, gefärbt mit der aktuellen Palette. Animationen, Türen, Schalter und andere Paletten funktionieren daher von selbst.
-- Unbekannte Kacheln bleiben klassisch. In Links Haus (0x104) gehen die gemalten Kacheln vor.
-- Die Bibliothek bleibt neben jeder Weltgruppe geladen; Atlas und Bibliothek zusammen müssen in `max_total_decoded_bytes` passen (`python3 scripts/hd_validate_pack.py` zeigt den Stand).
+- Unbekannte Kacheln bleiben klassisch. In Links Haus (0x104) gehen die gemalten Kacheln vor. Eigene Link-Grafiken (ZSPR) stehen nicht in der Bibliothek und bleiben klassisch.
+- Die Bibliotheken bleiben gepackt im Speicher. Entpackt sind nur die Kacheln im VRAM und zuletzt benutzte: 512 Zellen für Räume (2 MiB), 1024 für Figuren (4 MiB). HUD, größter Atlas und Zellen zusammen müssen in `max_total_decoded_bytes` passen (`python3 scripts/hd_validate_pack.py` zeigt den Stand).

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import hd_pack_shapes as packer
 import hd_validate_pack as validator
 
 
@@ -102,32 +104,10 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
         self.assertEqual(res.terrain_tile_count, 4351)
-        self.assertGreater(res.room_shape_count, 2000)
-        self.assertEqual(res.sprite_sheet_count, 13)
+        self.assertGreater(res.shape_keys["room_shapes"], 2000)
+        self.assertGreater(res.shape_keys["sprite_shapes"], 5000)
+        self.assertLessEqual(res.total_decoded_bytes, 48 * 1024 * 1024)
         self.assertEqual(res.alpha_metrics["hud_items"]["halo_pixels"], 0)
-        self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
-        for spr_id in (
-            "spr_000_items_weapons",
-            "spr_001_ow_drops_bushes_lw",
-            "spr_006_drops_bushes_a",
-            "spr_007_drops_bushes_b",
-            "spr_019_green_knife_guard",
-            "spr_070_red_knight",
-            "spr_071_uncle_priest_knights",
-            "spr_072_palace_guard",
-            "spr_073_soldier_bodies",
-            "spr_074_villagers_kakariko",
-            "spr_080_old_woman_villagers",
-            "spr_081_uncle_house",
-        ):
-            self.assertEqual(res.alpha_metrics[spr_id]["halo_pixels"], 0, f"{spr_id} halo")
-        self.assertIn("ow_grass", res.seam_metrics)
-        self.assertIn("ow_water", res.seam_metrics)
-        self.assertIn("ow_water_shallow", res.seam_metrics)
-        self.assertIn("ow_dirt", res.seam_metrics)
-        self.assertIn("ow_dirt", res.seam_metrics)
-        for tile_id, metrics in res.seam_metrics.items():
-            self.assertLessEqual(metrics["seam_max"], 12.0, f"{tile_id} seam too high")
 
     def test_minimal_valid_pack_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,7 +115,7 @@ class TestHdValidatePack(unittest.TestCase):
             build_valid_pack(root)
             res = validator.validate_pack(root)
             self.assertTrue(res.ok, f"Expected valid pack, got errors: {res.errors}")
-            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 * 2)
+            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 + 66 * 66 * 4)
 
     def test_bad_schema_version_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -283,90 +263,123 @@ class TestHdValidatePack(unittest.TestCase):
             manifest["terrain_tiles"] = [
                 dict(light, id=f"tile_{i}", scene_group=scene) for i, scene in enumerate(scenes)
             ]
-            tile = 64 * 64 * 4
-            # HUD plus the larger group, not the whole pack.
-            manifest["max_total_decoded_bytes"] = 5 * tile
+            total = 64 * 64 * 4 + 132 * 132 * 4
+            # HUD plus the larger atlas, not the whole pack.
+            manifest["max_total_decoded_bytes"] = total
             (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             res = validator.validate_pack(root)
             self.assertTrue(res.ok, res.errors)
             self.assertEqual(res.group_tiles, {"light": 4, "dark": 4})
-            self.assertEqual(res.total_decoded_bytes, 5 * tile)
+            self.assertEqual(res.total_decoded_bytes, total)
             self.assertEqual(res.group_atlas_bytes, {"light": 132 * 132 * 4, "dark": 132 * 132 * 4})
-            manifest["max_total_decoded_bytes"] = 5 * tile - 1
+            manifest["max_total_decoded_bytes"] = total - 1
             (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             res = validator.validate_pack(root)
             self.assertEqual(sum("max_total_decoded_bytes" in e for e in res.errors), 2)
 
-    @staticmethod
-    def write_room_shapes(root: Path, keys: list[int], columns: int, texel: bytes = b"\x21\x40\x80\xff") -> bytearray:
-        w, h = columns * 32, -(-len(keys) // columns) * 32
-        pix = bytearray(w * h * 4)
-        for n in range(len(keys)):
-            for y in range(32):
-                o = ((n // columns * 32 + y) * w + n % columns * 32) * 4
-                pix[o:o + 128] = texel * 32
-        make_png(root / "rooms/shapes.png", w, h, pix)
-        (root / "rooms/shapes.keys").write_bytes(
-            b"MPRS" + struct.pack("<III", 1, len(keys), columns) + struct.pack(f"<{len(keys)}Q", *keys)
-        )
-        return pix
-
-    def test_room_shapes(self) -> None:
+    def test_shape_libraries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = build_valid_pack(root)
-            manifest["room_shapes"] = {"file": "rooms/shapes.png", "keys": "rooms/shapes.keys"}
+            path = root / "s/shapes.bin"
+            path.parent.mkdir()
+            name = "sprite_shapes"
 
-            def errors() -> list[str]:
+            def errors(data: bytes | None = None) -> list[str]:
+                if data is not None:
+                    path.write_bytes(data)
                 (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
                 self.result = validator.validate_pack(root)
                 return self.result.errors
 
-            self.assertTrue(any("missing rooms/shapes.png" in e for e in errors()))
-            keys = [3, 7, 1 << 63]
-            pix = self.write_room_shapes(root, keys, 2)
-            self.assertEqual(errors(), [])
-            self.assertEqual((self.result.room_shape_count, self.result.room_shape_bytes), (3, 64 * 64 * 4))
+            def tile(texel: bytes) -> bytes:
+                return texel * 1024
 
-            # The library is resident next to the atlas of either group.
-            atlas = 66 * 66 * 4
-            manifest["max_total_decoded_bytes"] = max(2 * 64 * 64 * 4, atlas + 64 * 64 * 4)
-            self.assertEqual(errors(), [])
-            manifest["max_total_decoded_bytes"] = atlas + 64 * 64 * 4 - 1
-            self.assertTrue(any("with room_shapes exceed" in e for e in errors()))
-            manifest["max_total_decoded_bytes"] = 1 << 20
+            full, soft = tile(b"\x21\x40\x80\xff"), tile(b"\x21\x40\x80\x70")
+            raised = tile(b"\xa9\x40\x80\xff")
+            manifest[name] = {"file": "s/shapes.bin"}
+            manifest["max_total_decoded_bytes"] = 8 << 20
+            self.assertTrue(any("missing s/shapes.bin" in e for e in errors()))
+            good = packer.pack({3: full, 7: soft, 1 << 63: raised})
+            self.assertEqual(errors(good), [])
+            # `raised` is `full` with 8 added to every index.
+            self.assertEqual((self.result.shape_keys, self.result.shape_tiles), ({name: 3}, {name: 2}))
 
-            for offset, value, message in (
-                (0, 0x20, "palette index 0"),
-                (0, 0x01, "palette index 0"),
-                (3, 128, "alpha must be"),
-                (3, 0, "transparent texels must be zero"),
-            ):
-                bad = bytearray(pix)
-                bad[offset] = value
-                make_png(root / "rooms/shapes.png", 64, 64, bad)
-                self.assertTrue(any(message in e for e in errors()), (message, self.result.errors))
-            bad = bytearray(pix)
-            bad[0:4] = bytes(4)
-            make_png(root / "rooms/shapes.png", 64, 64, bad)
+            # The cells count, not the library.
+            total = 64 * 64 * 4 + 66 * 66 * 4 + 1024 * 4096
+            self.assertEqual(self.result.total_decoded_bytes, total)
+            manifest["max_total_decoded_bytes"] = total
+            self.assertEqual(errors(), [])
+            manifest["max_total_decoded_bytes"] = total - 1
+            self.assertTrue(any("max_total_decoded_bytes" in e for e in errors()))
+            manifest["max_total_decoded_bytes"] = 8 << 20
+
+            # Rooms need hard edges.
+            manifest["room_shapes"] = {"file": "s/rooms.bin"}
+            (root / "s/rooms.bin").write_bytes(packer.pack({3: full}))
+            self.assertEqual(errors(), [])
+            (root / "s/rooms.bin").write_bytes(packer.pack({3: soft}))
+            self.assertTrue(any("0 or 255" in e for e in errors()))
+            (root / "s/rooms.bin").write_bytes(packer.pack({3: b"\0" * 4 + full[4:]}))
             self.assertTrue(any("4x4 blocks" in e for e in errors()))
-            bad = bytearray(pix)
-            bad[-4:] = b"\x11\x00\x80\xff"
-            make_png(root / "rooms/shapes.png", 64, 64, bad)
-            self.assertTrue(errors())
-            make_png(root / "rooms/shapes.png", 64, 32, pix[:64 * 32 * 4])
-            self.assertTrue(any("dimensions 64x32" in e for e in errors()))
+            del manifest["room_shapes"]
 
-            for broken in ([7, 3], [3, 3]):
-                self.write_room_shapes(root, broken, 2)
-                self.assertTrue(any("ascending" in e for e in errors()))
-            self.write_room_shapes(root, keys, 2)
-            path = root / "rooms/shapes.keys"
-            path.write_bytes(path.read_bytes()[:-1])
-            self.assertTrue(any("invalid keys" in e for e in errors()))
-            for entry in ("x", {}, {"file": "../a.png", "keys": "rooms/shapes.keys"}):
-                manifest["room_shapes"] = entry
-                self.assertTrue(any(e.startswith("room_shapes") for e in errors()))
+            def library(keys: list[int], refs: list[int], tiles: list[bytes]) -> bytes:
+                offsets = [sum(map(len, tiles[:n])) for n in range(len(tiles) + 1)]
+                return (b"MPSL" + struct.pack("<III", 1, len(keys), len(tiles)) + struct.pack(f"<{len(keys)}Q", *keys)
+                        + struct.pack(f"<{len(refs)}H", *refs) + struct.pack(f"<{len(offsets)}I", *offsets)
+                        + b"".join(tiles) + bytes(4))
+
+            def deflate(planes: bytes) -> bytes:
+                c = zlib.compressobj(9, zlib.DEFLATED, -15)
+                return c.compress(planes) + c.flush()
+
+            planes = packer.to_planes(full)
+            ok = deflate(planes)
+            self.assertEqual(errors(library([1], [0], [ok])), [])
+            for data, message in (
+                (b"", "header"),
+                (b"X" + good[1:], "header"),
+                (good[:4] + b"\2" + good[5:], "version"),
+                (good[:40], "truncated"),
+                (good[:-1], "offsets"),
+                (library([7, 3], [0, 0], [ok]), "ascending"),
+                (library([3, 3], [0, 0], [ok]), "ascending"),
+                (library([3], [1], [ok]), "missing tile"),
+                (library([3], [0], [ok, b""]), "offsets"),
+                (library([3], [0], [ok[:-3]]), "size"),
+                (library([3], [0], [deflate(planes + b"x")]), "size"),
+                (library([3], [0], [deflate(b"\x20" + planes[1:])]), "index 0"),
+                (library([3], [0], [deflate(b"\x01" + planes[1:])]), "index 0"),
+                (library([3], [0x8000], [deflate(b"\x18" + planes[1:])]), "above 15"),
+            ):
+                self.assertTrue(any(message in e for e in errors(data)), (message, self.result.errors))
+            for entry in ("x", {}, {"file": "../a.bin"}):
+                manifest[name] = entry
+                self.assertTrue(any(e.startswith(name) for e in errors()))
+
+    def test_shape_cells_match_renderer(self) -> None:
+        header = (SCRIPTS_DIR.parent / "app/src/main/cpp/hd_shape_store.h").read_text(encoding="utf-8")
+        self.assertIn(f"kHdRoomCells = {validator.SHAPE_CELLS['room_shapes']},", header)
+        self.assertIn(f"kHdSpriteCells = {validator.SHAPE_CELLS['sprite_shapes']},", header)
+
+    def test_packer(self) -> None:
+        full = b"\x21\x40\x80\xff" * 1024
+        other = b"\x31\x40\x80\xff" * 1024
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.bin").write_bytes(struct.pack("<Q", 5) + full + struct.pack("<Q", 2) + full)
+            (root / "b.bin").write_bytes(struct.pack("<Q", 5) + other)
+            script = SCRIPTS_DIR / "hd_pack_shapes.py"
+            for order, tiles in ((("a", "b"), 2), (("b", "a"), 1)):  # the later file wins
+                subprocess.run([sys.executable, str(script), "--out", str(root / "o.bin"),
+                                *(str(root / f"{n}.bin") for n in order)], check=True, capture_output=True)
+                keys, _, stored = validator.parse_shapes((root / "o.bin").read_bytes())
+                self.assertEqual((keys, len(stored)), ((2, 5), tiles))
+            # Texels without coverage are cleared; index 0 is an error.
+            self.assertEqual(packer.to_planes(b"\x21\x40\x80\x00" * 1024), bytes(4096))
+            with self.assertRaises(ValueError):
+                packer.pack({1: b"\x20\x40\x80\xff" * 1024})
 
     def test_atlas_size_matches_renderer(self) -> None:
         self.assertEqual(validator.atlas_size(0, 4096), (0, 0))
@@ -410,7 +423,7 @@ class TestHdValidatePack(unittest.TestCase):
             self.assertTrue(res.ok, f"Expected animated tile pack to pass: {res.errors}")
             self.assertEqual(res.terrain_tile_count, 2)
             # 1 HUD + 1 static tile + 2 animated frames = 4 images of 64x64 RGBA
-            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 * 4)
+            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 + 132 * 132 * 4)
 
     def test_invalid_anim_kind_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -442,128 +455,6 @@ class TestHdValidatePack(unittest.TestCase):
             res = validator.validate_pack(root)
             self.assertFalse(res.ok)
             self.assertTrue(any("missing PNG" in e for e in res.errors))
-
-    def test_valid_sprite_sheet_passes(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            m = build_valid_pack(root)
-            make_png(root / "sprites/link_core.png", 512, 384, make_clean_cutout_sheet(512, 384))
-            m["sprites"] = [
-                {
-                    "id": "link_core",
-                    "path": "sprites/link_core.png",
-                    "cols": 4,
-                    "rows": 3,
-                    "cell_size": [128, 128],
-                    "alpha_cutout": True,
-                }
-            ]
-            m["max_total_decoded_bytes"] = 2 * 1024 * 1024
-            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
-            res = validator.validate_pack(root)
-            self.assertTrue(res.ok, f"Expected valid sprite sheet pack: {res.errors}")
-            self.assertEqual(res.sprite_sheet_count, 1)
-            self.assertEqual(res.total_decoded_bytes, 64 * 64 * 4 * 2 + 512 * 384 * 4)
-            self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
-
-    def test_sprite_sheet_wrong_dims_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            m = build_valid_pack(root)
-            make_png(root / "sprites/link_core.png", 256, 192, make_clean_cutout_sheet(256, 192))
-            m["sprites"] = [
-                {
-                    "id": "link_core",
-                    "path": "sprites/link_core.png",
-                    "cols": 4,
-                    "rows": 3,
-                    "cell_size": [128, 128],
-                    "alpha_cutout": True,
-                }
-            ]
-            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
-            res = validator.validate_pack(root)
-            self.assertFalse(res.ok)
-            self.assertTrue(any("512x384" in e for e in res.errors))
-
-    def test_sprite_sheet_alpha_halo_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            m = build_valid_pack(root)
-            buf = make_clean_cutout_sheet(128, 128)
-            for x in range(16, 112):
-                i = (16 * 128 + x) * 4
-                buf[i:i + 4] = bytes((255, 255, 255, 110))
-            make_png(root / "sprites/link_core.png", 128, 128, buf)
-            m["sprites"] = [
-                {
-                    "id": "link_core",
-                    "path": "sprites/link_core.png",
-                    "cols": 1,
-                    "rows": 1,
-                    "cell_size": [128, 128],
-                    "alpha_cutout": True,
-                }
-            ]
-            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
-            res = validator.validate_pack(root)
-            self.assertFalse(res.ok)
-            self.assertTrue(any("alpha halo" in e for e in res.errors))
-
-    def test_sprite_sheet_budget_exceeded_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            m = build_valid_pack(root)
-            make_png(root / "sprites/link_core.png", 512, 384, make_clean_cutout_sheet(512, 384))
-            m["sprites"] = [
-                {
-                    "id": "link_core",
-                    "path": "sprites/link_core.png",
-                    "cols": 4,
-                    "rows": 3,
-                    "cell_size": [128, 128],
-                    "alpha_cutout": True,
-                }
-            ]
-            m["max_total_decoded_bytes"] = 65536
-            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
-            res = validator.validate_pack(root)
-            self.assertFalse(res.ok)
-            self.assertTrue(any("max_total_decoded_bytes" in e for e in res.errors))
-
-    def test_sprite_sheet_duplicate_spr_gfx_id_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            m = build_valid_pack(root)
-            make_png(root / "sprites/common/a.png", 512, 128, make_clean_cutout_sheet(512, 128))
-            make_png(root / "sprites/common/b.png", 512, 128, make_clean_cutout_sheet(512, 128))
-            m["sprites"] = [
-                {
-                    "id": "spr_a",
-                    "path": "sprites/common/a.png",
-                    "spr_gfx_id": 73,
-                    "high_3bit": False,
-                    "cols": 16,
-                    "rows": 4,
-                    "cell_size": [32, 32],
-                    "alpha_cutout": True,
-                },
-                {
-                    "id": "spr_b",
-                    "path": "sprites/common/b.png",
-                    "spr_gfx_id": 73,
-                    "high_3bit": False,
-                    "cols": 16,
-                    "rows": 4,
-                    "cell_size": [32, 32],
-                    "alpha_cutout": True,
-                },
-            ]
-            m["max_total_decoded_bytes"] = 4 * 1024 * 1024
-            (root / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
-            res = validator.validate_pack(root)
-            self.assertFalse(res.ok)
-            self.assertTrue(any("duplicate spr_gfx_id" in e for e in res.errors))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Pure Python 3 standard library (zero pip dependencies). Validates:
   3. PNG format (8-bit RGBA, non-interlaced), exact raster dimensions, atlas & memory budgets
   4. Alpha-halo check on alpha_cutout sheets/tiles (no bright fringe on semi-transparent edges)
   5. 3x3 wrap-seam RGB delta check on repeatable tiles (left/right and top/bottom borders)
-  6. Shape library of the rooms (room_shapes): keys, size, palette indices, memory next to each group
+  6. Shape libraries of rooms and sprites (room_shapes, sprite_shapes): index, every tile, memory of their cells
 """
 
 from __future__ import annotations
@@ -34,8 +34,12 @@ ATLAS_STRIDE = 66  # kHdTileAtlasStride: tile plus gutter
 # The game keeps one group of tiles loaded at a time (HdTile_GroupOfScene), so
 # the byte and entry limits apply to each group.
 TILE_GROUPS = ("light", "dark")
-ROOM_SHAPE_SIZE = 32
-MAX_ROOM_SHAPES = 4095  # kHdRoomMaxShapes: 12 bits in the provenance
+# Shape libraries, see hd_shape_store.h. They stay compressed; a texture holds the tiles in use.
+MAX_SHAPE_TILES = 32767
+MAX_SHAPE_KEYS = 65535
+MAX_SHAPE_FILE_BYTES = 32 * 1024 * 1024
+SHAPE_BYTES = 32 * 32 * 4
+SHAPE_CELLS = {"room_shapes": 512, "sprite_shapes": 1024}  # kHdRoomCells, kHdSpriteCells
 
 DEFAULT_MAX_SEAM_DELTA = 12.0
 DEFAULT_MAX_HALO_PIXELS = 0
@@ -51,12 +55,11 @@ class ValidationResult:
     pack_id: str | None = None
     hud_sheet_count: int = 0
     terrain_tile_count: int = 0
-    sprite_sheet_count: int = 0
-    total_decoded_bytes: int = 0  # HUD, sprites and the largest tile group
+    total_decoded_bytes: int = 0  # HUD, the largest atlas and the shape cells
     group_tiles: dict[str, int] = field(default_factory=dict)
     group_atlas_bytes: dict[str, int] = field(default_factory=dict)
-    room_shape_count: int = 0
-    room_shape_bytes: int = 0  # resident next to either group, not in total_decoded_bytes
+    shape_keys: dict[str, int] = field(default_factory=dict)
+    shape_tiles: dict[str, int] = field(default_factory=dict)
     max_total_decoded_bytes: int = 0
     errors: list[str] = field(default_factory=list)
     seam_metrics: dict[str, dict[str, float]] = field(default_factory=dict)
@@ -69,12 +72,11 @@ class ValidationResult:
             "pack_id": self.pack_id,
             "hud_sheet_count": self.hud_sheet_count,
             "terrain_tile_count": self.terrain_tile_count,
-            "sprite_sheet_count": self.sprite_sheet_count,
             "total_decoded_bytes": self.total_decoded_bytes,
             "group_tiles": self.group_tiles,
             "group_atlas_bytes": self.group_atlas_bytes,
-            "room_shape_count": self.room_shape_count,
-            "room_shape_bytes": self.room_shape_bytes,
+            "shape_keys": self.shape_keys,
+            "shape_tiles": self.shape_tiles,
             "max_total_decoded_bytes": self.max_total_decoded_bytes,
             "errors": self.errors,
             "seam_metrics": self.seam_metrics,
@@ -276,85 +278,89 @@ def atlas_size(slots: int, max_dim: int) -> tuple[int, int]:
     return cols * ATLAS_STRIDE, -(-slots // cols) * ATLAS_STRIDE
 
 
-def parse_room_keys(data: bytes) -> tuple[int, int]:
-    """Count and columns of a .keys file. Raises ValueError."""
-    if len(data) < 16 or data[:4] != b"MPRS":
+def parse_shapes(data: bytes) -> tuple[tuple[int, ...], tuple[int, ...], list[bytes]]:
+    """Keys, references and compressed tiles of a shape library. Raises ValueError."""
+    if len(data) < 16 or data[:4] != b"MPSL":
         raise ValueError("invalid header")
-    version, count, columns = struct.unpack_from("<III", data, 4)
+    if len(data) > MAX_SHAPE_FILE_BYTES:
+        raise ValueError(f"{len(data)} bytes, at most {MAX_SHAPE_FILE_BYTES} are possible")
+    version, key_count, tile_count = struct.unpack_from("<III", data, 4)
     if version != 1:
         raise ValueError(f"unsupported version {version}")
-    if not 1 <= count <= MAX_ROOM_SHAPES:
-        raise ValueError(f"{count} shapes (expected 1..{MAX_ROOM_SHAPES})")
-    if not 1 <= columns <= HARD_MAX_ATLAS_DIMENSION // ROOM_SHAPE_SIZE:
-        raise ValueError(f"{columns} columns")
-    if len(data) != 16 + count * 8:
-        raise ValueError(f"{len(data)} bytes for {count} shapes")
-    keys = struct.unpack_from(f"<{count}Q", data, 16)
+    if not 1 <= key_count <= MAX_SHAPE_KEYS or not 1 <= tile_count <= MAX_SHAPE_TILES:
+        raise ValueError(f"{key_count} keys and {tile_count} tiles")
+    start = 16 + key_count * 10 + (tile_count + 1) * 4
+    if len(data) < start:
+        raise ValueError("truncated index")
+    keys = struct.unpack_from(f"<{key_count}Q", data, 16)
+    refs = struct.unpack_from(f"<{key_count}H", data, 16 + key_count * 8)
+    offsets = struct.unpack_from(f"<{tile_count + 1}I", data, 16 + key_count * 10)
     if any(a >= b for a, b in zip(keys, keys[1:])):
         raise ValueError("keys are not strictly ascending")
-    return count, columns
+    if any(ref & 0x7FFF >= tile_count for ref in refs):
+        raise ValueError("reference to a missing tile")
+    if offsets[0] != 0 or offsets[-1] + 4 != len(data) - start or any(a >= b for a, b in zip(offsets, offsets[1:])):
+        raise ValueError("invalid offsets")
+    return keys, refs, [data[start + a:start + b] for a, b in zip(offsets, offsets[1:])]
 
 
-def check_room_texels(w: int, h: int, pix: bytearray, count: int, columns: int) -> str | None:
-    """Texels are (A | B << 4, mix, shade, 255) with palette indices 1..15, or all zero.
+_COVERED = bytes([0] + [1] * 255)
+_INDEX_ZERO = bytes(0 if v & 15 and v >> 4 else 1 for v in range(256))
+_ABOVE_SEVEN = bytes(1 if v & 0x88 else 0 for v in range(256))
 
-    Whether a texel is visible is decided per SNES pixel, so 4x4 blocks are uniform.
+
+def check_shape(packed: bytes, raised: bool, hard_edges: bool) -> str | None:
+    """A tile is 4 planes: A | B << 4, mix, shade, coverage. Covered texels use palette indices 1..15.
+
+    raised: some key adds 8 to the indices. hard_edges: whether a texel of a room is visible is decided
+    per SNES pixel, so its 4x4 blocks are covered completely or not at all.
     """
-    red, alpha = pix[0::4], pix[3::4]
-    if len(alpha) != alpha.count(0) + alpha.count(255):
-        return "alpha must be 0 or 255"
-    if any(texel and texel < 1 << 24 for (texel,) in struct.iter_unpack("<I", pix)):
-        return "transparent texels must be zero"
-    bad = bytes(0 if v & 15 and v >> 4 else 1 for v in range(256))
-    for y in range(h):
-        row, cover = red[y * w:(y + 1) * w], alpha[y * w:(y + 1) * w]
-        if y % 4 == 0:
-            if any(cover[x::4] != cover[0::4] for x in range(1, 4)):
-                return f"coverage is not uniform in 4x4 blocks (row {y})"
-            block = cover
-        elif cover != block:
-            return f"coverage is not uniform in 4x4 blocks (row {y})"
-        if row.translate(bad).count(1) != cover.count(0):
-            return f"palette index 0 in a visible texel (row {y})"
-    used = count % columns * ROOM_SHAPE_SIZE
-    if used and any(alpha[y * w + used:(y + 1) * w].count(255) for y in range(h - ROOM_SHAPE_SIZE, h)):
-        return "texels behind the last shape"
+    inflate = zlib.decompressobj(-15)
+    try:
+        planes = inflate.decompress(packed, SHAPE_BYTES + 1)
+    except zlib.error as exc:
+        return str(exc)
+    if len(planes) != SHAPE_BYTES or not inflate.eof or inflate.unused_data:
+        return "wrong size after decompression"
+    colors, coverage = planes[:1024], planes[3072:]
+    covered = int.from_bytes(coverage.translate(_COVERED), "big")
+    if covered & int.from_bytes(colors.translate(_INDEX_ZERO), "big"):
+        return "palette index 0 in a visible texel"
+    if raised and covered & int.from_bytes(colors.translate(_ABOVE_SEVEN), "big"):
+        return "palette index above 15"
+    if hard_edges:
+        if coverage.count(0) + coverage.count(255) != 1024:
+            return "coverage must be 0 or 255"
+        for y in range(0, 32, 4):
+            row = coverage[y * 32:y * 32 + 32]
+            if coverage[y * 32:y * 32 + 128] != row * 4 or any(row[x::4] != row[::4] for x in (1, 2, 3)):
+                return "coverage is not uniform in 4x4 blocks"
     return None
 
 
-def validate_room_shapes(pack_path: Path, entry: object, max_atlas_dim: int, result: ValidationResult) -> None:
+def validate_shapes(pack_path: Path, name: str, entry: object, result: ValidationResult) -> None:
     if not isinstance(entry, dict):
-        result.errors.append("room_shapes: must be an object")
+        result.errors.append(f"{name}: must be an object")
         return
-    for key in ("file", "keys"):
-        rel = entry.get(key)
-        if not is_safe_rel_path(rel):
-            result.errors.append(f"room_shapes: unsafe or invalid {key} path {rel!r}")
-            return
-        if not (pack_path / rel).is_file():
-            result.errors.append(f"room_shapes: missing {rel}")
-            return
-    try:
-        count, columns = parse_room_keys((pack_path / entry["keys"]).read_bytes())
-    except ValueError as exc:
-        result.errors.append(f"room_shapes: invalid keys {entry['keys']}: {exc}")
+    rel = entry.get("file")
+    if not is_safe_rel_path(rel):
+        result.errors.append(f"{name}: unsafe or invalid path {rel!r}")
+        return
+    if not (pack_path / rel).is_file():
+        result.errors.append(f"{name}: missing {rel}")
         return
     try:
-        w, h, pix = decode_rgba_png(pack_path / entry["file"])
+        keys, refs, tiles = parse_shapes((pack_path / rel).read_bytes())
     except ValueError as exc:
-        result.errors.append(f"room_shapes: invalid PNG {entry['file']}: {exc}")
+        result.errors.append(f"{name}: invalid library {rel}: {exc}")
         return
-    exp_w, exp_h = columns * ROOM_SHAPE_SIZE, -(-count // columns) * ROOM_SHAPE_SIZE
-    if (w, h) != (exp_w, exp_h):
-        result.errors.append(f"room_shapes: dimensions {w}x{h} != expected {exp_w}x{exp_h}")
-        return
-    if w > max_atlas_dim or h > max_atlas_dim:
-        result.errors.append(f"room_shapes: dimensions {w}x{h} exceed max_atlas_dimension {max_atlas_dim}")
-    problem = check_room_texels(w, h, pix, count, columns)
-    if problem:
-        result.errors.append(f"room_shapes: {problem}")
-    result.room_shape_count = count
-    result.room_shape_bytes = w * h * 4
+    raised = {ref & 0x7FFF for ref in refs if ref & 0x8000}
+    for n, packed in enumerate(tiles):
+        problem = check_shape(packed, n in raised, name == "room_shapes")
+        if problem:
+            result.errors.append(f"{name}: tile {n}: {problem}")
+    result.shape_keys[name] = len(keys)
+    result.shape_tiles[name] = len(tiles)
 
 
 def validate_pack(
@@ -420,7 +426,6 @@ def validate_pack(
 
     hud_sheets = manifest.get("hud_sheets", [])
     terrain_tiles = manifest.get("terrain_tiles", [])
-    sprites = manifest.get("sprites", [])
     if not isinstance(hud_sheets, list):
         result.errors.append("hud_sheets must be a JSON array")
         hud_sheets = []
@@ -435,12 +440,8 @@ def validate_pack(
             result.errors.append(
                 f"{count} terrain_tiles of group {group} exceed the limit of {HARD_MAX_TERRAIN_TILES}"
             )
-    if not isinstance(sprites, list):
-        result.errors.append("sprites must be a JSON array")
-        sprites = []
-
-    if len(hud_sheets) + len(terrain_tiles) + len(sprites) == 0:
-        result.errors.append("pack must declare at least one HUD sheet, terrain tile, or sprite sheet")
+    if len(hud_sheets) + len(terrain_tiles) == 0:
+        result.errors.append("pack must declare at least one HUD sheet or terrain tile")
 
     seen_ids: set[str] = set()
     total_bytes = 0
@@ -663,130 +664,26 @@ def validate_pack(
         if entry_ok:
             result.terrain_tile_count += 1
 
-    # 4. Validate sprite sheets
-    seen_spr_gfx_ids: set[int] = set()
-    for idx, entry in enumerate(sprites):
-        ctx = f"sprites[{idx}]"
-        if not isinstance(entry, dict):
-            result.errors.append(f"{ctx}: must be an object")
-            continue
+    # 4. Validate the shape libraries
+    cell_bytes = 0
+    for name, cells in SHAPE_CELLS.items():
+        if manifest.get(name) is not None:
+            validate_shapes(pack_path, name, manifest[name], result)
+            cell_bytes += cells * SHAPE_BYTES
 
-        entry_id = entry.get("id")
-        if not isinstance(entry_id, str) or not entry_id.strip():
-            result.errors.append(f"{ctx}: id must be a non-empty string")
-            continue
-        if entry_id in seen_ids:
-            result.errors.append(f"{ctx}: duplicate id {entry_id!r}")
-            continue
-        seen_ids.add(entry_id)
-
-        rel_path = entry.get("path")
-        if not is_safe_rel_path(rel_path):
-            result.errors.append(f"{ctx} ({entry_id}): unsafe or invalid path {rel_path!r}")
-            continue
-
-        cols = entry.get("cols")
-        rows = entry.get("rows")
-        cell_size = entry.get("cell_size")
-        alpha_cutout = entry.get("alpha_cutout")
-
-        if type(cols) is not int or type(rows) is not int or cols <= 0 or rows <= 0:
-            result.errors.append(f"{ctx} ({entry_id}): cols and rows must be positive integers")
-            continue
-        if (
-            not isinstance(cell_size, list)
-            or len(cell_size) != 2
-            or type(cell_size[0]) is not int
-            or type(cell_size[1]) is not int
-            or cell_size[0] <= 0
-            or cell_size[1] <= 0
-            or cell_size[0] % REQUIRED_SUBTILE_SIZE != 0
-            or cell_size[1] % REQUIRED_SUBTILE_SIZE != 0
-        ):
-            result.errors.append(
-                f"{ctx} ({entry_id}): cell_size must be [w, h] positive multiples of {REQUIRED_SUBTILE_SIZE}"
-            )
-            continue
-        if type(alpha_cutout) is not bool:
-            result.errors.append(f"{ctx} ({entry_id}): alpha_cutout must be a boolean")
-            continue
-
-        spr_gfx_id = entry.get("spr_gfx_id")
-        if spr_gfx_id is not None:
-            if type(spr_gfx_id) is not int or not (0 <= spr_gfx_id <= 255):
-                result.errors.append(f"{ctx} ({entry_id}): spr_gfx_id must be an integer in 0..255")
-                continue
-            if spr_gfx_id in seen_spr_gfx_ids:
-                result.errors.append(f"{ctx} ({entry_id}): duplicate spr_gfx_id {spr_gfx_id}")
-                continue
-            seen_spr_gfx_ids.add(spr_gfx_id)
-
-        high_3bit = entry.get("high_3bit")
-        if high_3bit is not None and type(high_3bit) is not bool:
-            result.errors.append(f"{ctx} ({entry_id}): high_3bit must be a boolean")
-            continue
-
-        cw, ch = cell_size[0], cell_size[1]
-        img_path = pack_path / rel_path
-        if not img_path.is_file():
-            result.errors.append(f"{ctx} ({entry_id}): missing PNG {rel_path}")
-            continue
-
-        try:
-            w, h, pix = decode_rgba_png(img_path)
-        except ValueError as exc:
-            result.errors.append(f"{ctx} ({entry_id}): invalid PNG {rel_path}: {exc}")
-            continue
-
-        exp_w, exp_h = cols * cw, rows * ch
-        if w != exp_w or h != exp_h:
-            result.errors.append(
-                f"{ctx} ({entry_id}): dimensions {w}x{h} != expected grid {exp_w}x{exp_h} ({cols}x{rows} of {cw}x{ch})"
-            )
-        if w > max_atlas_dim or h > max_atlas_dim:
-            result.errors.append(
-                f"{ctx} ({entry_id}): dimensions {w}x{h} exceed max_atlas_dimension {max_atlas_dim}"
-            )
-
-        total_bytes += w * h * 4
-        result.sprite_sheet_count += 1
-
-        if alpha_cutout:
-            metrics = measure_alpha_halo(w, h, pix)
-            result.alpha_metrics[entry_id] = metrics
-            if metrics["halo_pixels"] > max_halo_pixels:
-                result.errors.append(
-                    f"{ctx} ({entry_id}): alpha halo check failed ({metrics['halo_pixels']} bright fringe pixels > {max_halo_pixels})"
-                )
-            if metrics["transparent_pixels"] == 0 or metrics["opaque_pixels"] == 0:
-                result.errors.append(
-                    f"{ctx} ({entry_id}): alpha_cutout sprite sheet must contain both transparent and opaque pixels"
-                )
-
-    if manifest.get("room_shapes") is not None:
-        validate_room_shapes(pack_path, manifest["room_shapes"], max_atlas_dim, result)
-
-    # HUD and sprite sheets stay loaded next to either group.
-    result.total_decoded_bytes = total_bytes + max(group_bytes.values())
+    # 5. Memory: the HUD sheets and the cells of the shapes stay loaded next to either group.
     for group in TILE_GROUPS:
-        group_total = total_bytes + group_bytes[group]
-        if group_total > max_decoded_bytes:
-            result.errors.append(
-                f"decoded RGBA bytes {group_total} with group {group} exceed "
-                f"max_total_decoded_bytes {max_decoded_bytes}"
-            )
         atlas_w, atlas_h = atlas_size(group_slots[group], max_atlas_dim)
         result.group_atlas_bytes[group] = atlas_w * atlas_h * 4
         if atlas_w > max_atlas_dim or atlas_h > max_atlas_dim:
             result.errors.append(
                 f"atlas {atlas_w}x{atlas_h} of group {group} exceeds max_atlas_dimension {max_atlas_dim}"
             )
-        # The shape library of the rooms is a texture next to the atlas of the group.
-        texture_bytes = result.group_atlas_bytes[group] + result.room_shape_bytes
-        if texture_bytes > max_decoded_bytes:
-            shapes = " with room_shapes" if result.room_shape_bytes else ""
+        group_total = total_bytes + cell_bytes + result.group_atlas_bytes[group]
+        result.total_decoded_bytes = max(result.total_decoded_bytes, group_total)
+        if group_total > max_decoded_bytes:
             result.errors.append(
-                f"atlas bytes {texture_bytes} of group {group}{shapes} exceed "
+                f"textures take {group_total} bytes with group {group}, more than "
                 f"max_total_decoded_bytes {max_decoded_bytes}"
             )
 
@@ -832,7 +729,6 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"  pack_id={res.pack_id} hud_sheets={res.hud_sheet_count} "
         f"terrain_tiles={res.terrain_tile_count} "
-        f"sprites={res.sprite_sheet_count} "
         f"decoded_bytes={res.total_decoded_bytes}/{res.max_total_decoded_bytes}"
     )
     for group, count in res.group_tiles.items():
@@ -840,12 +736,8 @@ def main(argv: list[str] | None = None) -> int:
             f"  group[{group}]: tiles={count}/{HARD_MAX_TERRAIN_TILES} "
             f"atlas_bytes={res.group_atlas_bytes.get(group, 0)}/{res.max_total_decoded_bytes}"
         )
-    if res.room_shape_count:
-        largest = max(res.group_atlas_bytes.values(), default=0)
-        print(
-            f"  room_shapes: shapes={res.room_shape_count}/{MAX_ROOM_SHAPES} bytes={res.room_shape_bytes} "
-            f"with_largest_atlas={largest + res.room_shape_bytes}/{res.max_total_decoded_bytes}"
-        )
+    for name, count in res.shape_keys.items():
+        print(f"  {name}: keys={count} tiles={res.shape_tiles[name]} cells={SHAPE_CELLS[name]}")
     for asset_id, m in sorted(res.alpha_metrics.items()):
         print(
             f"  alpha[{asset_id}]: halo_pixels={m['halo_pixels']} "

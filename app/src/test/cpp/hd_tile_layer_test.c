@@ -3,12 +3,14 @@
 // tilemap wraparound, provenance packing, atlas dimensions, and subpixel UV math).
 //
 // Compile & run (from moonpearl/):
-//   cc -std=c11 -Wall -Wextra -Werror -DHD_TILE_NO_GL -Iapp/src/main/cpp \
-//     app/src/main/cpp/hd_tile_layer.c app/src/test/cpp/hd_tile_layer_test.c -lm \
+//   cc -std=c11 -Wall -Wextra -Werror -DHD_TILE_NO_GL -Iapp/src/main/cpp -Iexternal/zelda3 \
+//     app/src/main/cpp/hd_tile_layer.c app/src/main/cpp/hd_shape_store.c \
+//     app/src/test/cpp/hd_tile_layer_test.c -lm -lpthread \
 //     -o /tmp/hd_tile_layer_test && /tmp/hd_tile_layer_test
 
 #define _POSIX_C_SOURCE 200809L  // nanosleep, getpid
 #include "hd_tile_layer.h"
+#include "hd_shape_test_util.h"
 
 #include <assert.h>
 #include <math.h>
@@ -1632,8 +1634,9 @@ static void FakeUpload(int w, int y, int rows, const uint8_t *rgba) {
 }
 
 static struct {
-  int w, h, rows, allocs;
+  int w, h, uploads, allocs;
   bool allocated, out_of_memory;
+  uint8_t cells[kHdRoomCells][kHdShapeBytes];
 } g_room_gpu;
 
 static void FakeRoomsRelease(void) {
@@ -1646,18 +1649,18 @@ static bool FakeRoomsAlloc(int w, int h) {
   g_room_gpu.allocated = !g_room_gpu.out_of_memory;
   g_room_gpu.w = w;
   g_room_gpu.h = h;
-  g_room_gpu.rows = 0;
+  g_room_gpu.uploads = 0;
   return g_room_gpu.allocated;
 }
 
-static void FakeRoomsUpload(int w, int y, int rows, const uint8_t *rgba) {
-  assert(g_room_gpu.allocated && w == g_room_gpu.w && y == g_room_gpu.rows && rows > 0 && rgba);
-  assert((size_t)w * (size_t)rows * 4 <= 2u << 20);
-  g_room_gpu.rows += rows;
+static void FakeRoomsUpload(int x, int y, const uint8_t *rgba) {
+  assert(g_room_gpu.allocated && x + 32 <= g_room_gpu.w && y + 32 <= g_room_gpu.h);
+  memcpy(g_room_gpu.cells[y / 32 * kHdShapeCols + x / 32], rgba, kHdShapeBytes);
+  g_room_gpu.uploads++;
 }
 
 static const HdTileAtlasOps kFakeOps = {FakeRelease, FakeAlloc, FakeUpload,
-                                        FakeRoomsRelease, FakeRoomsAlloc, FakeRoomsUpload};
+                                        {FakeRoomsAlloc, FakeRoomsUpload, FakeRoomsRelease}};
 
 static uint16_t *g_vram;
 
@@ -1817,7 +1820,6 @@ static void TestGroupLoading(void) {
 // Shape library of the rooms, with a small pack of its own.
 
 static char g_room_root[64];
-static int g_room_png_w, g_room_png_h;
 
 static void WriteFile(const char *name, const void *data, size_t size) {
   char path[256];
@@ -1832,7 +1834,7 @@ static void WriteRoomManifest(long budget) {
   snprintf(text, sizeof(text),
            "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
            "\"max_atlas_dimension\":4096,\"max_total_decoded_bytes\":%ld,"
-           "\"room_shapes\":{\"file\":\"s.png\",\"keys\":\"s.keys\",\"note\":[1]},"
+           "\"room_shapes\":{\"file\":\"s.bin\",\"note\":[1]},"
            "\"terrain_tiles\":[{\"id\":\"x\",\"file\":\"a.png\","
            "\"scene_group\":\"indoor_links_house\",\"map16_ids\":[],"
            "\"map8_words\":[\"0x0001\",\"0x0002\",\"0x0003\",\"0x0004\"],"
@@ -1841,16 +1843,9 @@ static void WriteRoomManifest(long budget) {
 }
 
 static uint8_t *RoomImage(const char *path, int *w, int *h) {
-  *w = strstr(path, "s.png") ? g_room_png_w : kHdTileSize;
-  *h = strstr(path, "s.png") ? g_room_png_h : kHdTileSize;
+  assert(strstr(path, "a.png"));
+  *w = *h = kHdTileSize;
   return (uint8_t *)calloc((size_t)*w * (size_t)*h, 4);
-}
-
-static void PackTile(const uint8_t px[64], uint16_t words[16]) {
-  memset(words, 0, 32);
-  for (int i = 0; i < 64; i++)
-    for (int p = 0; p < 4; p++)
-      if (px[i] >> p & 1) words[(p >> 1) * 8 + i / 8] |= (uint16_t)(1 << ((p & 1) * 8 + 7 - i % 8));
 }
 
 static void SyncRoom(int mod, int room) {
@@ -1873,7 +1868,7 @@ static void TestRoomShapeKeys(void) {
   for (int i = 0; i < 64; i++) px[i] = (uint8_t)((i * 7 + i / 9) & 15);
   uint16_t words[16];
   PackTile(px, words);
-  HdRoom_UnpackTile(words, back);
+  HdShape_UnpackTile(words, back);
   assert(memcmp(px, back, 64) == 0);
 
   // All four mirrored versions share a key, and their flags lead back to one shape.
@@ -1894,29 +1889,6 @@ static void TestRoomShapeKeys(void) {
   uint64_t zero = 0xcbf29ce484222325ull;
   for (int i = 0; i < 64; i++) zero *= 0x100000001b3ull;
   assert(HdRoom_ShapeKey(px, NULL) == zero);
-
-  uint8_t file[16 + 3 * 8] = {'M', 'P', 'R', 'S', 1, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0};
-  file[16] = 5; file[24 + 7] = 1; file[32 + 7] = 0x80;
-  HdRoomShapes shapes;
-  assert(HdRoom_ParseKeys(file, sizeof(file), &shapes));
-  int w, h;
-  HdRoom_SheetSize(&shapes, &w, &h);
-  assert(shapes.count == 3 && w == 64 && h == 64);
-  assert(HdRoom_FindShape(&shapes, 5) == 1 && HdRoom_FindShape(&shapes, 1ull << 56) == 2);
-  assert(HdRoom_FindShape(&shapes, 1ull << 63) == 3);
-  assert(!HdRoom_FindShape(&shapes, 0) && !HdRoom_FindShape(&shapes, 6) && !HdRoom_FindShape(&shapes, ~0ull));
-  HdRoom_FreeShapes(&shapes);
-  assert(!HdRoom_FindShape(&shapes, 5));
-  assert(!HdRoom_ParseKeys(file, sizeof(file) - 1, &shapes));
-  assert(!HdRoom_ParseKeys(NULL, 0, &shapes));
-  static const struct { uint8_t at, value; } kBad[] = {
-    {0, 'X'}, {4, 2}, {8, 0}, {8, 4}, {9, 0x10}, {11, 0xff}, {12, 0}, {12, 129}, {16 + 7, 2}};
-  for (size_t i = 0; i < sizeof(kBad) / sizeof(kBad[0]); i++) {
-    const uint8_t old = file[kBad[i].at];
-    file[kBad[i].at] = kBad[i].value;
-    assert(!HdRoom_ParseKeys(file, sizeof(file), &shapes) && !shapes.keys);
-    file[kBad[i].at] = old;
-  }
 
   uint16_t cgram[kHdRoomPaletteColors] = {0x7fff, 0x001f, 16 << 5, 1 << 10};
   uint8_t rgba[kHdRoomPaletteColors * 4];
@@ -1961,16 +1933,18 @@ static void TestRoomShapesInRooms(void) {
   uint8_t fa, fb;
   uint64_t ka = HdRoom_ShapeKey(a, &fa), kb = HdRoom_ShapeKey(b, &fb);
   assert(ka != kb);
-  const int sa = ka < kb ? 1 : 2, sb = 3 - sa;
-  uint8_t file[32] = {'M', 'P', 'R', 'S', 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0};
-  for (int i = 0; i < 8; i++) {
-    file[16 + (sa - 1) * 8 + i] = (uint8_t)(ka >> (i * 8));
-    file[16 + (sb - 1) * 8 + i] = (uint8_t)(kb >> (i * 8));
-  }
-  WriteFile("s.keys", file, sizeof(file));
-  WriteRoomManifest(1 << 20);
-  g_room_png_w = 32;
-  g_room_png_h = 64;
+  const uint64_t keys[2] = {ka < kb ? ka : kb, ka < kb ? kb : ka};
+  const uint16_t refs[2] = {0, 1};
+  static uint8_t shapes[2][kHdShapeBytes];
+  uint8_t *const shape_a = shapes[ka < kb ? 0 : 1], *const shape_b = shapes[ka < kb ? 1 : 0];
+  memset(shapes, 0, sizeof(shapes));
+  shape_a[4] = 1;
+  shape_b[4] = 2;
+  size_t file_size;
+  uint8_t *file = BuildShapes(keys, refs, 2, (const uint8_t (*)[kHdShapeBytes])shapes, 2, &file_size);
+  WriteFile("s.bin", file, file_size);
+  const long budget = 66 * 66 * 4 + (kHdRoomCells + kHdSpriteCells) * (long)kHdShapeBytes;
+  WriteRoomManifest(budget);
 
   const uint16_t adr = 0x2000;
   uint16_t *vram = (uint16_t *)calloc(0x8000, sizeof(uint16_t));
@@ -1986,7 +1960,7 @@ static void TestRoomShapesInRooms(void) {
   assert(!RoomsBecomeReady() && !g_room_gpu.allocated);
   HdTile_SetEnabled(true);
   assert(RoomsBecomeReady());
-  assert(g_room_gpu.w == 32 && g_room_gpu.h == 64 && g_room_gpu.rows == 64);
+  assert(g_room_gpu.w == 1024 && g_room_gpu.h == 512 && g_room_gpu.uploads == 0);
 
   HdTileMatch m;
   SyncRoom(7, 0x12);
@@ -1996,13 +1970,15 @@ static void TestRoomShapesInRooms(void) {
   HdTile_SyncGraphics(vram, 0x7000, cgram);  // beyond the VRAM
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
   HdTile_SyncGraphics(vram, adr, cgram);
+  assert(g_room_gpu.uploads == 2);
+#define CELL_IS(shape) (memcmp(g_room_gpu.cells[(m.slot & 0xfff) - 1], shape, kHdShapeBytes) == 0)
   for (int flip = 0; flip < 4; flip++) {
     const uint16_t word = (uint16_t)(5 | 6 << 10 | 0x2000 | flip << 14);
     assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 9, 9, word, true, (uint8_t)(flip & 1), &m));
-    assert(m.slot == (sa | 6 << 12) && m.origin_x == 0 && m.origin_y == 0);
+    assert(CELL_IS(shape_a) && m.slot >> 12 == 6 && m.origin_x == 0 && m.origin_y == 0);
     assert(m.flags == (kHdTileFlag_Shape | (fa ^ flip)));
   }
-  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 511, &m) && m.slot == sb);
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 511, &m) && CELL_IS(shape_b));
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 512, &m));
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 4, &m));
   assert(!HdTile_FillsBackdrop(5));
@@ -2011,7 +1987,7 @@ static void TestRoomShapesInRooms(void) {
   PackTile(b, vram + adr + 5 * 16);
   SyncRoom(7, 0x12);
   HdTile_SyncGraphics(vram, adr, cgram);
-  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m) && m.slot == sb);
+  assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m) && CELL_IS(shape_b));
   vram[adr + 5 * 16] ^= 1;
   SyncRoom(7, 0x12);
   HdTile_SyncGraphics(vram, adr, cgram);
@@ -2043,16 +2019,16 @@ static void TestRoomShapesInRooms(void) {
 
   // Broken libraries leave the rooms to the stock graphics and Link's house as it was.
   for (int broken = 0; broken < 5; broken++) {
-    g_room_png_h = broken == 0 ? 32 : 64;
     g_room_gpu.out_of_memory = broken == 1;
-    // One 66x66 tile fits, the tile and the library do not.
-    WriteRoomManifest(broken == 2 ? 66 * 66 * 4 + 32 * 64 * 4 - 1 : 66 * 66 * 4 + 32 * 64 * 4);
-    if (broken == 3) WriteFile("s.keys", file, sizeof(file) - 1);
+    // One 66x66 tile fits, the tile and the cells do not.
+    WriteRoomManifest(broken == 2 ? budget - 1 : budget);
+    if (broken == 0) WriteFile("s.bin", "MPSL", 4);
+    if (broken == 3) WriteFile("s.bin", file, file_size - 1);
     g_room_gpu.allocs = 0;
     assert(HdTile_GroupsInit(g_room_root, 4096, RoomImage, &kFakeOps));
     assert(RoomsBecomeReady() == (broken == 4));
     assert(g_room_gpu.allocs <= 1 && g_room_gpu.allocated == (broken == 4));
-    if (broken == 3) WriteFile("s.keys", file, sizeof(file));
+    WriteFile("s.bin", file, file_size);
     SyncRoom(7, 0x104);
     HdTile_SyncGraphics(vram, adr, cgram);
     assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && !(m.flags & kHdTileFlag_Shape));
@@ -2063,17 +2039,17 @@ static void TestRoomShapesInRooms(void) {
 
   HdTileRegistry reg;
   HdTile_RegistryInit(&reg);
-  static const char *const kBadShapes[] = {"1", "{}", "{\"file\":\"a.png\"}", "{\"file\":\"../a\",\"keys\":\"b\"}",
-                                           "{\"file\":1,\"keys\":\"b\"}"};
-  for (int i = 0; i < 5; i++) {
+  static const char *const kBadShapes[] = {"1", "{}", "{\"file\":\"\"}", "{\"file\":\"../a\"}", "{\"file\":1}"};
+  for (int i = 0; i < 10; i++) {
     char text[512];
     snprintf(text, sizeof(text),
              "{\"schema_version\":1,\"scale\":4,\"tile_size\":64,\"subtile_size\":32,"
-             "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":1000,\"room_shapes\":%s}", kBadShapes[i]);
+             "\"max_atlas_dimension\":2048,\"max_total_decoded_bytes\":1000,\"%s_shapes\":%s}", i < 5 ? "room" : "sprite", kBadShapes[i % 5]);
     assert(!HdTile_RegistryLoadManifestString(&reg, text, NULL, 0));
   }
   free(vram);
-  static const char *const kFiles[] = {"manifest.json", "s.keys"};
+  free(file);
+  static const char *const kFiles[] = {"manifest.json", "s.bin"};
   for (int i = 0; i < 2; i++) {
     char path[256];
     snprintf(path, sizeof(path), "%s/%s", g_room_root, kFiles[i]);

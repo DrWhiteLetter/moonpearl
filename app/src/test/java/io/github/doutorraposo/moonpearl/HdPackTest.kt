@@ -99,25 +99,7 @@ class HdPackTest {
         assertEquals(32, pack.subtileSize)
         assertEquals(1, pack.hudSheets.size)
         assertTrue("Expected at least 339 terrain tiles, got ${pack.terrainTiles.size}", pack.terrainTiles.size >= 339)
-        assertEquals(13, pack.sprites.size)
         assertNotNull(pack.hudSheetById("hud_items"))
-        val linkCore = pack.spriteById("link_core")
-        assertNotNull(linkCore)
-        assertEquals("sprites/link/link_core.png", linkCore!!.path)
-        assertEquals(4, linkCore.cols)
-        assertEquals(3, linkCore.rows)
-        assertEquals(128, linkCore.cellWidth)
-        assertEquals(128, linkCore.cellHeight)
-        assertEquals(512, linkCore.width)
-        assertEquals(384, linkCore.height)
-        assertTrue(linkCore.alphaCutout)
-        val soldierBodies = pack.spriteById("spr_073_soldier_bodies")
-        assertNotNull(soldierBodies)
-        assertEquals(512, soldierBodies!!.width)
-        assertEquals(128, soldierBodies.height)
-        assertNotNull(pack.spriteById("spr_006_drops_bushes_a"))
-        assertNotNull(pack.spriteById("spr_074_villagers_kakariko"))
-        assertNotNull(pack.spriteById("spr_081_uncle_house"))
         assertNotNull(pack.terrainById("ow_grass"))
         assertNotNull(pack.terrainById("ow_bush_cut"))
         assertNotNull(pack.terrainById("ow_m16_0377"))
@@ -128,7 +110,9 @@ class HdPackTest {
         assertNotNull(pack.terrainById("in_pot_pedestal"))
         assertNotNull(pack.terrainById("in_chest_closed"))
         assertNotNull(pack.terrainById("in_chest_open"))
-        assertTrue(pack.roomShapes!!.count > 2000)
+        assertTrue(pack.roomShapes!!.keys > 2000)
+        assertTrue(pack.spriteShapes!!.keys > 5000)
+        assertTrue(pack.totalDecodedBytes <= 48L * 1024L * 1024L)
         val water = pack.terrainById("ow_water")
         assertNotNull(water)
         // No per-block glint: it would outline the animated blocks.
@@ -155,7 +139,7 @@ class HdPackTest {
         val resolution = HdPack.load(source)
         assertTrue("Expected Ready, got $resolution", resolution is HdPack.Resolution.Ready)
         val pack = (resolution as HdPack.Resolution.Ready).pack
-        assertEquals(128L * 128L * 4L + 64L * 64L * 4L, pack.totalDecodedBytes)
+        assertEquals(128L * 128L * 4L + 66L * 66L * 4L, pack.totalDecodedBytes)
     }
 
     @Test
@@ -348,7 +332,7 @@ class HdPackTest {
               "alpha_cutout": false
             }"""
         // HUD sheet plus one tile: each world has one, and only one is loaded at a time.
-        val budget = 128L * 128L * 4L + 64L * 64L * 4L
+        val budget = 128L * 128L * 4L + 66L * 66L * 4L
         fun load(max: Long) = HdPack.load(
             memorySource(
                 mapOf(
@@ -366,79 +350,77 @@ class HdPackTest {
         assertTrue(load(budget - 1) is HdPack.Resolution.Fallback)
     }
 
-    private fun roomKeys(vararg keys: Long, version: Int = 1, columns: Int = 2): ByteArray {
-        val buf = ByteBuffer.allocate(16 + keys.size * 8).order(ByteOrder.LITTLE_ENDIAN)
-        buf.put("MPRS".toByteArray(StandardCharsets.US_ASCII)).putInt(version).putInt(keys.size).putInt(columns)
+    private fun shapes(
+        keys: List<Long> = listOf(3, 7, Long.MIN_VALUE), // unsigned: the last key is the largest
+        refs: List<Int> = listOf(0, 1, 0x8001),
+        offsets: List<Int> = listOf(0, 5, 9),
+        version: Int = 1,
+        magic: String = "MPSL",
+    ): ByteArray {
+        val buf = ByteBuffer.allocate(16 + keys.size * 8 + refs.size * 2 + offsets.size * 4 + offsets.last())
+            .order(ByteOrder.LITTLE_ENDIAN)
+        buf.put(magic.toByteArray(StandardCharsets.US_ASCII)).putInt(version).putInt(keys.size).putInt(offsets.size - 1)
         keys.forEach(buf::putLong)
+        refs.forEach { buf.putShort(it.toShort()) }
+        offsets.forEach(buf::putInt)
         return buf.array()
     }
 
     @Test
-    fun roomShapesAreCheckedAndCountNextToATileGroup() {
-        val entry = """, "room_shapes": {"file": "rooms/s.png", "keys": "rooms/s.keys"}"""
+    fun shapeLibrariesAreCheckedAndTheirCellsCount() {
         fun load(
-            keys: ByteArray? = roomKeys(3, 7, Long.MIN_VALUE), // unsigned: the last key is the largest
-            png: ByteArray? = pngHeader(64, 64),
-            max: Long = 1048576L,
-            root: String = entry,
+            library: ByteArray? = shapes(),
+            name: String = "sprite_shapes",
+            max: Long = 16L * 1024L * 1024L,
+            root: String = """, "$name": {"file": "s.bin"}""",
         ) = HdPack.load(
             memorySource(
                 buildMap {
                     put("manifest.json", validManifestJson(maxTotalDecodedBytes = max, extraRoot = root).toByteArray())
                     put("hud/hud_items.png", pngHeader(128, 128))
                     put("tiles/ow_grass.png", pngHeader(64, 64))
-                    keys?.let { put("rooms/s.keys", it) }
-                    png?.let { put("rooms/s.png", it) }
+                    library?.let { put("s.bin", it) }
                 },
             ),
         )
 
         val res = load()
         assertTrue("Expected Ready, got $res", res is HdPack.Resolution.Ready)
-        assertEquals(
-            HdPack.RoomShapes("rooms/s.png", "rooms/s.keys", 3, 64, 64),
-            (res as HdPack.Resolution.Ready).pack.roomShapes,
-        )
-        assertEquals(null, (load(root = "") as HdPack.Resolution.Ready).pack.roomShapes)
+        val pack = (res as HdPack.Resolution.Ready).pack
+        assertEquals(HdPack.Shapes("s.bin", 3, 2), pack.spriteShapes)
+        assertEquals(null, pack.roomShapes)
+        val base = 128L * 128L * 4L + 66L * 66L * 4L
+        assertEquals(base + 1024L * 4096L, pack.totalDecodedBytes)
+        assertEquals(base, (load(root = "") as HdPack.Resolution.Ready).pack.totalDecodedBytes)
+        assertTrue(load(max = base + 1024L * 4096L) is HdPack.Resolution.Ready)
+        assertTrue(load(max = base + 1024L * 4096L - 1) is HdPack.Resolution.Fallback)
+        assertTrue(load(name = "room_shapes", max = base + 512L * 4096L) is HdPack.Resolution.Ready)
+        assertTrue(load(name = "room_shapes", max = base + 512L * 4096L - 1) is HdPack.Resolution.Fallback)
 
         val bad = listOf(
-            load(keys = null),
-            load(png = null),
-            load(keys = roomKeys(7, 3)),
-            load(keys = roomKeys(3, 3)),
-            load(keys = roomKeys(3, 7, 9, version = 2)),
-            load(keys = roomKeys(3, 7, 9, columns = 0)),
-            load(keys = roomKeys(3, 7, 9).copyOf(39)),
-            load(keys = ByteArray(0)),
-            load(png = pngHeader(64, 32)),
-            load(root = """, "room_shapes": 1"""),
-            load(root = """, "room_shapes": {"file": "rooms/s.png"}"""),
-            load(root = """, "room_shapes": {"file": "rooms/s.png", "keys": "../s.keys"}"""),
+            load(library = null),
+            load(library = ByteArray(0)),
+            load(library = shapes().copyOf(50)),
+            load(library = shapes(magic = "MPRS")),
+            load(library = shapes(version = 2)),
+            load(library = shapes(keys = listOf(7, 3, 9))),
+            load(library = shapes(keys = listOf(3, 3, 9))),
+            load(library = shapes(refs = listOf(0, 1, 2))),
+            load(library = shapes(offsets = listOf(1, 5, 9))),
+            load(library = shapes(offsets = listOf(0, 5, 5))),
+            load(root = """, "sprite_shapes": 1"""),
+            load(root = """, "sprite_shapes": {}"""),
+            load(root = """, "sprite_shapes": {"file": "../s.bin"}"""),
         )
         bad.forEach { assertTrue("Expected Fallback, got $it", it is HdPack.Resolution.Fallback) }
     }
 
     @Test
-    fun roomShapesShareTheBudgetWithATileGroup() {
-        val shapes = (1L..64L).toList().toLongArray() // 8 x 8 shapes: 256 x 256
-        val group = 64L * 64L * 4L
-        val rooms = 256L * 256L * 4L
-        fun load(max: Long) = HdPack.load(
-            memorySource(
-                mapOf(
-                    "manifest.json" to validManifestJson(
-                        maxTotalDecodedBytes = max,
-                        extraRoot = """, "room_shapes": {"file": "s.png", "keys": "s.keys"}""",
-                    ).toByteArray(),
-                    "hud/hud_items.png" to pngHeader(128, 128),
-                    "tiles/ow_grass.png" to pngHeader(64, 64),
-                    "s.keys" to roomKeys(*shapes, columns = 8),
-                    "s.png" to pngHeader(256, 256),
-                ),
-            ),
-        )
-        assertTrue(load(group + rooms) is HdPack.Resolution.Ready)
-        assertTrue((load(group + rooms - 1) as HdPack.Resolution.Fallback).reason.contains("room_shapes"))
+    fun atlasSizeMatchesRenderer() {
+        assertEquals(0L, HdPack.atlasBytes(0, 4096))
+        assertEquals(66L * 66L * 4L, HdPack.atlasBytes(1, 4096))
+        assertEquals(3234L * 3168L * 4L, HdPack.atlasBytes(2313, 4096))
+        assertEquals(66L * 4L * 66L * 25L * 4L, HdPack.atlasBytes(100, 66 * 4))
     }
 
     @Test
@@ -473,7 +455,7 @@ class HdPackTest {
         assertEquals("water", water.animKind)
         assertEquals(16, water.animPeriod)
         assertEquals(2, water.frames.size)
-        assertEquals(128L * 128L * 4L + 64L * 64L * 4L * 3L, pack.totalDecodedBytes)
+        assertEquals(128L * 128L * 4L + 132L * 132L * 4L, pack.totalDecodedBytes)
     }
 
     @Test

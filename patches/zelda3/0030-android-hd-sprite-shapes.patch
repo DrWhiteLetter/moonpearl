@@ -1,0 +1,376 @@
+diff --git a/snes/ppu.c b/snes/ppu.c
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -164,7 +164,12 @@
+ }
+ 
+ 
+-void ppu_runLine(Ppu *ppu, int line) {
++#ifdef __ANDROID__
++// The line of objBuffer with all sprites. objBuffer itself misses the HD ones.
++static PpuPixelPrioBufs g_hd_all_sprites;
++#endif
++
++void ppu_runLine(Ppu *ppu, int line) {
+   if(line != 0) {
+     if (ppu->mosaicSize != ppu->lastMosaicModulo) {
+       int mod = ppu->mosaicSize;
+@@ -175,10 +180,14 @@
+       }
+     }
+     // evaluate sprites
+-    ClearBackdrop(&ppu->objBuffer);
++    ClearBackdrop(&ppu->objBuffer);
+ #ifdef __ANDROID__
+-    HdSprite_BeginLine(line - 1);
++    if (HdSprite_IsActive())
++      ClearBackdrop(&g_hd_all_sprites);
+ #endif
++#ifdef __ANDROID__
++    HdSprite_BeginLine();
++#endif
+     ppu->lineHasSprites = !ppu->forcedBlank && ppu_evaluateSprites(ppu, line - 1);
+ 
+     // outside of visible range?
+@@ -186,7 +195,6 @@
+       memset(&ppu->renderBuffer[(line - 1) * ppu->renderPitch], 0, sizeof(uint32) * (256 + ppu->extraLeftRight * 2));
+ #ifdef __ANDROID__
+       HdTile_ClearLine(line - 1);
+-      HdSprite_ClearLine(line - 1);
+ #endif
+       return;
+     }
+@@ -776,7 +784,12 @@
+       continue;  // layer is disabled for this window part
+     int left = win.edges[windex];
+     int width = win.edges[windex + 1] - left;
+-    PpuZbufType *src = ppu->objBuffer.data + left + kPpuExtraLeftRight;
++    PpuZbufType *src = ppu->objBuffer.data + left + kPpuExtraLeftRight;
++#ifdef __ANDROID__
++    // The subscreen only ends up as an operand of the colour math.
++    if (sub && HdSprite_IsActive())
++      src = g_hd_all_sprites.data + left + kPpuExtraLeftRight;
++#endif
+     PpuZbufType *dst = ppu->bgBuffers[sub].data + left + kPpuExtraLeftRight;
+     if (clear_backdrop) {
+       memcpy(dst, src, width * sizeof(uint16));
+@@ -1013,14 +1026,57 @@
+   }
+ }
+ 
+-static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
++#ifdef __ANDROID__
++// Tells the HD sprites which of their pixels the finished main screen lets through.
++static void PpuShowHdSprites(Ppu *ppu) {
++  if (!IS_SCREEN_ENABLED(ppu, 0, 4))
++    return;
++  PpuWindows win;
++  IS_SCREEN_WINDOWED(ppu, 0, 4) ? PpuWindows_Calc(&win, ppu, 4) : PpuWindows_Clear(&win, ppu, 4);
++  for (size_t windex = 0; windex < win.nr; windex++) {
++    if (!(win.bits & (1 << windex)))
++      HdSprite_ShowSpan(win.edges[windex] + kPpuExtraLeftRight, win.edges[windex + 1] + kPpuExtraLeftRight,
++                        ppu->bgBuffers[0].data);
++  }
++}
++
++// The same colour math as in PpuDrawWholeLine, for the sprites taken out of the line.
++static void PpuHdSpriteMath(Ppu *ppu, const PpuWindows *cwin, uint32 cw_clip_math, uint32 math_enabled,
++                            bool rendered_subscreen) {
++  const PpuZbufType *main = ppu->bgBuffers[0].data, *subs = ppu->bgBuffers[1].data;
++  for (uint32 windex = 0; windex < cwin->nr; windex++, cw_clip_math >>= 1) {
++    HdSpriteMathPixel m;
++    memset(&m, 0, sizeof(m));
++    m.clip = !(cw_clip_math & 1);
++    uint32 math = (cw_clip_math & 0x100) ? math_enabled : 0;
++    m.math = (math & 0x10) != 0;
++    m.subtract = ppu->subtractColor;
++    if (!m.clip && !m.math)
++      continue;
++    int right = cwin->edges[windex + 1] + kPpuExtraLeftRight;
++    for (int i = cwin->edges[windex] + kPpuExtraLeftRight; i < right; i++) {
++      if (!HdSprite_LineHasPixel(i))
++        continue;
++      m.sub_hit = ppu->addSubscreen && rendered_subscreen && (subs[i] & 0xff) != 0;
++      m.half = ppu->halfColor && (m.sub_hit || !ppu->addSubscreen);
++      m.operand = m.sub_hit ? ppu->cgram[subs[i] & 0xff] :
++                  ppu->fixedColorR | ppu->fixedColorG << 5 | ppu->fixedColorB << 10;
++      m.sub_is_sprite = m.sub_hit && subs[i] == g_hd_all_sprites.data[i];
++      m.sub_is_picture = m.sub_hit && subs[i] == main[i] && !m.clip && !(math & (1 << (main[i] >> 8 & 0xf)));
++      m.sub_prov = m.sub_hit && HdTile_IsActive() ? HdTile_GetLinePixelForScreen(true, i) : 0;
++      HdSprite_SetLineMath(i, &m);
++    }
++  }
++}
++#endif
++
++static NOINLINE void PpuDrawWholeLine(Ppu *ppu, uint y) {
+   if (ppu->forcedBlank) {
+     uint8 *dst = &ppu->renderBuffer[(y - 1) * ppu->renderPitch];
+     size_t n = sizeof(uint32) * (256 + ppu->extraLeftRight * 2);
+     memset(dst, 0, n);
+ #ifdef __ANDROID__
+     HdTile_ClearLine((int)(y - 1));
+-    HdSprite_ClearLine((int)(y - 1));
+ #endif
+     return;
+   }
+@@ -1029,7 +1085,6 @@
+     PpuDrawMode7Upsampled(ppu, y);
+ #ifdef __ANDROID__
+     HdTile_ClearLine((int)(y - 1));
+-    HdSprite_ClearLine((int)(y - 1));
+ #endif
+     return;
+   }
+@@ -1043,11 +1098,9 @@
+   // Render main screen
+   PpuDrawBackgrounds(ppu, y, false);
+ #ifdef __ANDROID__
+-  if (HdSprite_LineHasAny()) {
+-    HdSprite_ResolveLineMask((int)(y - 1), 256 + ppu->extraLeftRight * 2,
+-                             kPpuExtraLeftRight - ppu->extraLeftRight,
+-                             ppu->bgBuffers[0].data);
+-  }
++  bool hd_sprites = ppu->lineHasSprites && HdSprite_IsActive();
++  if (hd_sprites)
++    PpuShowHdSprites(ppu);
+ #endif
+ 
+   // On HUD lines the HUD reaches into side area the scene does not cover: compose all of it.
+@@ -1079,7 +1132,14 @@
+   uint32 cw_clip_math = ((cwin.bits & kCwBitsMod[ppu->clipMode]) ^ kCwBitsMod[ppu->clipMode + 4]) |
+                         ((cwin.bits & kCwBitsMod[ppu->preventMathMode]) ^ kCwBitsMod[ppu->preventMathMode + 4]) << 8;
+ 
+-  uint32 *dst = (uint32*)&ppu->renderBuffer[(y - 1) * ppu->renderPitch], *dst_org = dst;
++#ifdef __ANDROID__
++  if (hd_sprites) {
++    PpuHdSpriteMath(ppu, &cwin, cw_clip_math, math_enabled, rendered_subscreen);
++    HdSprite_CommitLine((int)(y - 1), 256 + ppu->extraLeftRight * 2, kPpuExtraLeftRight - ppu->extraLeftRight);
++  }
++#endif
++
++  uint32 *dst = (uint32*)&ppu->renderBuffer[(y - 1) * ppu->renderPitch], *dst_org = dst;
+   
+   dst += (ppu->extraLeftRight - ppu->extraLeftCur);
+ 
+@@ -1495,7 +1555,7 @@
+     spritesLeft = tilesLeft = 1024;
+   int tilesLeftOrg = tilesLeft;
+ #ifdef __ANDROID__
+-  bool hd_spr_active = HdSprite_IsAnyActive();
++  bool hd_sprites = HdSprite_IsActive();
+ #endif
+ 
+   do {
+@@ -1545,21 +1605,23 @@
+         PpuZbufType *dst = ppu->objBuffer.data + col + x + px_left + kPpuExtraLeftRight;
+         
+ #ifdef __ANDROID__
+-        if (hd_spr_active) {
+-          int hd_buf_x = col + x + px_left + kPpuExtraLeftRight;
+-          int hd_oam_idx = index >> 1;
+-          for (int px = px_left; px < px_right; px++, dst++, hd_buf_x++) {
++        if (hd_sprites) {
++          int buf_x = col + x + kPpuExtraLeftRight;
++          bool hd = HdSprite_AddSliver(buf_x, (oam1 & 0x100) + usedTile, row & 7, px_left, px_right,
++                                       (oam1 & 0x4000) != 0, (oam1 & 0x8000) != 0, (oam1 >> 9) & 7, z);
++          PpuZbufType *all = g_hd_all_sprites.data + buf_x + px_left;
++          for (int px = px_left; px < px_right; px++, dst++, all++) {
+             int shift = oam1 & 0x4000 ? px : 7 - px;
+             uint32 bits = plane >> shift;
+             int pixel = (bits >> 0) & 1 | (bits >> 7) & 2 | (bits >> 14) & 4 | (bits >> 21) & 8;
+-            if (pixel != 0) {
+-              if ((dst[0] & 0xff) != 0) {
+-                HdSprite_MarkLineSpriteOccluded(hd_oam_idx, hd_buf_x);
+-              } else if (!HdSprite_TryConsumeOamPixel(hd_oam_idx, hd_buf_x, (uint16)(z + pixel))) {
+-                if (!HdSprite_IsLineOccupiedByBody(hd_buf_x))
+-                  dst[0] = z + pixel;
+-              }
+-            }
++            if (pixel == 0)
++              continue;
++            if ((all[0] & 0xff) == 0)
++              all[0] = z + pixel;
++            // The first sprite decides about the priority, even if it is HD and the
++            // colour is only visible below its soft outline.
++            if (!hd && HdSprite_CloseLinePixel(buf_x + px))
++              dst[0] = (all[0] & 0xf000) | ((z + pixel) & 0x0fff);
+           }
+         } else
+ #endif
+diff --git a/src/player_oam.c b/src/player_oam.c
+--- a/src/player_oam.c
++++ b/src/player_oam.c
+@@ -4,12 +4,6 @@
+ #include "snes/snes_regs.h"
+ #include "player.h"
+ #include "misc.h"
+-#ifdef __ANDROID__
+-#include <string.h>
+-#include "config.h"
+-#include "snes/ppu.h"
+-#include "hd_sprite_layer.h"
+-#endif
+ 
+ static const int8 kPlayerOam_StairsOffsY[] = {
+   0, -2, -3, 0, -2, -3, 0, 0, 0, 0, 0, 0, 0, -2, -3, 0,
+@@ -1041,10 +1035,6 @@
+     }
+   }
+ 
+-#ifdef __ANDROID__
+-  int hd_shadow_oam_pos = -1;
+-  bool hd_has_shadow = false;
+-#endif
+   if (link_visibility_status != 12 && link_player_handler_state != kPlayerState_AsleepInBed) {
+     if (value_computed_for_player_oam != 5 && draw_water_ripples_or_grass) {
+       LinkOam_DrawFootObject(r4loc, xcoord, ycoord);
+@@ -1061,10 +1051,6 @@
+         if (oam_y < 256) {
+           uint8 oam_x = xcoord + kOffsToShadowGivenDir_X[link_direction_facing_mirror >> 1];
+           int oam_pos = ((scratch_0_var ? kShadow_oam_indexes_1 : kShadow_oam_indexes_0)[r4loc] + sort_sprites_offset_into_oam_buffer)>>2;
+-#ifdef __ANDROID__
+-          hd_shadow_oam_pos = oam_pos;
+-          hd_has_shadow = true;
+-#endif
+ 
+           uint16 td = kLinkShadows_Chardata[shadow_idx*2] & ~0x3000 | oam_priority_value_2;
+           if (!link_palette_bits_of_oam)
+@@ -1080,9 +1066,6 @@
+     }
+   }
+ 
+-#ifdef __ANDROID__
+-  int hd_body_oam_pos = ((scratch_0_var ? kLinkBody_oam_index_1 : kLinkBody_oam_index_0)[r4loc] + sort_sprites_offset_into_oam_buffer)>>2;
+-#endif
+   {
+     int oam_pos = ((scratch_0_var ? kLinkBody_oam_index_1 : kLinkBody_oam_index_0)[r4loc] + sort_sprites_offset_into_oam_buffer)>>2;
+ 
+@@ -1114,17 +1097,11 @@
+ 
+   uint16 t;
+   bool hide_shadow = true;
+-#ifdef __ANDROID__
+-  bool hd_hidden = false;
+-#endif
+   if (is_standing_in_doorway && ((t = link_x_coord - BG2HOFS_copy2) < 4 || t >= 252 || (t = link_y_coord - BG2VOFS_copy2) < 4 || t >= 224) ||
+       (hide_shadow = false,
+       submodule_index == 0 && countdown_for_blink && --countdown_for_blink >= 4 && (countdown_for_blink & 1) == 0 ||
+       link_visibility_status == 12 ||
+       link_cape_mode != 0)) {
+-#ifdef __ANDROID__
+-    hd_hidden = true;
+-#endif
+     int shadow_oam_pos = (!hide_shadow && link_visibility_status != 12) ?
+         (scratch_0_var ? kShadow_oam_indexes_1 : kShadow_oam_indexes_0)[r4loc] >> 2 : -10;
+ 
+@@ -1150,52 +1127,6 @@
+     }
+   }
+ 
+-#ifdef __ANDROID__
+-  {
+-    HdLinkPoseInput hd_in;
+-    memset(&hd_in, 0, sizeof(hd_in));
+-    hd_in.enabled = true;
+-    hd_in.custom_zspr = (g_config.link_graphics != NULL && g_config.link_graphics[0] != '\0');
+-    hd_in.asset_ready = true;
+-    hd_in.main_mod = main_module_index;
+-    hd_in.sub_mod = submodule_index;
+-    hd_in.saved_mod = saved_module_for_menu;
+-    hd_in.inidisp = INIDISP_copy;
+-    hd_in.player_state = link_player_handler_state;
+-    hd_in.pose_yt = value_computed_for_player_oam;
+-    hd_in.direction_facing = link_direction_facing;
+-    hd_in.anim_step = link_animation_steps;
+-    hd_in.state_bits = link_state_bits;
+-    hd_in.pick_throw_state = link_picking_throw_state;
+-    hd_in.draw_ripples_or_grass = draw_water_ripples_or_grass;
+-    hd_in.is_bunny = link_is_bunny_mirror;
+-    hd_in.near_pit_state = player_near_pit_state;
+-    hd_in.pose_for_item = link_pose_for_item;
+-    hd_in.force_hold_sword_up = link_force_hold_sword_up;
+-    hd_in.visibility_status = link_visibility_status;
+-    hd_in.cape_mode = link_cape_mode;
+-    hd_in.aux_state = link_auxiliary_state;
+-    hd_in.hidden = hd_hidden;
+-    hd_in.link_x = (int16)link_x_coord;
+-    hd_in.link_y = (int16)link_y_coord;
+-    hd_in.link_z = (int16)link_z_coord;
+-    hd_in.bg2_hofs = (int16)BG2HOFS_copy2;
+-    hd_in.bg2_vofs = (int16)BG2VOFS_copy2;
+-    hd_in.extra_lr = g_zenv.ppu ? (int)g_zenv.ppu->extraLeftRight : 0;
+-    hd_in.snes_w = 256 + hd_in.extra_lr * 2;
+-    hd_in.snes_h = g_config.extend_y ? 240 : 224;
+-    hd_in.armor = link_armor;
+-    hd_in.shield = link_shield_type;
+-    hd_in.body_oam_first = (uint8)hd_body_oam_pos;
+-    hd_in.body_oam_last = (uint8)(hd_body_oam_pos + 1);
+-    hd_in.has_shadow = hd_has_shadow;
+-    if (hd_has_shadow) {
+-      hd_in.shadow_oam_first = (uint8)hd_shadow_oam_pos;
+-      hd_in.shadow_oam_last = (uint8)(hd_shadow_oam_pos + 1);
+-    }
+-    HdSprite_SetLinkState(&hd_in);
+-  }
+-#endif
+   if (submodule_index == 18 || submodule_index == 19)
+     link_y_coord = y_coord_backup;
+ }
+diff --git a/src/zelda_rtl.c b/src/zelda_rtl.c
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -287,32 +287,18 @@
+     HdTile_SyncGraphics(g_zenv.ppu->vram, g_zenv.ppu->bgLayer[1].tileAdr, g_zenv.ppu->cgram);
+   }
+   {
+-    HdCommonFrameInput cs;
+-    memset(&cs, 0, sizeof(cs));
+-    cs.enabled = true;
+-    cs.main_mod = main_module_index;
+-    cs.sub_mod = submodule_index;
+-    cs.saved_mod = saved_module_for_menu;
+-    cs.inidisp = INIDISP_copy;
+-    cs.extra_lr = g_zenv.ppu->extraLeftRight;
+-    cs.snes_w = snes_w;
+-    cs.snes_h = snes_h;
+-    cs.bank_spr_gfx[0] = 0;
+-    cs.bank_spr_gfx[1] = misc_sprites_graphics_index;
+-    cs.bank_spr_gfx[2] = (main_module_index != 1) ? 6 : 94;
+-    cs.bank_spr_gfx[3] = (main_module_index != 1) ? 7 : 95;
+-    cs.bank_spr_gfx[4] = sprite_gfx_subset_0;
+-    cs.bank_spr_gfx[5] = sprite_gfx_subset_1;
+-    cs.bank_spr_gfx[6] = sprite_gfx_subset_2;
+-    cs.bank_spr_gfx[7] = sprite_gfx_subset_3;
+-    cs.oam = g_zenv.ppu->oam;
+-    cs.obj_size = g_zenv.ppu->objSize;
+-    cs.obj_tile_adr1 = g_zenv.ppu->objTileAdr1;
+-    cs.obj_tile_adr2 = g_zenv.ppu->objTileAdr2;
+-    cs.cgram = g_zenv.ppu->cgram;
+-    HdSprite_SyncCommonFrame(&cs);
++    HdSpriteFrameState ss;
++    memset(&ss, 0, sizeof(ss));
++    ss.drawable = g_zenv.ppu->mode == 1 && (render_flags & kPpuRenderFlags_NewRenderer);
++    ss.inidisp = INIDISP_copy;
++    ss.snes_w = snes_w;
++    ss.snes_h = snes_h;
++    ss.vram = g_zenv.ppu->vram;
++    ss.tile_adr1 = g_zenv.ppu->objTileAdr1;
++    ss.tile_adr2 = g_zenv.ppu->objTileAdr2;
++    ss.cgram = g_zenv.ppu->cgram;
++    HdSprite_SyncFrame(&ss);
+   }
+-  HdSprite_PrepareMask(snes_w, snes_h);
+ #endif
+   PpuBeginDrawing(g_zenv.ppu, pixel_buffer, pitch, render_flags);
+ 
+@@ -399,9 +385,6 @@
+ static void ZeldaRunGameLoop() {
+   frame_counter++;
+   ClearOamBuffer();
+-#ifdef __ANDROID__
+-  HdSprite_BeginFrame();
+-#endif
+   Module_MainRouting();
+   NMI_PrepareSprites();
+   nmi_boolean = 0;
