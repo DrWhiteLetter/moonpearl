@@ -1273,23 +1273,6 @@ static void TestCastleLayout(void) {
   HdTile_BalanceGround(corner, NULL, 1221);
   assert(corner[1] < corner[16 * 4 + 1] && corner[16 * 4 + 1] < corner[40 * 4 + 1]);
   assert(corner[16 * 4 + 1] == corner[16 * kHdTileSize * 4 + 1]);
-  memcpy(corner, tile, sizeof(tile));
-  HdTile_BalanceGround(corner, NULL, 1250);
-  int gaps = 0;
-  for (size_t i = 3; i < sizeof(corner); i += 4) gaps += corner[i] != 0;
-  assert(gaps == 20 * 4 * kHdTileScale * kHdTileScale);
-  assert(corner[3] && !corner[2 * kHdTileScale * 4 + 3]);
-  assert(!corner[4 * (32 * kHdTileSize + 36) + 3]);
-  assert(!corner[4 * (60 * kHdTileSize + 4) + 3]);
-  const int border[] = {1238, 1239, 1240, 1243, 1244, 1245, 1246, 1247};
-  for (int i = 0; i < 8; i++) {
-    memcpy(corner, tile, sizeof(tile));
-    HdTile_BalanceGround(corner, NULL, border[i]);
-    int transparent = 0;
-    for (size_t j = 3; j < sizeof(corner); j += 4) transparent += !corner[j];
-    int stone_pixels = (i == 0 || i == 2 || i == 5 || i == 7) ? 44 : 128;
-    assert(transparent == stone_pixels * kHdTileScale * kHdTileScale);
-  }
   // The basin corners continue the straight wall and mitre into the coping.
   memset(corner, 200, sizeof(corner));
   memset(straight, 90, sizeof(straight));
@@ -1331,8 +1314,6 @@ static void TestCastleLayout(void) {
   HdTile_BalanceGround(tile, NULL, 1548);
   assert(tile[1] < 100 && tile[4 * 32 + 1] == 179);
   assert(tile[4 * 32 * kHdTileSize + 1] == 179);
-  HdTile_BalanceGround(tile, NULL, 877);
-  assert(tile[3] == 255 && tile[4 * 32 + 3] == 0 && tile[sizeof(tile) - 1] == 0);
   // Cap and base sit in different rows of the diagonal post.
   memset(tile, 255, sizeof(tile));
   memcpy(tile, (uint8_t[]){71, 51, 30, 255}, 4);
@@ -1362,8 +1343,8 @@ static void TestShallowWater(void) {
   static const int ids[] = {730, 710, 751, 723, 899, 2970, 2953, 3085, 3070,
                             695, 718, 767, 777, 787, 806, 807, 928, 725, 742, 749, 794, 1933, 3041,
                             265, 1359, 1873, 1764, 1834, 1916,
-                            1346, 1934, 2486, 384, 916, 919, 195, 536, 569, 2494, 3039, 1311, 1696, 1835, 21764, 1927, 1338, 1363};
-  for (int i = 0; i < 47; i++) {
+                            1346, 1934, 2486, 384, 916, 919, 195, 536, 569, 2494, 3039, 1311, 1696, 1835, 21764, 1927, 1338, 1363, 1297, 1098, 981, 1097, 1238, 1246, 1250, 877, 989, 2470};
+  for (int i = 0; i < 57; i++) {
     for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
       memcpy(tile + 4 * p, (uint8_t[]){35, 80, 130, 255}, 4);
     HdTile_BalanceGround(tile, NULL, ids[i]);

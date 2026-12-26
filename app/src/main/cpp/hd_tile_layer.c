@@ -857,6 +857,21 @@ static bool IsPrebalanced(int id) {
     case 1376: case 1377: case 1378: case 1379: case 1380: case 1381: case 1382:
     case 1383: case 1384: case 1385: case 1388: case 1390: case 1392: case 1393:
     case 1394: case 1399: case 1400: case 1927:
+    // Wooden bridge of area 29 with the posts and the tree beside it.
+    case 271: case 1094: case 1096: case 1098: case 1100: case 1287: case 1288:
+    case 1290: case 1291: case 1292: case 1293: case 1294: case 1295: case 1296:
+    case 1297: case 1298: case 1299: case 1300: case 1301: case 1302: case 1303:
+    case 1304: case 1305: case 1306: case 1307: case 1308: case 1309: case 1310:
+    case 1313: case 1314: case 1315: case 1316:
+    // Area 26: tree in front of the cliff and tree roots on the cliff edge.
+    case 981: case 982: case 1070: case 1092: case 1093: case 1095: case 1097:
+    case 1099: case 1101:
+    // Cobbled path east of the castle bridge and the square at its end.
+    case 1238: case 1239: case 1240: case 1243: case 1244: case 1245: case 1246:
+    case 1247: case 1250:
+    // Large liftable rock, and tree crowns below a cliff.
+    case 877: case 878: case 884: case 885: case 989: case 990: case 1527:
+    case 2470:
     // Desert: edges of sand patches, skeletons, cave head and cliff pieces.
     // The first four had been mirrored copies and need their own entry there.
     case 766: case 1343: case 1832: case 1890:
@@ -994,31 +1009,6 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
       int u = left ? x : kHdTileSize - 1 - x;
       if (u == 1 || u == 2) memcpy(pixel, (uint8_t[]){71, 48, 29}, 3);
     }
-    // Expose the original paving through HD grass, including the eight
-    // partial blocks around the bush at the eastern end of the path.
-    if (id == 1250 || (id >= 1238 && id <= 1247 && id != 1241 && id != 1242)) {
-      // Keep tufts from the donor tile from being cut off by a stone.
-      if (id != 1250) {
-        for (int c = 0; c < 3; c++) pixel[c] = (uint8_t)grass[c];
-      }
-      int quadrant = (x >= kHdTileSubtileSize) + 2 * (y >= kHdTileSubtileSize);
-      if (id != 1250) {
-        // Bit order follows Map8: top left, top right, bottom left, bottom right.
-        static const uint8_t paved[] = {8, 12, 4, 0, 0, 10, 5, 2, 3, 1};
-        if (!(paved[id - 1238] & (1u << quadrant))) continue;
-        if (id == 1239 || id == 1243 || id == 1244 || id == 1246) {
-          pixel[3] = 0;  // Full paving stone, Map8 0x0d0e.
-          continue;
-        }
-        quadrant ^= 3;  // Corner stones face the centre of the square.
-      }
-      static const uint8_t gaps[] = {0x93, 1, 1, 1, 1, 3, 3, 0xff};
-      int u = (x / kHdTileScale) % 8;
-      int v = (y / kHdTileScale) % 8;
-      if (quadrant >= 2) u = 7 - u;
-      if (quadrant == 1 || quadrant == 2) v = 7 - v;
-      if (!(gaps[v] & (1u << u))) pixel[3] = 0;
-    }
     // The straight coping and its two mitred ends share the same bevel.
     if ((id == 1208 || id == 1209 || id == 1534) && y >= 42) {
       int edge = id == 1208 ? 63 - x : (id == 1209 ? x : 64);
@@ -1055,12 +1045,6 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     if (y >= 30 && y < 46 && pixel[1] > pixel[0] - 6 &&
         ((id == 1178 && x >= 40 && x < 58) || (id == 1220 && x >= 6 && x < 30)))
       memcpy(pixel, rgba + 4 * (y * kHdTileSize + (id == 1178 ? 35 : 2)), 3);
-    // The other three quarters of this liftable rock are automatic flips.
-    // Only its exposed grass corner is HD. Keep the original rock and rim.
-    if (id == 877 && x / kHdTileScale + y / kHdTileScale >= 6) {
-      pixel[3] = 0;
-      continue;
-    }
     // The west tower casts a half-tile shadow on the paving. On the last
     // block only its upper left quadrant is in shade (Map8 0x0d2e).
     if ((id == 1533 || id == 1548) && x < 32 && (id == 1533 || y < 32)) {
