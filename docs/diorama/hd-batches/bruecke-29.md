@@ -3,7 +3,7 @@
 - **Ziel und Umfang** – Holzbrücke in Gebiet 29 der Lichtwelt mit Pfosten im Wasser und Baumkante daneben, dazu die übrigen klassischen Kacheln des Gebiets und von Gebiet 26 sowie Steinweg, großer Steinblock und Kronenspitzen unter der Klippe
 - **Revision** – `rev-04`, Belege unter `build/hd-batches/bruecke-29/rev-04/`, Steinweg unter `rev-03/`, Gebiet 26 unter `rev-02/`, Brücke selbst unter `rev-01/`
 - **Status** – abgenommen
-- **Nächster Schritt** – keiner, vom Nutzer am 26.12.2026 abgenommen. Offen für eigene Arbeiten: Kartenstreifen am Gebietsrand (Kamera, siehe unten) und klassische Kacheln an der Hütte in 34.
+- **Nächster Schritt** – keiner, vom Nutzer am 26.12.2026 abgenommen. Offen für eigene Arbeiten: klassische Kacheln an der Hütte in 34.
 
 ## Eingaben und Ausgabe
 
@@ -37,7 +37,9 @@
 - 57 → 58 ohne Cheat: Kamera y=3539, Grenze 3584. 45 Pixel am oberen Rand, wegen ähnlichem Boden kaum zu sehen (`5-58-stand-1040-3637.png`).
 - 24 → 17 ist laut Kartendaten ohne Cheat gesperrt. `wege.py` und `wege.txt` listen die rechnerisch begehbaren Stellen: 54 → 46, 57 → 58, 61 → 60, schwimmend 27 → 26, 28 → 29, 35 → 34, dazu dieselben sechs in der Schattenwelt. Im Spiel geprüft sind nur 54 → 46 und 57 → 58.
 
-**Möglicher Fix.** Nach dem Wechsel die Kamera quer zur Laufrichtung in das neue Gebiet ziehen, samt Scrollgrenzen und Kartennachladen, und negative Seitenbreiten auf 0 begrenzen. Nur die Begrenzung allein reicht nicht: Der Streifen im mittleren 256-Pixel-Bild bliebe. Umsetzung als eigener Patch in `patches/zelda3/`.
+**Behoben nach der Abnahme** mit `patches/zelda3/0028-camera-into-small-area.patch`: Die Kamera wandert während des Wechsels in das neue Gebiet. Links bleibt der Streifen nur während des Scrollens (etwa 0,5 s) sichtbar. Belege unter `build/hd-batches/rest-lichtwelt/rev-03/kamera/`.
+
+**Ansatz.** Nach dem Wechsel die Kamera quer zur Laufrichtung in das neue Gebiet ziehen, samt Scrollgrenzen und Kartennachladen, und negative Seitenbreiten auf 0 begrenzen. Nur die Begrenzung allein reicht nicht: Der Streifen im mittleren 256-Pixel-Bild bliebe. Umsetzung als eigener Patch in `patches/zelda3/`.
 
 ## Prüfstand rev-04: Steinblock und Kronenspitzen
 
@@ -104,5 +106,5 @@ Alle Belege liegen unter `build/hd-batches/bruecke-29/rev-01/`.
 | Gebiete 10, 17, 24, 34, 41, Kacheln 989, 990, 1527, 2470 | Kronenspitzen direkt unter der Klippe sind noch klassisch, zusammen 13 Stellen. Sie fallen als dunkle, flache Flecken neben den HD-Kronen 930 und 931 auf | Behoben in rev-04 |
 | Schloss 28 und 36, Kachel 1250, dazu 1238–1240 und 1243–1247 | Steinweg rechts der Brücke und Platz um den Busch am oberen Ende zeigen Originalgrafik: `HdTile_BalanceGround` schneidet dort Löcher ins HD-Gras. Als HD gezählt, daher in keiner Liste klassischer Kacheln. Weg unten an der Mauer entlang und rechts am Zaun hoch. Hinweis des Auftraggebers, Weg im Spiel bestätigt | Behoben in rev-03. Vorher: `build/hd-batches/bruecke-29/schloss-ansicht/schlossmauer.png` |
 | Großer grüner Steinblock 877, 878, 884, 885 | Zeigt ebenfalls Originalgrafik durch Löcher im HD-Gras, 13 Stellen, unter anderem drei am Schloss. Eine Suche über alle 64 Gebiete der Lichtwelt fand keine weiteren Kacheln dieser Art | Behoben in rev-04. Vorher: `rev-03/spiel/Fit/03-weg-ecke-2393-2232.png`. Im Spiel gesehen: drei am Schloss und einer in 10, die übrigen Stellen und das Anheben sind nicht geprüft |
-| Gebiet 17 von 24 aus bei (560/1536), Gebiet 46 von 54 aus bei x=3104–3136 | Links erscheint ein fremder Streifen. Er ist kein Nachbargebiet, sondern der rechte Rand desselben Gebiets, um 512 Pixel versetzt | Kein Kachelfehler, Ursache geklärt, nicht behoben. Siehe „Kartenstreifen am Gebietsrand“ |
+| Gebiet 17 von 24 aus bei (560/1536), Gebiet 46 von 54 aus bei x=3104–3136 | Links erscheint ein fremder Streifen. Er ist kein Nachbargebiet, sondern der rechte Rand desselben Gebiets, um 512 Pixel versetzt | Kein Kachelfehler, Ursache geklärt, später mit Patch 0028 behoben. Siehe „Kartenstreifen am Gebietsrand“ |
 | Gerät | Nur im Emulator geprüft | Kein physisches Gerät getestet |

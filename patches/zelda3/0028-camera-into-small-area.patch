@@ -1,0 +1,66 @@
+--- a/src/overworld.c
++++ b/src/overworld.c
+@@ -1655,9 +1655,48 @@
+   return vd;
+ }
+ 
++// The original only moves the camera along the walking direction when changing areas. Coming
++// from a big area, it can stay outside a small one on the other axis (up to 125 pixels). BG2
++// is 512 pixels wide and wraps, so the opposite edge of the new area shows there until Link
++// walks far enough, and the map position kept for the next area change is off by a whole
++// area. Move the camera inside during the scroll, a bit in each step. A small area is loaded
++// completely, so no map data has to be streamed.
++static void Overworld_MoveCameraIntoSmallArea(int y) {
++  int area = (current_area_of_player >> 1) + kOverworld_Func6B_AreaDelta[y];
++  if (overworld_area_is_big || area < 0 || area >= 64)
++    return;
++  bool vert = (y >= 2);  // the axis across the walking direction
++  uint16 *cam = vert ? &BG2VOFS_copy2 : &BG2HOFS_copy2;
++  int start = vert ? kOverworld_OffsetBaseY[area] : kOverworld_OffsetBaseX[area];
++  int end = start + (vert ? kOverworld_Size1[0] : kOverworld_Size2[0]);
++  int dist = *cam < start ? start - *cam : *cam > end ? end - *cam : 0;
++  if (dist == 0)
++    return;
++  int left = (int16)((&up_down_scroll_target)[y] - (vert ? BG2HOFS_copy2 : BG2VOFS_copy2));
++  int steps = IntMax(abs(left) / 8, 1);
++  int move = (abs(dist) + steps - 1) / steps * (dist < 0 ? -1 : 1);
++  *cam += move;
++  (&camera_y_coord_scroll_hi)[vert ? 0 : 2] += move;
++  (&camera_y_coord_scroll_low)[vert ? 0 : 2] += move;
++  if (move != dist)
++    return;
++  // Arrived at the edge. Overworld_EaseOffScrollTransition loads this map position later.
++  int pos = (*cam - start) >> 4;
++  if (vert) {
++    word_7EC176 = (word_7EC176 + pos - (orange_blue_barrier_state >> 7)) & 0x1f;
++    orange_blue_barrier_state = (orange_blue_barrier_state & 0x7f) | pos << 7;
++    overworld_unk1 = overworld_unk1_neg = 0;
++  } else {
++    word_7EC174 = (word_7EC174 + pos - (orange_blue_barrier_state >> 1)) & 0x1f;
++    orange_blue_barrier_state = (orange_blue_barrier_state & ~0x7f) | pos << 1;
++    overworld_unk3 = overworld_unk3_neg = 0;
++  }
++}
++
+ int OverworldScrollTransition() {  // 82c001
+   transition_counter++;
+   int y = overworld_screen_transition;
++  Overworld_MoveCameraIntoSmallArea(y);
+   int d = kOverworld_Func6B_Tab1[y], rv;
+   if (y < 2) {
+     byte_7E069E[0] = d;
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -161,9 +161,9 @@
+       extra_bottom = 16;
+     } else {
+       // outdoors
+-      extra_left = BG2HOFS_copy2 - ow_scroll_vars0.xstart;
+-      extra_right = ow_scroll_vars0.xend - BG2HOFS_copy2;
+-      extra_bottom = ow_scroll_vars0.yend - BG2VOFS_copy2;
++      extra_left = IntMax(BG2HOFS_copy2 - ow_scroll_vars0.xstart, 0);
++      extra_right = IntMax(ow_scroll_vars0.xend - BG2HOFS_copy2, 0);
++      extra_bottom = IntMax(ow_scroll_vars0.yend - BG2VOFS_copy2, 0);
+     }
+   } else if (mod == 7) {
+     // indoors, except when the light cone is in use

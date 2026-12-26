@@ -347,7 +347,7 @@ static void RepairPathEdge(uint8_t *pixel, int id, int x, int y) {
     // All four sides of the fork use the same sand in the original map.
     // Preserve the texture, but remove the darker base tint of this sheet.
     weight = ClampF((184 - pixel[1]) / 36.0f, 0, 1);
-  } else if ((id == 197 || id == 599) && !green) {
+  } else if (id == 197 && !green) {
     // The sand reaches the outline of the vertical and diagonal faces.
     // Avoid extending a triangular crop shadow into the next tile.
     weight = 1;
@@ -520,6 +520,10 @@ enum { kContextVariant = 3000 };
 // the same blocks and the map area has to decide (see HdTile_DesertVariant).
 // List block n first in the manifest: the first entry owns the map words.
 enum { kDesertVariant = 20000 };
+
+// Manifest ID 24000 + n is tree block n with an olive crown. Areas 0x16 and
+// 0x27 draw the red trees of the sanctuary with another palette.
+enum { kOliveVariant = 24000 };
 
 // The blue rampart is normal ground (Map8 0x10f), shaded on its left
 // edge (0x12d). Use one surface across the straight runs and the turns.
@@ -872,6 +876,81 @@ static bool IsPrebalanced(int id) {
     // Large liftable rock, and tree crowns below a cliff.
     case 877: case 878: case 884: case 885: case 989: case 990: case 1527:
     case 2470:
+    // Witch hut and troughs, graveyard, sanctuary with its red trees, crater
+    // centres, small tree and cliff edges of the remaining light world areas.
+    case 233: case 234: case 235: case 237: case 238: case 239: case 243:
+    case 244: case 245: case 246: case 247: case 539: case 826: case 827:
+    case 828: case 829: case 830: case 831: case 833: case 834: case 835:
+    case 836: case 838: case 839: case 840: case 841: case 842: case 843:
+    case 845: case 846: case 847: case 848: case 849: case 850: case 851:
+    case 852: case 854: case 855: case 856: case 857: case 858: case 859:
+    case 860: case 861: case 862: case 863: case 864: case 865: case 866:
+    case 867: case 868: case 869: case 870: case 871: case 872: case 873:
+    case 874: case 875: case 876: case 879: case 880: case 881: case 882:
+    case 883: case 886: case 887: case 888: case 889: case 890: case 891:
+    case 892: case 895: case 896: case 897: case 908: case 909: case 910:
+    case 911: case 912: case 913: case 914: case 1065: case 1066: case 1067:
+    case 1068: case 1477: case 1478: case 1481: case 1482: case 1517: case 1518:
+    case 1519: case 1520: case 1521: case 1522: case 1523: case 1524: case 1526:
+    case 1528: case 2421: case 2796: case 2797: case 2798:
+    // Olive trees and cliff shadows of area 39.
+    case 1571: case 1572: case 1599: case 1601: case 1602: case 1603: case 1604:
+    case 1605: case 1606: case 1607: case 1608: case 1609: case 1610: case 1611:
+    case 1612: case 1613: case 1614: case 1615: case 1616: case 1617: case 1618:
+    case 1619: case 1620: case 1621: case 1622: case 1623: case 1624: case 1625:
+    case 1626: case 1627: case 1628: case 1629: case 1630: case 1631: case 1632:
+    case 1633: case 1635: case 1636: case 1637: case 1638: case 1639:
+    // Sand around craters and cliff feet, in the tone of 198.
+    case 199: case 204: case 485: case 542: case 599: case 1919: case 1921:
+    // Death Mountain with its chasm, forest hollows, blue village houses, witch
+    // hut in 0x16, stone gate in 0x26 and the last single tiles.
+    case 34: case 66: case 74: case 87: case 92: case 93: case 107:
+    case 109: case 111: case 112: case 258: case 259: case 319: case 320:
+    case 324: case 325: case 338: case 356: case 363:
+    case 367: case 375: case 378: case 545: case 547: case 555: case 556:
+    case 557: case 558: case 559: case 560: case 561: case 571: case 572:
+    case 573: case 574: case 576: case 577: case 578: case 579: case 580:
+    case 581: case 582: case 583: case 584: case 585: case 586: case 587:
+    case 588: case 589: case 590: case 592: case 593: case 594: case 595:
+    case 597: case 598: case 600: case 601: case 602: case 603: case 604:
+    case 605: case 606: case 607: case 608: case 609: case 610: case 611:
+    case 612: case 613: case 614: case 615: case 616: case 617: case 622:
+    case 624: case 625: case 626: case 632: case 633: case 634: case 635:
+    case 636: case 637: case 638: case 639: case 640: case 641: case 642:
+    case 643: case 644: case 645: case 646: case 647: case 648: case 649:
+    case 650: case 651: case 652: case 653: case 654: case 655: case 657:
+    case 658: case 659: case 660: case 661: case 662: case 663: case 664:
+    case 665: case 666: case 667: case 668: case 670: case 671: case 672:
+    case 673: case 674: case 675: case 676: case 677: case 678: case 679:
+    case 681: case 682: case 690: case 691: case 692: case 693: case 811:
+    case 812: case 813: case 814: case 815: case 816: case 817: case 818:
+    case 819: case 936: case 937: case 938: case 939: case 940: case 942:
+    case 943: case 944: case 945: case 946: case 947: case 948: case 949:
+    case 950: case 951: case 952: case 953: case 954: case 955: case 956:
+    case 957: case 958: case 959: case 960: case 961: case 963: case 964:
+    case 965: case 967: case 968: case 1064: case 1073: case 1076: case 1077:
+    case 1451: case 1452: case 1453: case 1454: case 1455: case 1456: case 1457:
+    case 1458: case 1459: case 1460: case 1461: case 1462: case 1463: case 1464:
+    case 1465: case 1466: case 1467: case 1468: case 1469: case 1470: case 1471:
+    case 1472: case 1473: case 1474: case 1475: case 1476: case 1479: case 1480:
+    case 1483: case 1484: case 1485: case 1486: case 1487: case 1488: case 1489:
+    case 1490: case 1491: case 1492: case 1493: case 1494: case 1495: case 1496:
+    case 1497: case 1498: case 1499: case 1500: case 1501: case 1502: case 1503:
+    case 1504: case 1505: case 1506: case 1507: case 1508: case 1509: case 1510:
+    case 1511: case 1512: case 1513: case 1514: case 1515: case 1516: case 1573:
+    case 1574: case 1575: case 1576: case 1577: case 1578: case 1579: case 1580:
+    case 1581: case 1582: case 1583: case 1584: case 1585: case 1586: case 1587:
+    case 1588: case 1589: case 1590: case 1591: case 1592: case 1593: case 1594:
+    case 1595: case 1596: case 1597: case 1598: case 1643: case 1644: case 1645:
+    case 1647: case 1648: case 1649: case 1650: case 1651: case 1652: case 1653:
+    case 1655: case 1844: case 1845: case 1846: case 1847: case 1848: case 1849:
+    case 1850: case 1851: case 1852: case 1853: case 1854: case 1855: case 1856:
+    case 1857: case 1858: case 1859: case 1860: case 1861: case 1862: case 1863:
+    case 1864: case 1865: case 1866: case 1867: case 1868: case 2404: case 2405:
+    case 2406: case 2407: case 2408: case 2409: case 2410: case 2411: case 2412:
+    case 2413: case 2414: case 2415: case 2416: case 2417: case 2418: case 2419:
+    case 2420: case 2471: case 2472: case 2826: case 2827: case 2828: case 3082:
+    case 3084: case 3086:
     // Desert: edges of sand patches, skeletons, cave head and cliff pieces.
     // The first four had been mirrored copies and need their own entry there.
     case 766: case 1343: case 1832: case 1890:
@@ -1077,7 +1156,7 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
         pixel[c] = (uint8_t)(pixel[c] + background * (bank[i * 4 + c] - pixel[c]) + 0.5f);
     }
     if (id == 159 || id == 161 || id == 163 || id == 171 || id == 197 || id == 263 ||
-        id == 379 || id == 381 || id == 507 || id == 514 || id == 518 || id == 525 || id == 599)
+        id == 379 || id == 381 || id == 507 || id == 514 || id == 518 || id == 525)
       RepairPathEdge(pixel, id, x, i / kHdTileSize);
     const int *base = pixel[2] > pixel[1] ? deep_water : (pixel[0] > pixel[1] ? path_ground : grass);
     float gain = 0.74f * GroundWeight(pixel, base, 26, 56);
@@ -1446,13 +1525,17 @@ int HdTile_AreaAtTile(uint16_t cam_x, uint16_t cam_y, int tx, int ty) {
 
 uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
                               uint16_t slot) {
-  if (overworld_screen != 0x30 && overworld_screen != 0x31 &&
-      overworld_screen != 0x38 && overworld_screen != 0x39) return slot;
+  int offset;
+  switch (overworld_screen) {
+    case 0x30: case 0x31: case 0x38: case 0x39: offset = kDesertVariant; break;
+    case 0x16: case 0x27: offset = kOliveVariant; break;
+    default: return slot;
+  }
   if (!reg || slot == 0 || slot > reg->entry_count) return slot;
   const HdTileEntry *entry = &reg->entries[slot - 1];
   if (!entry->map16_count) return slot;
   uint16_t variant = HdTile_LookupByMap16(reg, kHdScene_OverworldLightWorld,
-                                          (uint16_t)(kDesertVariant + entry->map16_ids[0]));
+                                          (uint16_t)(offset + entry->map16_ids[0]));
   return variant ? variant : slot;
 }
 
@@ -2316,29 +2399,14 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
 }
 
 bool HdTile_FillsBackdrop(uint16_t word) {
-  // Ignore H/V flip bits, but retain palette and priority.
-  switch (word & 0x3fff) {
-    case 0x08d7:  // Lower house corner.
-    case 0x08ef:  // Doorpost bases, including the mirrored right side.
-    case 0x28cd:  // Upper house corners.
-    case 0x100d: case 0x101d: case 0x101e: case 0x102d:
-    case 0x300e: case 0x300f: case 0x302f: case 0x303f:
-    case 0x303c: case 0x303d: case 0x303e:
-    // Open pixels in the crown and between the roots of adjacent trees.
-    case 0x3010: case 0x3011: case 0x3012: case 0x301f:
-    case 0x3020: case 0x3021: case 0x3022:
-    case 0x1018: case 0x1019: case 0x101a:
-    case 0x1028: case 0x1029: case 0x102a:
-    // Stump corners and the gaps between its eight roots.
-    case 0x10cb: case 0x10cc: case 0x10db: case 0x10dc:
-    case 0x10eb: case 0x10ec: case 0x10fb: case 0x10fc:
-    // Hammer peg cap and foot in the castle grounds.
-    case 0x154e: case 0x155e: case 0x153b:
-    case 0x199b:  // Last tuft of tall grass.
-      return g_active_scene == kHdScene_OverworldLightWorld;
-    default:
-      return false;
-  }
+  // Original tiles let the backdrop colour show through around crowns, roots,
+  // posts and roofs. HD tiles of the light world are opaque and paint their own
+  // ground there. The caller only fills where a tile has an HD match.
+  // On Death Mountain the gaps show the sky, which is added to the backdrop.
+  (void)word;
+  int screen = g_frame.overworld_screen;
+  return g_active_scene == kHdScene_OverworldLightWorld &&
+         screen != 0x03 && screen != 0x05 && screen != 0x07;
 }
 
 bool HdTile_IsActive(void) {

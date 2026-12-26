@@ -428,7 +428,8 @@ static void TestDesertVariants(void) {
   static const int ids[] = {1764, 1834, 1431, 1767};
   int found = 0;
   for (int i = 0; i < reg.entry_count; i++)
-    if (reg.entries[i].map16_count && reg.entries[i].map16_ids[0] >= 20000) {
+    if (reg.entries[i].map16_count && reg.entries[i].map16_ids[0] >= 20000 &&
+        reg.entries[i].map16_ids[0] < 24000) {
       // Every variant belongs to an unmirrored block that its map words find.
       uint16_t base = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld,
                                            reg.entries[i].map16_ids[0] - 20000);
@@ -452,6 +453,27 @@ static void TestDesertVariants(void) {
       assert(HdTile_DesertVariant(&reg, meadow[i], slot) == slot);
   }
   assert(HdTile_DesertVariant(&reg, 0x30, 0) == 0);
+  // The trees are red at the sanctuary (0x13) and olive in 0x16 and 0x27.
+  int olive = 0;
+  for (int i = 0; i < reg.entry_count; i++)
+    if (reg.entries[i].map16_count && reg.entries[i].map16_ids[0] >= 24000) {
+      uint16_t base = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld,
+                                           reg.entries[i].map16_ids[0] - 24000);
+      assert(base);
+      const uint16_t *w = reg.entries[base - 1].map8_words;
+      HdTileMatch match;
+      assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld, w[0], w[1], w[2], w[3], &match));
+      assert(match.slot == base && !match.flags);
+      assert(HdTile_DesertVariant(&reg, 0x16, base) == i + 1);
+      assert(HdTile_DesertVariant(&reg, 0x27, base) == i + 1);
+      assert(HdTile_DesertVariant(&reg, 0x13, base) == base);
+      assert(HdTile_DesertVariant(&reg, 0x31, base) == base);
+      olive++;
+    }
+  assert(olive == 16);
+  // Dry meadow keeps its olive ground in area 0x27.
+  uint16_t meadow_slot = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 1764);
+  assert(HdTile_DesertVariant(&reg, 0x27, meadow_slot) == meadow_slot);
   HdTile_RegistryFree(&reg);
 }
 
@@ -1056,23 +1078,18 @@ static void TestNightRainColorMathAndSubscreen(void) {
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
   HdTile_SyncFrame(&fs);
   assert(!HdTile_FrameHasMath());
-  assert(HdTile_FillsBackdrop(0x08ef));
-  assert(HdTile_FillsBackdrop(0x48ef));
-  assert(HdTile_FillsBackdrop(0x08d7));
-  assert(HdTile_FillsBackdrop(0x28cd));
-  assert(HdTile_FillsBackdrop(0x68cd));
-  for (int row = 0; row < 4; row++) {
-    for (int col = 0; col < 2; col++) {
-      uint16_t word = 0x10cb + row * 16 + col;
-      assert(HdTile_FillsBackdrop(word) && HdTile_FillsBackdrop(word | 0x4000));
-    }
-  }
+  // Any tile of the light world: doorposts, trees, red trees, pillars, roofs.
+  assert(HdTile_FillsBackdrop(0x08ef) && HdTile_FillsBackdrop(0x48ef));
   assert(HdTile_FillsBackdrop(0x7011) && HdTile_FillsBackdrop(0x599b));
-  assert(HdTile_FillsBackdrop(0x154e) && HdTile_FillsBackdrop(0x555e));
-  assert(HdTile_FillsBackdrop(0x553b) && !HdTile_FillsBackdrop(0x193b));
-  assert(!HdTile_FillsBackdrop(0x14cb));
-  assert(!HdTile_FillsBackdrop(0x08cd));
-  assert(!HdTile_FillsBackdrop(0x0cef));  // Different palette.
+  assert(HdTile_FillsBackdrop(0x383c) && HdTile_FillsBackdrop(0x3573));
+  // The sky of Death Mountain stays visible.
+  static const uint8_t sky[] = {0x03, 0x05, 0x07};
+  for (int i = 0; i < 3; i++) {
+    fs.overworld_screen = sky[i];
+    HdTile_SyncFrame(&fs);
+    assert(!HdTile_FillsBackdrop(0x08ef));
+  }
+  fs.overworld_screen = 0x2c;
   fs.is_indoors = 1;
   fs.main_mod = 7;
   fs.dungeon_room = 0x104;
@@ -1195,7 +1212,7 @@ static void TestTerrainEdges(void) {
     assert(g < 165 && abs(g - tile[x * 4 + 1]) <= 6);
   }
 
-  const int corners[] = {197, 263, 514, 518, 599};
+  const int corners[] = {197, 263, 514, 518};
   for (size_t i = 0; i < sizeof(corners) / sizeof(corners[0]); i++) {
     memset(tile, 0, sizeof(tile));
     uint8_t *edge = tile + 4 * (10 * kHdTileSize + 50);
@@ -1343,8 +1360,11 @@ static void TestShallowWater(void) {
   static const int ids[] = {730, 710, 751, 723, 899, 2970, 2953, 3085, 3070,
                             695, 718, 767, 777, 787, 806, 807, 928, 725, 742, 749, 794, 1933, 3041,
                             265, 1359, 1873, 1764, 1834, 1916,
-                            1346, 1934, 2486, 384, 916, 919, 195, 536, 569, 2494, 3039, 1311, 1696, 1835, 21764, 1927, 1338, 1363, 1297, 1098, 981, 1097, 1238, 1246, 1250, 877, 989, 2470};
-  for (int i = 0; i < 57; i++) {
+                            1346, 1934, 2486, 384, 916, 919, 195, 536, 569, 2494, 3039, 1311, 1696, 1835, 21764, 1927, 1338, 1363, 1297, 1098, 981, 1097, 1238, 1246, 1250, 877, 989, 2470,
+                            233, 826, 868, 874, 883, 912, 1065, 1482, 1526, 2421, 2797,
+                            1571, 1604, 1639, 199, 485, 599, 1921, 24874,
+                            34, 338, 555, 632, 663, 943, 1077, 1459, 1580, 1849, 2406};
+  for (int i = 0; i < 87; i++) {
     for (int p = 0; p < kHdTileSize * kHdTileSize; p++)
       memcpy(tile + 4 * p, (uint8_t[]){35, 80, 130, 255}, 4);
     HdTile_BalanceGround(tile, NULL, ids[i]);

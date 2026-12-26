@@ -227,7 +227,8 @@ bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
 int HdTile_AreaAtTile(uint16_t cam_x, uint16_t cam_y, int tx, int ty);
 
 // In the desert (areas 0x30, 0x31, 0x38, 0x39) returns the slot with orange
-// sand for a block that shows dry grass elsewhere. Otherwise returns `slot`.
+// sand for a block that shows dry grass elsewhere. In areas 0x16 and 0x27
+// returns the olive version of the red sanctuary trees. Otherwise returns `slot`.
 uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
                               uint16_t slot);
 
