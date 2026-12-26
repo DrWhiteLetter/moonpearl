@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 import json
+import math
 from pathlib import Path
 import struct
 import sys
@@ -27,7 +28,11 @@ REQUIRED_TILE_SIZE = 64
 REQUIRED_SUBTILE_SIZE = 32
 HARD_MAX_ATLAS_DIMENSION = 4096
 HARD_MAX_DECODED_BYTES = 64 * 1024 * 1024  # 64 MiB safety ceiling
-HARD_MAX_TERRAIN_TILES = 3072  # kHdTileMaxEntries in hd_tile_layer.h
+HARD_MAX_TERRAIN_TILES = 3072  # per group; kHdTileMaxEntries in hd_tile_layer.h
+ATLAS_STRIDE = 66  # kHdTileAtlasStride: tile plus gutter
+# The game keeps one group of tiles loaded at a time (HdTile_GroupOfScene), so
+# the byte and entry limits apply to each group.
+TILE_GROUPS = ("light", "dark")
 
 DEFAULT_MAX_SEAM_DELTA = 12.0
 DEFAULT_MAX_HALO_PIXELS = 0
@@ -44,7 +49,9 @@ class ValidationResult:
     hud_sheet_count: int = 0
     terrain_tile_count: int = 0
     sprite_sheet_count: int = 0
-    total_decoded_bytes: int = 0
+    total_decoded_bytes: int = 0  # HUD, sprites and the largest tile group
+    group_tiles: dict[str, int] = field(default_factory=dict)
+    group_atlas_bytes: dict[str, int] = field(default_factory=dict)
     max_total_decoded_bytes: int = 0
     errors: list[str] = field(default_factory=list)
     seam_metrics: dict[str, dict[str, float]] = field(default_factory=dict)
@@ -59,6 +66,8 @@ class ValidationResult:
             "terrain_tile_count": self.terrain_tile_count,
             "sprite_sheet_count": self.sprite_sheet_count,
             "total_decoded_bytes": self.total_decoded_bytes,
+            "group_tiles": self.group_tiles,
+            "group_atlas_bytes": self.group_atlas_bytes,
             "max_total_decoded_bytes": self.max_total_decoded_bytes,
             "errors": self.errors,
             "seam_metrics": self.seam_metrics,
@@ -247,6 +256,19 @@ def count_non_opaque_pixels(w: int, h: int, pix: bytearray) -> int:
     return count
 
 
+def tile_group(entry: object) -> str:
+    dark = isinstance(entry, dict) and entry.get("scene_group") == "overworld_darkworld"
+    return "dark" if dark else "light"
+
+
+def atlas_size(slots: int, max_dim: int) -> tuple[int, int]:
+    """Same layout as HdTile_ComputeAtlasDims."""
+    if slots <= 0:
+        return 0, 0
+    cols = min(math.ceil(math.sqrt(slots)), max(1, max_dim // ATLAS_STRIDE))
+    return cols * ATLAS_STRIDE, -(-slots // cols) * ATLAS_STRIDE
+
+
 def validate_pack(
     pack_dir: Path | str,
     max_seam_delta: float = DEFAULT_MAX_SEAM_DELTA,
@@ -317,10 +339,14 @@ def validate_pack(
     if not isinstance(terrain_tiles, list):
         result.errors.append("terrain_tiles must be a JSON array")
         terrain_tiles = []
-    if len(terrain_tiles) > HARD_MAX_TERRAIN_TILES:
-        result.errors.append(
-            f"{len(terrain_tiles)} terrain_tiles exceed the limit of {HARD_MAX_TERRAIN_TILES}"
-        )
+    result.group_tiles = {g: 0 for g in TILE_GROUPS}
+    for entry in terrain_tiles:
+        result.group_tiles[tile_group(entry)] += 1
+    for group, count in result.group_tiles.items():
+        if count > HARD_MAX_TERRAIN_TILES:
+            result.errors.append(
+                f"{count} terrain_tiles of group {group} exceed the limit of {HARD_MAX_TERRAIN_TILES}"
+            )
     if not isinstance(sprites, list):
         result.errors.append("sprites must be a JSON array")
         sprites = []
@@ -330,6 +356,8 @@ def validate_pack(
 
     seen_ids: set[str] = set()
     total_bytes = 0
+    group_bytes = {g: 0 for g in TILE_GROUPS}
+    group_slots = {g: 0 for g in TILE_GROUPS}
 
     # 2. Validate HUD sheets
     for idx, entry in enumerate(hud_sheets):
@@ -516,7 +544,8 @@ def validate_pack(
                     f"{ctx} ({entry_id}): dimensions {w}x{h} exceed max_atlas_dimension {max_atlas_dim} ({frel})"
                 )
 
-            total_bytes += w * h * 4
+            group_bytes[tile_group(entry)] += w * h * 4
+            group_slots[tile_group(entry)] += 1
 
             if alpha_cutout:
                 metrics = measure_alpha_halo(w, h, pix)
@@ -646,11 +675,26 @@ def validate_pack(
                     f"{ctx} ({entry_id}): alpha_cutout sprite sheet must contain both transparent and opaque pixels"
                 )
 
-    result.total_decoded_bytes = total_bytes
-    if total_bytes > max_decoded_bytes:
-        result.errors.append(
-            f"total decoded RGBA bytes {total_bytes} exceed max_total_decoded_bytes {max_decoded_bytes}"
-        )
+    # HUD and sprite sheets stay loaded next to either group.
+    result.total_decoded_bytes = total_bytes + max(group_bytes.values())
+    for group in TILE_GROUPS:
+        group_total = total_bytes + group_bytes[group]
+        if group_total > max_decoded_bytes:
+            result.errors.append(
+                f"decoded RGBA bytes {group_total} with group {group} exceed "
+                f"max_total_decoded_bytes {max_decoded_bytes}"
+            )
+        atlas_w, atlas_h = atlas_size(group_slots[group], max_atlas_dim)
+        result.group_atlas_bytes[group] = atlas_w * atlas_h * 4
+        if atlas_w > max_atlas_dim or atlas_h > max_atlas_dim:
+            result.errors.append(
+                f"atlas {atlas_w}x{atlas_h} of group {group} exceeds max_atlas_dimension {max_atlas_dim}"
+            )
+        if result.group_atlas_bytes[group] > max_decoded_bytes:
+            result.errors.append(
+                f"atlas bytes {result.group_atlas_bytes[group]} of group {group} exceed "
+                f"max_total_decoded_bytes {max_decoded_bytes}"
+            )
 
     result.ok = len(result.errors) == 0
     return result
@@ -697,6 +741,11 @@ def main(argv: list[str] | None = None) -> int:
         f"sprites={res.sprite_sheet_count} "
         f"decoded_bytes={res.total_decoded_bytes}/{res.max_total_decoded_bytes}"
     )
+    for group, count in res.group_tiles.items():
+        print(
+            f"  group[{group}]: tiles={count}/{HARD_MAX_TERRAIN_TILES} "
+            f"atlas_bytes={res.group_atlas_bytes.get(group, 0)}/{res.max_total_decoded_bytes}"
+        )
     for asset_id, m in sorted(res.alpha_metrics.items()):
         print(
             f"  alpha[{asset_id}]: halo_pixels={m['halo_pixels']} "

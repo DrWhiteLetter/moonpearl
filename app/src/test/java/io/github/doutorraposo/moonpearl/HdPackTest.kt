@@ -139,7 +139,7 @@ class HdPackTest {
         assertNotNull(torch)
         assertEquals("torch", torch!!.animKind)
         assertEquals(3, torch.frames.size)
-        assertEquals(listOf("ow_grass"), pack.terrainByMap16Id(52).map { it.id })
+        assertEquals(listOf("ow_grass", "dw_m16_0052"), pack.terrainByMap16Id(52).map { it.id })
         assertTrue(pack.totalDecodedBytes in 1..pack.maxTotalDecodedBytes)
     }
 
@@ -333,6 +333,37 @@ class HdPackTest {
         val res = HdPack.load(source)
         assertTrue(res is HdPack.Resolution.Fallback)
         assertTrue((res as HdPack.Resolution.Fallback).reason.contains("max_total_decoded_bytes"))
+    }
+
+    @Test
+    fun decodedBytesBudgetAppliesPerTileGroup() {
+        val darkTile = """,
+            {
+              "id": "dw_grass",
+              "file": "tiles/dw_grass.png",
+              "scene_group": "overworld_darkworld",
+              "map16_ids": [52],
+              "map8_words": ["0x08aa", "0x08aa", "0x08aa", "0x08aa"],
+              "repeatable": true,
+              "alpha_cutout": false
+            }"""
+        // HUD sheet plus one tile: each world has one, and only one is loaded at a time.
+        val budget = 128L * 128L * 4L + 64L * 64L * 4L
+        fun load(max: Long) = HdPack.load(
+            memorySource(
+                mapOf(
+                    "manifest.json" to
+                        validManifestJson(maxTotalDecodedBytes = max, extraTerrain = darkTile).toByteArray(),
+                    "hud/hud_items.png" to pngHeader(128, 128),
+                    "tiles/ow_grass.png" to pngHeader(64, 64),
+                    "tiles/dw_grass.png" to pngHeader(64, 64),
+                ),
+            ),
+        )
+        val res = load(budget)
+        assertTrue("Expected Ready, got $res", res is HdPack.Resolution.Ready)
+        assertEquals(budget, (res as HdPack.Resolution.Ready).pack.totalDecodedBytes)
+        assertTrue(load(budget - 1) is HdPack.Resolution.Fallback)
     }
 
     @Test

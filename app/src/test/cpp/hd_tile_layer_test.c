@@ -7,13 +7,16 @@
 //     app/src/main/cpp/hd_tile_layer.c app/src/test/cpp/hd_tile_layer_test.c -lm \
 //     -o /tmp/hd_tile_layer_test && /tmp/hd_tile_layer_test
 
+#define _POSIX_C_SOURCE 200809L  // nanosleep
 #include "hd_tile_layer.h"
 
 #include <assert.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static void AssertNear(float actual, float expected, float eps, const char *label) {
   if (fabsf(actual - expected) > eps) {
@@ -43,15 +46,6 @@ static void TestLoadBundledManifestAndLookups(void) {
     assert(ok);
   }
   assert(reg.entry_count > 0);
-  // Match the renderer's atlas layout, including animation frames and gutters.
-  const int slots = HdTile_TotalAtlasSlots(&reg);
-  int cols, rows, width, height;
-  HdTile_ComputeAtlasDims(slots, kHdTileSize, kHdTileAtlasGutter, reg.max_atlas_dim,
-                          &cols, &rows, &width, &height);
-  assert(cols * rows >= slots);
-  assert(width <= reg.max_atlas_dim && height <= reg.max_atlas_dim);
-  assert((size_t)width * (size_t)height * 4 <= reg.max_decoded_bytes);
-
   for (int id = 929; id <= 932; id++) {
     uint16_t slot = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, id);
     assert(slot && strncmp(reg.entries[slot - 1].id, "ow_bank_canopy_", 15) == 0);
@@ -170,7 +164,11 @@ static void TestLoadBundledManifestAndLookups(void) {
   assert(s_bush > 0 && strcmp(reg.entries[s_bush - 1].id, "ow_bush") == 0);
   assert(s_dirt > 0 && strcmp(reg.entries[s_dirt - 1].id, "ow_dirt") == 0);
   assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 9999) == 0);
-  assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldDarkWorld, 52) == 0);
+  // The dark world has a tile of its own for the same block.
+  uint16_t dark = HdTile_LookupByMap16(&reg, kHdScene_OverworldDarkWorld, 52);
+  assert(dark != 0);
+  assert(dark != HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 52));
+  assert(strcmp(reg.entries[dark - 1].id, "dw_m16_0052") == 0);
   assert(HdTile_LookupByMap16(&reg, kHdScene_IndoorLinksHouse, 52) == 0);
   assert(HdTile_LookupByMap16(&reg, kHdScene_Dungeon, 52) == 0);
   // Full 0x104 room grid lookup (14x11 = 154 cells starting at map16_id 10000)
@@ -184,8 +182,10 @@ static void TestLoadBundledManifestAndLookups(void) {
                                    0x28aa, 0x08aa, 0x08aa, 0x08aa, NULL));  // wrong priority
 
   // Scene isolation on 2x2 word lookup.
-  assert(!HdTile_LookupByMap8Block(&reg, kHdScene_OverworldDarkWorld,
-                                   0x08aa, 0x08aa, 0x08aa, 0x08aa, NULL));
+  HdTileMatch dark_match;
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldDarkWorld,
+                                  0x08aa, 0x08aa, 0x08aa, 0x08aa, &dark_match));
+  assert(dark_match.slot == dark);
   assert(!HdTile_LookupByMap8Block(&reg, kHdScene_Dungeon,
                                    0x0d28, 0x4d28, 0x0d38, 0x4d38, NULL));
   assert(!HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
@@ -300,9 +300,15 @@ static void TestSceneClassification(void) {
   fs.overworld_screen = 0x40;
   fs.main_tile_theme = 0x21;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldDarkWorld);
-  fs.overworld_screen = 0x5b;
+  fs.overworld_screen = 0x5a;
   fs.main_tile_theme = 0x20;  // even if theme happens to differ
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldDarkWorld);
+  // Death Mountain and the pyramid pick their tiles per area (TestDarkVariants).
+  static const uint8_t own_layer[] = {0x43, 0x45, 0x47, 0x5b};
+  for (int i = 0; i < 4; i++) {
+    fs.overworld_screen = own_layer[i];
+    assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldDarkWorld);
+  }
 
   // Special Overworld area >= 0x80.
   fs.overworld_screen = 0x80;
@@ -456,7 +462,8 @@ static void TestDesertVariants(void) {
   // The trees are red at the sanctuary (0x13) and olive in 0x16 and 0x27.
   int olive = 0;
   for (int i = 0; i < reg.entry_count; i++)
-    if (reg.entries[i].map16_count && reg.entries[i].map16_ids[0] >= 24000) {
+    if (reg.entries[i].map16_count && reg.entries[i].map16_ids[0] >= 24000 &&
+        reg.entries[i].map16_ids[0] < 28000) {
       uint16_t base = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld,
                                            reg.entries[i].map16_ids[0] - 24000);
       assert(base);
@@ -475,6 +482,74 @@ static void TestDesertVariants(void) {
   uint16_t meadow_slot = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 1764);
   assert(HdTile_DesertVariant(&reg, 0x27, meadow_slot) == meadow_slot);
   HdTile_RegistryFree(&reg);
+}
+
+static void AddDarkTile(HdTileRegistry *reg, const char *id, uint16_t word,
+                        uint16_t map16, uint16_t second) {
+  HdTileEntry e;
+  memset(&e, 0, sizeof(e));
+  snprintf(e.id, sizeof(e.id), "%s", id);
+  snprintf(e.file, sizeof(e.file), "tiles/%s.png", id);
+  e.scene_group = kHdScene_OverworldDarkWorld;
+  e.map16_ids[0] = map16;
+  e.map16_ids[1] = second;
+  e.map16_count = second ? 2 : 1;
+  for (int i = 0; i < 4; i++) e.map8_words[i] = (uint16_t)(word + i);
+  assert(HdTile_RegistryAddTile(reg, &e));
+}
+
+static void TestDarkVariants(void) {
+  HdTileRegistry reg;
+  HdTile_RegistryInit(&reg);
+  AddDarkTile(&reg, "ground", 0x100, 52, 0);
+  AddDarkTile(&reg, "ground_mountain", 0x100, 28052, 0);
+  AddDarkTile(&reg, "tree", 0x110, 869, 0);
+  AddDarkTile(&reg, "tree_pyramid", 0x110, 32869, 0);
+  AddDarkTile(&reg, "tree_golden", 0x110, 36869, 0);
+  AddDarkTile(&reg, "boulder", 0x120, 545, 28545);  // only on the mountain
+  AddDarkTile(&reg, "event", 0x130, 31530, 0);      // no version elsewhere
+  AddDarkTile(&reg, "water", 0x1c0, 291, 0);        // moving, other sheet there
+  static const uint8_t mountain[] = {0x43, 0x44, 0x4b, 0x4c, 0x45, 0x46, 0x4d, 0x4e, 0x47};
+  for (int i = 0; i < 9; i++) {
+    static const uint16_t want[] = {0, 2, 2, 0, 0, 0, 6, 7, 0};
+    for (uint16_t slot = 0; slot < 9; slot++)
+      if (slot < 4 || slot > 5) assert(HdTile_DarkVariant(&reg, mountain[i], slot) == want[slot]);
+  }
+  static const uint8_t pyramid[] = {0x5b, 0x5c, 0x63, 0x64};
+  for (int i = 0; i < 4; i++) {
+    assert(HdTile_DarkVariant(&reg, pyramid[i], 1) == 1);
+    assert(HdTile_DarkVariant(&reg, pyramid[i], 3) == 4);
+    assert(HdTile_DarkVariant(&reg, pyramid[i], 7) == 0);
+    assert(HdTile_DarkVariant(&reg, pyramid[i], 8) == 8);
+  }
+  assert(HdTile_DarkVariant(&reg, 0x67, 3) == 5 && HdTile_DarkVariant(&reg, 0x67, 1) == 1);
+  assert(HdTile_DarkVariant(&reg, 0x58, 3) == 3 && HdTile_DarkVariant(&reg, 0x58, 1) == 1);
+  assert(HdTile_DarkVariant(&reg, 0x58, 7) == 0 && HdTile_DarkVariant(&reg, 0x58, 0) == 0);
+  HdTile_RegistryFree(&reg);
+
+  // In the pack every version belongs to a block that its map words find.
+  HdTile_RegistryInit(&reg);
+  assert(HdTile_RegistryLoadManifestFile(
+      &reg, "app/src/main/assets/hd-pack/manifest.json", NULL, 0));
+  for (int i = 0; i < reg.entry_count; i++) {
+    const HdTileEntry *e = &reg.entries[i];
+    if (e->scene_group != kHdScene_OverworldDarkWorld || !e->map16_count) continue;
+    int id = e->map16_ids[e->map16_count - 1];
+    if (id < 28000) continue;
+    const uint16_t *w = e->map8_words;
+    int area = id < 32000 ? 0x43 : id < 36000 ? 0x5b : 0x67;
+    HdTileMatch match;
+    assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldDarkWorld, w[0], w[1], w[2], w[3], &match));
+    assert(!match.flags && HdTile_DarkVariant(&reg, area, match.slot) == i + 1);
+    uint16_t elsewhere = HdTile_DarkVariant(&reg, 0x40, match.slot);
+    assert(!elsewhere || reg.entries[elsewhere - 1].map16_ids[0] < 28000);
+  }
+  HdTile_RegistryFree(&reg);
+
+  // The layer behind the ground is only added to the bare backdrop.
+  assert(HdTile_SkipsBackdropMath(0x43, 5, 1u) && HdTile_SkipsBackdropMath(0x5b, 5, 1u));
+  assert(!HdTile_SkipsBackdropMath(0x43, 5, 0u) && !HdTile_SkipsBackdropMath(0x43, 1, 1u));
+  assert(!HdTile_SkipsBackdropMath(0x70, 5, 1u) && !HdTile_SkipsBackdropMath(0x67, 5, 1u));
 }
 
 static void TestWallEdges(void) {
@@ -1089,6 +1164,17 @@ static void TestNightRainColorMathAndSubscreen(void) {
     HdTile_SyncFrame(&fs);
     assert(!HdTile_FillsBackdrop(0x08ef));
   }
+  assert(HdTile_LayerHasTiles(kHdScene_OverworldDarkWorld, 1));
+  assert(!HdTile_LayerHasTiles(kHdScene_OverworldDarkWorld, 0));
+  assert(HdTile_LayerHasTiles(kHdScene_OverworldLightWorld, 0));
+  // Dark world tiles paint their own ground, too.
+  fs.overworld_screen = 0x58;
+  HdTile_SyncFrame(&fs);
+  assert(HdTile_FillsBackdrop(0x08ef));
+  // Their tiles are transparent where the layer behind has to show.
+  fs.overworld_screen = 0x5b;
+  HdTile_SyncFrame(&fs);
+  assert(HdTile_FillsBackdrop(0x08ef));
   fs.overworld_screen = 0x2c;
   fs.is_indoors = 1;
   fs.main_mod = 7;
@@ -1388,6 +1474,345 @@ static void TestShallowWater(void) {
   free(tile);
 }
 
+#define PACK "app/src/main/assets/hd-pack"
+
+// Each group has to fit on its own, including animation frames and gutters.
+static void TestGroupSplit(void) {
+  HdTileRegistry all, regs[kHdTileGroupCount];
+  HdTile_RegistryInit(&all);
+  for (int g = 0; g < kHdTileGroupCount; g++) HdTile_RegistryInit(&regs[g]);
+  assert(HdTile_RegistryLoadManifestFile(&all, PACK "/manifest.json", NULL, 0));
+  assert(HdTile_LoadManifestGroups(regs, PACK "/manifest.json", NULL, 0));
+  int seen = 0;
+  for (int g = 0; g < kHdTileGroupCount; g++) {
+    int cols, w, h;
+    assert(regs[g].entry_count == all.group_count[g] && regs[g].entry_count > 0);
+    assert(regs[g].entry_count == regs[g].group_count[g]);
+    assert(HdTile_AtlasLayout(&regs[g], 4096, &cols, &w, &h));
+    assert((size_t)w * (size_t)h * 4 <= regs[g].max_decoded_bytes);
+    assert(!HdTile_AtlasLayout(&regs[g], w - 1, &cols, &w, &h));
+    size_t budget = regs[g].max_decoded_bytes;
+    regs[g].max_decoded_bytes = (size_t)w * (size_t)h * 4 - 1;
+    assert(!HdTile_AtlasLayout(&regs[g], 4096, &cols, &w, &h));
+    regs[g].max_decoded_bytes = budget;
+    for (int i = 0; i < regs[g].entry_count; i++, seen++)
+      assert(HdTile_GroupOfScene(regs[g].entries[i].scene_group) == (HdTileGroup)g);
+  }
+  assert(seen == all.entry_count);
+  // The order within a group stays that of the manifest.
+  int next[kHdTileGroupCount] = {0};
+  for (int i = 0; i < all.entry_count; i++) {
+    int g = HdTile_GroupOfScene(all.entries[i].scene_group);
+    assert(strcmp(all.entries[i].id, regs[g].entries[next[g]++].id) == 0);
+  }
+  assert(HdTile_LookupByMap16(&regs[kHdTileGroup_Dark], kHdScene_OverworldDarkWorld, 52));
+  assert(!HdTile_LookupByMap16(&regs[kHdTileGroup_Dark], kHdScene_OverworldLightWorld, 52));
+  assert(!HdTile_LookupByMap16(&regs[kHdTileGroup_Light], kHdScene_OverworldDarkWorld, 52));
+  HdTile_RegistryFree(&all);
+  for (int g = 0; g < kHdTileGroupCount; g++) HdTile_RegistryFree(&regs[g]);
+
+  // An empty group has no atlas.
+  int cols, w, h;
+  HdTile_RegistryInit(&all);
+  assert(!HdTile_AtlasLayout(&all, 4096, &cols, &w, &h));
+}
+
+static HdTileGroup Wanted(int mod, int indoors, int screen, HdTileGroup current, bool hit) {
+  HdTileFrameState fs = {.main_mod = (uint8_t)mod, .is_indoors = (uint8_t)indoors,
+                         .overworld_screen = (uint16_t)screen, .main_tile_theme = 0x20};
+  return HdTile_WantedGroup(&fs, HdTile_ClassifyScene(&fs), current, hit);
+}
+
+static void TestWantedGroup(void) {
+  const HdTileGroup L = kHdTileGroup_Light, D = kHdTileGroup_Dark, N = kHdTileGroup_None;
+  for (int cur = N; cur <= D; cur++) {
+    assert(Wanted(9, 0, 0x2c, cur, false) == L);
+    assert(Wanted(9, 0, 0x58, cur, false) == D);
+    assert(Wanted(9, 0, 0x5b, cur, false) == D);  // pyramid
+    assert(Wanted(9, 0, 0x43, cur, false) == D);  // Death Mountain
+    // The way out of a building, before the first picture.
+    assert(Wanted(8, 0, 0x2c, cur, false) == L);
+    assert(Wanted(16, 0, 0x6c, cur, false) == D);
+    // Title, menus, special areas and rooms keep what is there.
+    const HdTileGroup keep = cur == N ? L : (HdTileGroup)cur;
+    assert(Wanted(0, 0, 0, cur, false) == keep);
+    assert(Wanted(14, 0, 0x58, cur, false) == keep);
+    assert(Wanted(9, 0, 0x80, cur, false) == keep);
+    assert(Wanted(7, 1, 0x58, cur, false) == keep);
+    assert(Wanted(7, 1, 0x2c, cur, false) == keep);
+    assert(Wanted(7, 1, 0x58, cur, true) == L);
+  }
+}
+
+static void TestSwitchSteps(void) {
+  const HdTileGroup L = kHdTileGroup_Light, D = kHdTileGroup_Dark, N = kHdTileGroup_None;
+  const HdTileDecodeState run = kHdDecode_Running, done = kHdDecode_Done;
+  HdTileSwitch s;
+  HdTile_SwitchInit(&s);
+  s.slices[L] = 2;
+  s.slices[D] = 1;
+  assert(HdTile_SwitchStep(&s, N, run) == kHdSwitchDo_Nothing);
+  assert(HdTile_SwitchStep(&s, L, run) == kHdSwitchDo_Start && s.target == L);
+  assert(HdTile_SwitchStep(&s, L, run) == kHdSwitchDo_Nothing);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Release && s.resident == N);
+  assert(HdTile_SwitchStep(&s, N, done) == kHdSwitchDo_Alloc);  // no wish: finish
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Upload && s.slice == 0);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Upload && s.slice == 1);
+  assert(s.resident == N);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Activate && s.resident == L);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Nothing);
+
+  // Turning back while decoding keeps the old atlas.
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Start && s.resident == L);
+  assert(HdTile_SwitchStep(&s, L, run) == kHdSwitchDo_Abort && s.resident == L);
+  // A new decoder has to wait for the old one.
+  assert(HdTile_SwitchStep(&s, D, run) == kHdSwitchDo_Nothing);
+  assert(HdTile_SwitchStep(&s, D, kHdDecode_Failed) == kHdSwitchDo_Discard);
+  assert(s.failed == 0);
+  assert(HdTile_SwitchStep(&s, D, run) == kHdSwitchDo_Start);
+  // Turning back while uploading drops the partial atlas.
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Release);
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Alloc);
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Upload);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Abort && s.resident == N);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Discard);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Start);
+
+  // A group that failed is not tried again and does not disturb the other one.
+  assert(HdTile_SwitchStep(&s, L, kHdDecode_Failed) == kHdSwitchDo_Discard);
+  assert(s.failed == 1u << L);
+  assert(HdTile_SwitchStep(&s, L, done) == kHdSwitchDo_Nothing);
+  assert(HdTile_SwitchStep(&s, D, run) == kHdSwitchDo_Start);
+  assert(HdTile_SwitchStep(&s, L, run) == kHdSwitchDo_Nothing && s.target == D);
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Release);
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Alloc);
+  HdTile_SwitchFail(&s);
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Discard);
+  assert(HdTile_SwitchStep(&s, D, done) == kHdSwitchDo_Nothing && s.resident == N);
+}
+
+// The real loader with a stand-in for the GPU. Every PNG is filled with a
+// colour made from its path.
+static atomic_bool g_gate_closed, g_dark_broken;
+static atomic_int g_images, g_slow_us;
+static struct {
+  uint8_t *rgba;
+  int cols, w, h, entries, rows, allocs;
+  bool out_of_memory;
+} g_gpu;
+
+static void SleepUs(int us) {
+  struct timespec ts = {0, us * 1000L};
+  nanosleep(&ts, NULL);
+}
+
+static uint32_t PathColour(const char *path) {
+  uint32_t h = 2166136261u;
+  for (; *path; path++) h = (h ^ (uint8_t)*path) * 16777619u;
+  return h | 0xff000000u;
+}
+
+static uint8_t *FakeImage(const char *path, int *w, int *h) {
+  while (atomic_load(&g_gate_closed)) SleepUs(50);
+  if (atomic_load(&g_slow_us)) SleepUs(atomic_load(&g_slow_us));
+  atomic_fetch_add(&g_images, 1);
+  if (atomic_load(&g_dark_broken) && strstr(path, "darkworld")) return NULL;
+  *w = *h = kHdTileSize;
+  uint32_t *px = (uint32_t *)malloc(kHdTileSize * kHdTileSize * 4);
+  for (int i = 0; i < kHdTileSize * kHdTileSize; i++) px[i] = PathColour(path);
+  return (uint8_t *)px;
+}
+
+static void FakeRelease(void) {
+  free(g_gpu.rgba);
+  g_gpu.rgba = NULL;
+}
+
+static bool FakeAlloc(int cols, int w, int h, const uint8_t *meta, int entries) {
+  assert(!g_gpu.rgba);  // never two atlases
+  assert(meta && (size_t)w * (size_t)h * 4 <= 48u << 20);
+  g_gpu.allocs++;
+  if (g_gpu.out_of_memory) return false;
+  g_gpu.rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
+  g_gpu.cols = cols;
+  g_gpu.w = w;
+  g_gpu.h = h;
+  g_gpu.entries = entries;
+  g_gpu.rows = 0;
+  return true;
+}
+
+static void FakeUpload(int w, int y, int rows, const uint8_t *rgba) {
+  assert(g_gpu.rgba && w == g_gpu.w && y == g_gpu.rows && rows > 0 && y + rows <= g_gpu.h);
+  assert((size_t)w * (size_t)rows * 4 <= 2u << 20);
+  memcpy(g_gpu.rgba + (size_t)y * (size_t)w * 4, rgba, (size_t)w * (size_t)rows * 4);
+  g_gpu.rows += rows;
+}
+
+static const HdTileAtlasOps kFakeOps = {FakeRelease, FakeAlloc, FakeUpload};
+
+static uint16_t *g_vram;
+
+// One frame. Checks that a lookup only returns slots of the bound atlas.
+static bool Frame(const HdTileRegistry *regs, int mod, int screen, int room) {
+  HdTileFrameState fs = {.main_mod = (uint8_t)mod, .is_indoors = mod == 7, .inidisp = 15,
+                         .overworld_screen = (uint16_t)screen, .main_tile_theme = 0x20,
+                         .dungeon_room = (uint16_t)room, .snes_w = 256, .snes_h = 224};
+  HdTile_SyncFrame(&fs);
+  HdTileMatch m = {0};
+  if (!HdTile_IsActive() ||
+      !HdTile_LookupActiveCell(g_vram, 0, false, false, 0, 0, g_vram[0], &m)) return false;
+  HdTileGroup group = HdTile_ResidentGroup();
+  assert(group == HdTile_GroupOfScene(HdTile_ClassifyScene(&fs)));
+  assert(g_gpu.rgba && g_gpu.rows == g_gpu.h && g_gpu.entries == regs[group].entry_count);
+  assert(m.slot > 0 && m.slot <= g_gpu.entries);
+  if (group == kHdTileGroup_Dark) {
+    const HdTileEntry *e = &regs[group].entries[m.slot - 1];
+    char path[kHdTileMaxPathLen + 64];
+    snprintf(path, sizeof(path), PACK "/%s", e->frame_files[0]);
+    int base = 0;
+    for (int i = 0; i < m.slot - 1; i++) base += regs[group].entries[i].frame_count;
+    uint32_t px;
+    memcpy(&px, g_gpu.rgba + 4 * ((size_t)(base / g_gpu.cols * 66 + 33) * (size_t)g_gpu.w +
+                                  (size_t)(base % g_gpu.cols * 66 + 33)), 4);
+    assert(px == PathColour(path));
+  }
+  return true;
+}
+
+static void RunUntil(const HdTileRegistry *regs, int mod, int screen, int room, HdTileGroup group) {
+  for (int i = 0; i < 60000 && HdTile_ResidentGroup() != group; i++) {
+    Frame(regs, mod, screen, room);
+    SleepUs(200);
+  }
+  assert(HdTile_ResidentGroup() == group);
+}
+
+static void PutBlock(const uint16_t words[4]) {
+  g_vram[0] = words[0];
+  g_vram[1] = words[1];
+  g_vram[32] = words[2];
+  g_vram[33] = words[3];
+}
+
+static void TestGroupLoading(void) {
+  HdTileRegistry regs[kHdTileGroupCount];
+  for (int g = 0; g < kHdTileGroupCount; g++) HdTile_RegistryInit(&regs[g]);
+  assert(HdTile_LoadManifestGroups(regs, PACK "/manifest.json", NULL, 0));
+  g_vram = (uint16_t *)calloc(0x8000, sizeof(uint16_t));
+  const uint16_t grass[4] = {0x08aa, 0x08aa, 0x08aa, 0x08aa};
+  const uint16_t torch[4] = {0x0dc0, 0x4dc0, 0x0dc1, 0x4dc1};
+  HdTileMatch m;
+  assert(HdTile_LookupByMap8Block(&regs[0], kHdScene_OverworldLightWorld, grass[0], grass[1], grass[2], grass[3], &m));
+  assert(HdTile_LookupByMap8Block(&regs[1], kHdScene_OverworldDarkWorld, grass[0], grass[1], grass[2], grass[3], &m));
+  PutBlock(grass);
+
+  // Loading a game in the dark world interrupts the light tiles of the title.
+  atomic_store(&g_gate_closed, true);
+  assert(HdTile_GroupsInit(PACK, 4096, FakeImage, &kFakeOps));
+  assert(!Frame(regs, 0, 0, 0));
+  assert(!Frame(regs, 9, 0x58, 0));
+  atomic_store(&g_gate_closed, false);
+  RunUntil(regs, 9, 0x58, 0, kHdTileGroup_Dark);
+  assert(g_gpu.allocs == 1);
+  assert(Frame(regs, 9, 0x58, 0));
+
+  // Magic mirror back and forth: stock graphics, then the old atlas at once.
+  atomic_store(&g_gate_closed, true);
+  for (int i = 0; i < 5; i++) assert(!Frame(regs, 9, 0x18, 0));
+  assert(HdTile_ResidentGroup() == kHdTileGroup_Dark);
+  assert(Frame(regs, 9, 0x58, 0));
+  assert(g_gpu.allocs == 1);
+  atomic_store(&g_gate_closed, false);
+  RunUntil(regs, 9, 0x18, 0, kHdTileGroup_Light);
+  assert(Frame(regs, 9, 0x18, 0) && g_gpu.allocs == 2);
+
+  // A cave of the dark world keeps the dark tiles until it shows a torch.
+  RunUntil(regs, 9, 0x58, 0, kHdTileGroup_Dark);
+  int images = atomic_load(&g_images);
+  for (int i = 0; i < 50; i++) assert(!Frame(regs, 7, 0x58, 0x11a));
+  assert(HdTile_IsActive());
+  assert(HdTile_GetLinePixelForScreen(false, 0) == 0);
+  assert(images == atomic_load(&g_images) && Frame(regs, 9, 0x58, 0));
+  PutBlock(torch);
+  assert(!Frame(regs, 7, 0x58, 0x11a));
+  assert(!HdTile_IsActive());
+  RunUntil(regs, 7, 0x58, 0x11a, kHdTileGroup_Light);
+  assert(Frame(regs, 7, 0x58, 0x11a));
+  PutBlock(grass);
+
+  // Switched off: nothing is loaded.
+  HdTile_SetEnabled(false);
+  images = atomic_load(&g_images);
+  for (int i = 0; i < 20; i++) assert(!Frame(regs, 9, 0x58, 0));
+  assert(images == atomic_load(&g_images));
+  HdTile_SetEnabled(true);
+
+  // Random walk between the worlds with a decoder of varying speed.
+  uint32_t rnd = 1;
+  int drawn = 0;
+  for (int i = 0; i < 400; i++) {
+    rnd = rnd * 1103515245u + 12345u;
+    uint32_t r = rnd >> 16;
+    int frames = r & 0x400 ? 120 : (int)(r % 40);
+    for (int k = 0; k < frames; k++) {
+      switch ((r >> 6) & 3) {
+        case 0: drawn += Frame(regs, 9, 0x18, 0); break;
+        case 1: drawn += Frame(regs, 9, 0x58, 0); break;
+        case 2: drawn += Frame(regs, 7, 0x58, 0x11a); break;
+        case 3: drawn += Frame(regs, 14, 0x58, 0); break;
+      }
+      if (k % 4 == 0) SleepUs(100);
+    }
+    if (i % 97 == 96) assert(HdTile_GroupsInit(PACK, 4096, FakeImage, &kFakeOps));
+  }
+  assert(drawn > 0);
+
+  // The renderer goes away while a tile is being decoded.
+  atomic_store(&g_slow_us, 500);
+  assert(HdTile_GroupsInit(PACK, 4096, FakeImage, &kFakeOps));
+  for (int i = 0; i < 5; i++) Frame(regs, 9, 0x58, 0);
+  images = atomic_load(&g_images);
+  HdTile_GroupsDestroy();
+  assert(atomic_load(&g_images) <= images + 2 && !g_gpu.rgba);
+  assert(!Frame(regs, 9, 0x58, 0) && HdTile_ResidentGroup() == kHdTileGroup_None);
+  atomic_store(&g_slow_us, 0);
+
+  // A broken file only costs its own group, and is not read again and again.
+  atomic_store(&g_dark_broken, true);
+  assert(HdTile_GroupsInit(PACK, 4096, FakeImage, &kFakeOps));
+  RunUntil(regs, 9, 0x18, 0, kHdTileGroup_Light);
+  for (int i = 0; i < 200; i++) {
+    assert(!Frame(regs, 9, 0x58, 0));
+    SleepUs(200);
+  }
+  images = atomic_load(&g_images);
+  for (int i = 0; i < 20; i++) assert(!Frame(regs, 9, 0x58, 0));
+  assert(images == atomic_load(&g_images));
+  assert(Frame(regs, 9, 0x18, 0));
+  atomic_store(&g_dark_broken, false);
+
+  // No memory on the GPU: stock graphics.
+  assert(HdTile_GroupsInit(PACK, 4096, FakeImage, &kFakeOps));
+  g_gpu.out_of_memory = true;
+  g_gpu.allocs = 0;
+  for (int i = 0; i < 60000 && !g_gpu.allocs; i++) {
+    assert(!Frame(regs, 9, 0x18, 0));
+    SleepUs(200);
+  }
+  for (int i = 0; i < 50; i++) assert(!Frame(regs, 9, 0x18, 0));
+  assert(g_gpu.allocs == 1);
+  g_gpu.out_of_memory = false;
+
+  // A small GPU or a missing pack never starts.
+  assert(!HdTile_GroupsInit(PACK, 1024, FakeImage, &kFakeOps));
+  assert(!HdTile_GroupsInit("no-such-pack", 4096, FakeImage, &kFakeOps));
+  assert(!Frame(regs, 9, 0x18, 0));
+  HdTile_GroupsDestroy();
+  for (int g = 0; g < kHdTileGroupCount; g++) HdTile_RegistryFree(&regs[g]);
+  free(g_vram);
+}
+
 static void TestPackLimits(void) {
   // An atlas or metadata row beyond the GPU limit keeps the stock graphics.
   assert(HdTile_FitsTextureLimit(2640, 2574, 1482, 4096));
@@ -1408,6 +1833,15 @@ static void TestPackLimits(void) {
     assert(HdTile_RegistryAddTile(&reg, &e) == (i < kHdTileMaxEntries));
   }
   assert(reg.entry_count == 3072);
+  // The other group has a limit of its own.
+  e.scene_group = kHdScene_OverworldDarkWorld;
+  for (int i = 0; i <= kHdTileMaxEntries; i++) {
+    snprintf(e.id, sizeof(e.id), "d%d", i);
+    e.map16_ids[0] = (uint16_t)i;
+    assert(HdTile_RegistryAddTile(&reg, &e) == (i < kHdTileMaxEntries));
+  }
+  assert(reg.entry_count == 6144 && reg.group_count[kHdTileGroup_Dark] == 3072);
+  assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldDarkWorld, 3071) == 6144);
   for (int i = 0; i < kHdTileMaxEntries; i += 511)
     assert(HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, i) == i + 1);
   uint16_t slot = 0;
@@ -1419,6 +1853,10 @@ static void TestPackLimits(void) {
 
 int main(void) {
   TestPackLimits();
+  TestGroupSplit();
+  TestWantedGroup();
+  TestSwitchSteps();
+  TestGroupLoading();
   TestCastleLayout();
   TestTerrainEdges();
   TestCrownSeam();
@@ -1429,6 +1867,7 @@ int main(void) {
   TestParapetEnds();
   TestAreaAtTile();
   TestDesertVariants();
+  TestDarkVariants();
   TestWallEdges();
   TestShallowWater();
   TestCliffContinuations();

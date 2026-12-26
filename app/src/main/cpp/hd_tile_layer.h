@@ -17,7 +17,7 @@ enum {
   kHdTileAtlasStride = kHdTileSize + kHdTileAtlasGutter * 2,  // 66
   kHdTileMaxAtlasDim = 4096,
   kHdTileMaxDecodedBytes = 64 * 1024 * 1024,
-  kHdTileMaxEntries = 3072,
+  kHdTileMaxEntries = 3072,  // per group
   kHdTileMaxMap16Ids = 8,
   kHdTileMaxAnimFrames = 8,
   kHdTileMaxAnimPeriod = 255,
@@ -52,6 +52,15 @@ typedef enum HdTileSceneGroup {
   kHdScene_Dungeon = 4,
   kHdScene_Other = 5,
 } HdTileSceneGroup;
+
+// Only one group of tiles is resident at a time. The byte and entry limits of
+// the manifest apply to each group.
+typedef enum HdTileGroup {
+  kHdTileGroup_None = -1,
+  kHdTileGroup_Light = 0,  // light world, indoors and everything else
+  kHdTileGroup_Dark = 1,   // overworld_darkworld
+  kHdTileGroupCount = 2,
+} HdTileGroup;
 
 typedef enum HdTileCompositeMode {
   kHdTileComposite_None = 0,
@@ -161,6 +170,7 @@ typedef struct HdTileRegistry {
   HdTileEntry *entries;
   int entry_count;
   int entry_cap;
+  int group_count[kHdTileGroupCount];
 
   HdTileMap16Slot *map16_table;
   int map16_cap;
@@ -174,6 +184,51 @@ typedef struct HdTileRegistry {
   // Fast 1024-bit per-scene filter indexed by (tile_word & 0x3ff).
   uint32_t tile_idx_filter[6][32];
 } HdTileRegistry;
+
+typedef enum HdTileDecodeState {
+  kHdDecode_Running = 0,
+  kHdDecode_Done = 1,
+  kHdDecode_Failed = 2,
+} HdTileDecodeState;
+
+typedef enum HdTileSwitchStage {
+  kHdSwitch_Idle = 0,
+  kHdSwitch_Decode,
+  kHdSwitch_Alloc,
+  kHdSwitch_Upload,
+  kHdSwitch_Cancel,
+} HdTileSwitchStage;
+
+// What the renderer has to do after a step.
+typedef enum HdTileSwitchAction {
+  kHdSwitchDo_Nothing = 0,
+  kHdSwitchDo_Start,     // decode `target` in the background
+  kHdSwitchDo_Abort,     // stop decoding, delete a partial atlas
+  kHdSwitchDo_Discard,   // the decoder has ended: free its memory
+  kHdSwitchDo_Release,   // delete the old atlas
+  kHdSwitchDo_Alloc,     // create the new atlas
+  kHdSwitchDo_Upload,    // upload slice `slice`
+  kHdSwitchDo_Activate,  // `resident` can be drawn from now on
+} HdTileSwitchAction;
+
+typedef struct HdTileSwitch {
+  HdTileSwitchStage stage;
+  HdTileGroup resident;  // group in the bound atlas
+  HdTileGroup target;    // group being loaded
+  uint8_t failed;        // bit per group that cannot be loaded
+  int slice;
+  int slices[kHdTileGroupCount];
+} HdTileSwitch;
+
+// Creates and fills the atlas on the GPU. `release` must accept a missing atlas.
+typedef struct HdTileAtlasOps {
+  void (*release)(void);
+  bool (*alloc)(int cols, int width, int height, const uint8_t *meta, int entries);
+  void (*upload)(int width, int y, int rows, const uint8_t *rgba);
+} HdTileAtlasOps;
+
+// Returns RGBA pixels from malloc, or NULL. Called on the decoder thread.
+typedef uint8_t *(*HdTileImageLoader)(const char *path, int *width, int *height);
 
 // Pure registry & lookup helpers (unit-testable with -DHD_TILE_NO_GL).
 void HdTile_RegistryInit(HdTileRegistry *reg);
@@ -190,7 +245,27 @@ bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_tex
 bool HdTile_RegistryLoadManifestFile(HdTileRegistry *reg, const char *path,
                                      char *err_buf, size_t err_size);
 
+// Splits the manifest: one registry with its own slot numbers per group.
+bool HdTile_LoadManifestGroups(HdTileRegistry regs[kHdTileGroupCount], const char *path,
+                               char *err_buf, size_t err_size);
+
 HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state);
+
+HdTileGroup HdTile_GroupOfScene(HdTileSceneGroup scene);
+// Group this frame needs. `current` is the loaded or loading group. Rooms keep
+// it unless `room_hit` says that they show a tile of the light group.
+HdTileGroup HdTile_WantedGroup(const HdTileFrameState *state, HdTileSceneGroup scene,
+                               HdTileGroup current, bool room_hit);
+// Atlas size of a registry. False if it is empty or exceeds a limit.
+bool HdTile_AtlasLayout(const HdTileRegistry *reg, int gl_max_texture_size,
+                        int *out_cols, int *out_w, int *out_h);
+
+void HdTile_SwitchInit(HdTileSwitch *s);
+// Advances by one frame. `decode` only matters after kHdSwitchDo_Start.
+HdTileSwitchAction HdTile_SwitchStep(HdTileSwitch *s, HdTileGroup wanted,
+                                     HdTileDecodeState decode);
+// Gives up `target` after a failed kHdSwitchDo_Alloc.
+void HdTile_SwitchFail(HdTileSwitch *s);
 
 // Lighting & shader composition helpers (unit-testable with -DHD_TILE_NO_GL).
 HdTileCompositeMode HdTile_SelectCompositeMode(bool is_diorama_shader,
@@ -231,6 +306,15 @@ int HdTile_AreaAtTile(uint16_t cam_x, uint16_t cam_y, int tx, int ty);
 // returns the olive version of the red sanctuary trees. Otherwise returns `slot`.
 uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
                               uint16_t slot);
+
+// Dark world counterpart: the slot for `area` (0x40-0x7f), or 0 to keep the
+// original graphics. Death Mountain only shows tiles listed for it (its moving
+// tiles use another sheet); other areas fall back to `slot`.
+uint16_t HdTile_DarkVariant(const HdTileRegistry *reg, int area, uint16_t slot);
+
+// Dark Death Mountain and the pyramid add a layer (lava, sky, meadow) to the
+// backdrop only. An HD tile that fills the backdrop must not receive it.
+bool HdTile_SkipsBackdropMath(int overworld_screen, uint8_t main_layer, uint32_t main_prov);
 
 // Resolves the 2x2 cell containing tilemap position (tx, ty) in VRAM.
 // Enforces even-aligned Map16 grid for Overworld Light World; allows arbitrary
@@ -284,6 +368,9 @@ bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
                              bool wider, bool higher,
                              int tx, int ty, uint16_t tile_word,
                              HdTileMatch *out_match);
+// False for a layer that never shows map tiles in `scene` (0 = BG1, 1 = BG2).
+bool HdTile_LayerHasTiles(HdTileSceneGroup scene, uint8_t layer);
+
 bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
                                      bool wider, bool higher,
                                      int tx, int ty, uint16_t tile_word,
@@ -301,6 +388,13 @@ void HdTile_ApplyLineMathPixel(int buf_x, uint8_t main_layer,
                                bool subtract_color, bool half_applied,
                                uint16_t main_bgr555, uint16_t operand_bgr555);
 void HdTile_CommitLine(int line, int snes_w, int extra_lr);
+
+// Group loader behind HdTile_GlInit. `root` must outlive it. HdTile_SyncFrame
+// drives it and calls `ops`; nothing is loaded before the first frame.
+bool HdTile_GroupsInit(const char *root, int gl_max_texture_size,
+                       HdTileImageLoader loader, const HdTileAtlasOps *ops);
+void HdTile_GroupsDestroy(void);
+HdTileGroup HdTile_ResidentGroup(void);
 
 // OpenGL ES renderer hooks called from glsl_shader.c / opengl.c.
 void HdTile_GlInit(bool opengl_es);

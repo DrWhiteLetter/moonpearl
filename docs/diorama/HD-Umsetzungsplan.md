@@ -94,7 +94,7 @@ Das gebündelte technische Pilot-Paket liegt unter [`app/src/main/assets/hd-pack
 - **`manifest.json`** (`schema_version: 1`, `pack_id`, `scale: 4`, `tile_size: 64`, `subtile_size: 32`, `max_atlas_dimension`, `max_total_decoded_bytes`):
   - **`hud_sheets`**: Liste von RGBA-PNG-Sprite-/HUD-Bögen mit `id`, `file`, `scene_group`, `cell_width`, `cell_height`, `columns`, `rows`, `alpha_cutout` (Pilot: `hud/hud_items.png`, `384×384`, 6×6 Zellen à `64×64`).
   - **`terrain_tiles`**: Liste von `64×64`-RGBA-PNG-Kacheln mit `id`, `file`, `scene_group`, `map16_ids`, `map8_words`, `repeatable`, `alpha_cutout` (Pilot: 15 Oberwelt-Gras-/Weg-/Busch-Kacheln unter `tiles/overworld/` sowie 3 Start-Haus-Boden-/Wand-Kacheln `in_wood_floor`, `in_wall_top`, `in_wall_bot` unter `tiles/indoor/`).
-- **Grenzen des Pakets:** `max_total_decoded_bytes` steht auf 48 MiB (App und Validator erlauben höchstens 64 MiB), dazu höchstens 3.072 Kacheleinträge (`kHdTileMaxEntries`). Das reicht für die ganze Lichtwelt, für eine zusätzliche Dunkelwelt nicht. Übersteigt der Kachelatlas `GL_MAX_TEXTURE_SIZE` des Geräts, zeigt die App die Originalgrafik.
+- **Grenzen des Pakets:** `max_total_decoded_bytes` steht auf 48 MiB (App und Validator erlauben höchstens 64 MiB), dazu höchstens 3.072 Kacheleinträge (`kHdTileMaxEntries`). Beide Grenzen gelten je Gruppe: Lichtwelt mit Innenräumen und Dunkelwelt. Es liegt immer nur eine Gruppe im Speicher; die andere wird beim Weltwechsel im Hintergrund geladen, solange zeigt die App die Originalgrafik. Übersteigt der Kachelatlas `GL_MAX_TEXTURE_SIZE` des Geräts, zeigt die App die Originalgrafik.
 - **Automatisierter Paket-Validator (Python-Standardbibliothek, ohne `pip`-Abhängigkeiten):**
   ```bash
   cd moonpearl

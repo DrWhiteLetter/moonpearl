@@ -25,6 +25,7 @@ object HdPack {
     const val MAX_ANIM_FRAMES = 8
     const val MAX_ANIM_PERIOD = 255
     val VALID_ANIM_KINDS = setOf("none", "water", "flower", "torch")
+    private const val DARK_SCENE_GROUP = "overworld_darkworld"
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 
     fun interface AssetSource {
@@ -82,6 +83,7 @@ object HdPack {
         val subtileSize: Int,
         val maxAtlasDimension: Int,
         val maxTotalDecodedBytes: Long,
+        /** HUD, sprites and the largest tile group: the game loads one group at a time. */
         val totalDecodedBytes: Long,
         val hudSheets: List<HudSheet>,
         val terrainTiles: List<TerrainTile>,
@@ -204,7 +206,11 @@ object HdPack {
         val hudSheets = ArrayList<HudSheet>(rawHudSheets.size)
         val terrainTiles = ArrayList<TerrainTile>(rawTerrainTiles.size)
         val sprites = ArrayList<SpriteSheet>(rawSprites.size)
-        var totalDecodedBytes = 0L
+        var sharedBytes = 0L
+        // Same groups as HdTile_GroupOfScene in hd_tile_layer.c: the dark world and all other tiles.
+        var lightBytes = 0L
+        var darkBytes = 0L
+        fun decodedBytes() = sharedBytes + maxOf(lightBytes, darkBytes)
 
         for ((idx, item) in rawHudSheets.withIndex()) {
             val obj = item as? Map<*, *>
@@ -254,10 +260,10 @@ object HdPack {
                 )
             }
 
-            totalDecodedBytes += png.width.toLong() * png.height.toLong() * 4L
-            if (totalDecodedBytes > maxDecodedBytes) {
+            sharedBytes += png.width.toLong() * png.height.toLong() * 4L
+            if (decodedBytes() > maxDecodedBytes) {
                 return Resolution.Fallback(
-                    "Decoded pack bytes $totalDecodedBytes exceed max_total_decoded_bytes $maxDecodedBytes",
+                    "Decoded pack bytes ${decodedBytes()} exceed max_total_decoded_bytes $maxDecodedBytes",
                 )
             }
 
@@ -368,10 +374,11 @@ object HdPack {
                     )
                 }
                 if (firstPng == null) firstPng = png
-                totalDecodedBytes += png.width.toLong() * png.height.toLong() * 4L
-                if (totalDecodedBytes > maxDecodedBytes) {
+                val bytes = png.width.toLong() * png.height.toLong() * 4L
+                if (sceneGroup == DARK_SCENE_GROUP) darkBytes += bytes else lightBytes += bytes
+                if (decodedBytes() > maxDecodedBytes) {
                     return Resolution.Fallback(
-                        "Decoded pack bytes $totalDecodedBytes exceed max_total_decoded_bytes $maxDecodedBytes",
+                        "Decoded pack bytes ${decodedBytes()} exceed max_total_decoded_bytes $maxDecodedBytes",
                     )
                 }
             }
@@ -442,10 +449,10 @@ object HdPack {
                     "Sprite sheet '$id' dimensions ${png.width}x${png.height} exceed max_atlas_dimension $maxAtlasDim",
                 )
             }
-            totalDecodedBytes += png.width.toLong() * png.height.toLong() * 4L
-            if (totalDecodedBytes > maxDecodedBytes) {
+            sharedBytes += png.width.toLong() * png.height.toLong() * 4L
+            if (decodedBytes() > maxDecodedBytes) {
                 return Resolution.Fallback(
-                    "Decoded pack bytes $totalDecodedBytes exceed max_total_decoded_bytes $maxDecodedBytes",
+                    "Decoded pack bytes ${decodedBytes()} exceed max_total_decoded_bytes $maxDecodedBytes",
                 )
             }
             sprites += SpriteSheet(
@@ -470,7 +477,7 @@ object HdPack {
                 subtileSize = subtileSize,
                 maxAtlasDimension = maxAtlasDim,
                 maxTotalDecodedBytes = maxDecodedBytes,
-                totalDecodedBytes = totalDecodedBytes,
+                totalDecodedBytes = decodedBytes(),
                 hudSheets = hudSheets,
                 terrainTiles = terrainTiles,
                 sprites = sprites,

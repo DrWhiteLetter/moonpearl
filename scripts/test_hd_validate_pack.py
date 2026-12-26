@@ -101,7 +101,7 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertTrue(res.ok, f"Bundled pilot pack failed: {res.errors}")
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
-        self.assertEqual(res.terrain_tile_count, 2265)
+        self.assertEqual(res.terrain_tile_count, 4354)
         self.assertEqual(res.sprite_sheet_count, 13)
         self.assertEqual(res.alpha_metrics["hud_items"]["halo_pixels"], 0)
         self.assertEqual(res.alpha_metrics["link_core"]["halo_pixels"], 0)
@@ -259,6 +259,48 @@ class TestHdValidatePack(unittest.TestCase):
             res = validator.validate_pack(root)
             self.assertFalse(res.ok)
             self.assertTrue(any("exceed the limit of" in e for e in res.errors))
+
+    def test_terrain_tile_limit_applies_per_group(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = build_valid_pack(root)
+            limit = validator.HARD_MAX_TERRAIN_TILES
+            dark = {"scene_group": "overworld_darkworld"}
+            for dark_count, fails in ((limit, False), (limit + 1, True)):
+                manifest["terrain_tiles"] = [None] * limit + [dark] * dark_count
+                (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                res = validator.validate_pack(root)
+                self.assertEqual(res.group_tiles, {"light": limit, "dark": dark_count})
+                self.assertEqual(any("exceed the limit of" in e for e in res.errors), fails)
+
+    def test_memory_budget_applies_per_group(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = build_valid_pack(root)
+            light = manifest["terrain_tiles"][0]
+            scenes = ["overworld_lightworld"] * 3 + ["dungeon"] + ["overworld_darkworld"] * 4
+            manifest["terrain_tiles"] = [
+                dict(light, id=f"tile_{i}", scene_group=scene) for i, scene in enumerate(scenes)
+            ]
+            tile = 64 * 64 * 4
+            # HUD plus the larger group, not the whole pack.
+            manifest["max_total_decoded_bytes"] = 5 * tile
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertTrue(res.ok, res.errors)
+            self.assertEqual(res.group_tiles, {"light": 4, "dark": 4})
+            self.assertEqual(res.total_decoded_bytes, 5 * tile)
+            self.assertEqual(res.group_atlas_bytes, {"light": 132 * 132 * 4, "dark": 132 * 132 * 4})
+            manifest["max_total_decoded_bytes"] = 5 * tile - 1
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            res = validator.validate_pack(root)
+            self.assertEqual(sum("max_total_decoded_bytes" in e for e in res.errors), 2)
+
+    def test_atlas_size_matches_renderer(self) -> None:
+        self.assertEqual(validator.atlas_size(0, 4096), (0, 0))
+        self.assertEqual(validator.atlas_size(1, 4096), (66, 66))
+        self.assertEqual(validator.atlas_size(2313, 4096), (3234, 3168))
+        self.assertEqual(validator.atlas_size(100, 66 * 4), (66 * 4, 66 * 25))
 
     def test_opaque_terrain_transparent_hole_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

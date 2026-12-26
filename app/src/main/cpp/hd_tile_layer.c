@@ -12,21 +12,24 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #ifndef HD_TILE_NO_GL
+#include <time.h>
 #include "third_party/gl_core/gl_core_3_1.h"
 #include "third_party/stb/stb_image.h"
+#endif
 #ifdef __ANDROID__
 #include <android/log.h>
 #define HD_TILE_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "moonpearl", __VA_ARGS__)
 #define HD_TILE_LOGW(...) __android_log_print(ANDROID_LOG_WARN, "moonpearl", __VA_ARGS__)
 #else
-#define HD_TILE_LOGI(...) fprintf(stderr, __VA_ARGS__)
-#define HD_TILE_LOGW(...) fprintf(stderr, __VA_ARGS__)
-#endif
+#define HD_TILE_LOGI(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
+#define HD_TILE_LOGW(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
 #endif
 
 // ---------------------------------------------------------------------------
@@ -172,6 +175,87 @@ HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
   return kHdScene_None;
 }
 
+HdTileGroup HdTile_GroupOfScene(HdTileSceneGroup scene) {
+  return scene == kHdScene_OverworldDarkWorld ? kHdTileGroup_Dark : kHdTileGroup_Light;
+}
+
+HdTileGroup HdTile_WantedGroup(const HdTileFrameState *state, HdTileSceneGroup scene,
+                               HdTileGroup current, bool room_hit) {
+  if (current == kHdTileGroup_None) current = kHdTileGroup_Light;
+  switch (scene) {
+    case kHdScene_OverworldLightWorld:
+    case kHdScene_IndoorLinksHouse: return kHdTileGroup_Light;
+    case kHdScene_OverworldDarkWorld: return kHdTileGroup_Dark;
+    // Caves and houses of the dark world keep its tiles for the way out.
+    case kHdScene_Dungeon: return room_hit ? kHdTileGroup_Light : current;
+    default: break;
+  }
+  // Start while the screen is still dark, and stay in areas without tiles.
+  // Screens from 0x80 belong to neither world.
+  if (state && !state->is_indoors && state->overworld_screen < 0x80) {
+    switch (state->main_mod) {
+      case 8: case 9: case 10: case 11: case 16:
+        return state->overworld_screen >= 0x40 ? kHdTileGroup_Dark : kHdTileGroup_Light;
+    }
+  }
+  return current;
+}
+
+void HdTile_SwitchInit(HdTileSwitch *s) {
+  memset(s, 0, sizeof(*s));
+  s->resident = kHdTileGroup_None;
+  s->target = kHdTileGroup_None;
+}
+
+void HdTile_SwitchFail(HdTileSwitch *s) {
+  if (s->target != kHdTileGroup_None) s->failed |= (uint8_t)(1u << s->target);
+  s->target = kHdTileGroup_None;
+  s->stage = kHdSwitch_Cancel;
+}
+
+HdTileSwitchAction HdTile_SwitchStep(HdTileSwitch *s, HdTileGroup wanted,
+                                     HdTileDecodeState decode) {
+  if (wanted != kHdTileGroup_None && (s->failed & (1u << wanted))) wanted = kHdTileGroup_None;
+  // The old atlas stays bound while decoding, so turning back is free.
+  if (s->target != kHdTileGroup_None && wanted != kHdTileGroup_None && wanted != s->target) {
+    s->target = kHdTileGroup_None;
+    s->stage = kHdSwitch_Cancel;
+    return kHdSwitchDo_Abort;
+  }
+  switch (s->stage) {
+    case kHdSwitch_Idle:
+      if (wanted == kHdTileGroup_None || wanted == s->resident) return kHdSwitchDo_Nothing;
+      s->target = wanted;
+      s->stage = kHdSwitch_Decode;
+      return kHdSwitchDo_Start;
+    case kHdSwitch_Decode:
+      if (decode == kHdDecode_Running) return kHdSwitchDo_Nothing;
+      if (decode == kHdDecode_Failed) {
+        HdTile_SwitchFail(s);
+        s->stage = kHdSwitch_Idle;
+        return kHdSwitchDo_Discard;
+      }
+      s->resident = kHdTileGroup_None;
+      s->stage = kHdSwitch_Alloc;
+      return kHdSwitchDo_Release;
+    case kHdSwitch_Alloc:
+      s->slice = -1;
+      s->stage = kHdSwitch_Upload;
+      return kHdSwitchDo_Alloc;
+    case kHdSwitch_Upload:
+      if (++s->slice < s->slices[s->target]) return kHdSwitchDo_Upload;
+      s->resident = s->target;
+      s->target = kHdTileGroup_None;
+      s->stage = kHdSwitch_Idle;
+      return kHdSwitchDo_Activate;
+    case kHdSwitch_Cancel:
+      if (decode == kHdDecode_Running) return kHdSwitchDo_Nothing;
+      s->stage = kHdSwitch_Idle;
+      return kHdSwitchDo_Discard;
+  }
+  return kHdSwitchDo_Nothing;
+}
+
 // ---------------------------------------------------------------------------
 // Lighting & shader composition helpers (pure, host-testable)
 // ---------------------------------------------------------------------------
@@ -269,18 +353,12 @@ void HdTile_ComputeLightingParams(HdTileSceneGroup scene,
 
   switch (scene) {
     case kHdScene_OverworldLightWorld:
+    case kHdScene_OverworldDarkWorld:
       out_params->harmonize_strength = 0.0f;
       out_params->contact_shadow = 0.0f;
       out_params->material_relief = 0.08f;
       out_params->lamp_strength = 0.0f;
       out_params->ambient_warmth = 0.0f;
-      break;
-    case kHdScene_OverworldDarkWorld:
-      out_params->harmonize_strength = 0.86f;
-      out_params->contact_shadow = post_xbr_mode ? 0.28f : 0.24f;
-      out_params->material_relief = 0.26f;
-      out_params->lamp_strength = 0.0f;
-      out_params->ambient_warmth = post_xbr_mode ? 0.0f : 0.02f;
       break;
     case kHdScene_IndoorLinksHouse:
       out_params->harmonize_strength = 0.0f;
@@ -524,6 +602,15 @@ enum { kDesertVariant = 20000 };
 // Manifest ID 24000 + n is tree block n with an olive crown. Areas 0x16 and
 // 0x27 draw the red trees of the sanctuary with another palette.
 enum { kOliveVariant = 24000 };
+
+// Dark world blocks with other colours in some areas (see HdTile_DarkVariant):
+// Death Mountain, the pyramid, and the golden trees of area 0x67.
+enum {
+  kMountainVariant = 28000,
+  kPyramidVariant = 32000,
+  kGoldenVariant = 36000,
+  kDarkVariantRange = 4000,
+};
 
 // The blue rampart is normal ground (Map8 0x10f), shaded on its left
 // edge (0x12d). Use one surface across the straight runs and the turns.
@@ -1368,7 +1455,8 @@ bool HdTile_RegistryAddTile(HdTileRegistry *reg, const HdTileEntry *entry) {
     return false;
   if (entry->scene_group == kHdScene_None || (int)entry->scene_group > 5)
     return false;
-  if (reg->entry_count >= kHdTileMaxEntries)
+  const HdTileGroup group = HdTile_GroupOfScene(entry->scene_group);
+  if (reg->group_count[group] >= kHdTileMaxEntries)
     return false;
   for (int i = 0; i < reg->entry_count; i++) {
     if (strcmp(reg->entries[i].id, entry->id) == 0)
@@ -1376,7 +1464,8 @@ bool HdTile_RegistryAddTile(HdTileRegistry *reg, const HdTileEntry *entry) {
   }
   if (reg->entry_count >= reg->entry_cap) {
     int new_cap = reg->entry_cap ? reg->entry_cap * 2 : 32;
-    if (new_cap > kHdTileMaxEntries) new_cap = kHdTileMaxEntries;
+    if (new_cap > kHdTileMaxEntries * kHdTileGroupCount)
+      new_cap = kHdTileMaxEntries * kHdTileGroupCount;
     HdTileEntry *ne = (HdTileEntry *)realloc(reg->entries, (size_t)new_cap * sizeof(*ne));
     if (!ne) return false;
     reg->entries = ne;
@@ -1390,6 +1479,7 @@ bool HdTile_RegistryAddTile(HdTileRegistry *reg, const HdTileEntry *entry) {
     snprintf(reg->entries[slot_0].frame_files[0], kHdTileMaxPathLen, "%s", entry->file);
   }
   reg->entry_count++;
+  reg->group_count[group]++;
 
   if (entry->map16_count > 0) {
     if (!EnsureMap16Capacity(reg, reg->entry_count * kHdTileMaxMap16Ids))
@@ -1539,6 +1629,37 @@ uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
   return variant ? variant : slot;
 }
 
+static int DarkVariantOffset(int area) {
+  switch (area) {
+    case 0x43: case 0x44: case 0x4b: case 0x4c:
+    case 0x45: case 0x46: case 0x4d: case 0x4e:
+    case 0x47: return kMountainVariant;
+    case 0x5b: case 0x5c: case 0x63: case 0x64: return kPyramidVariant;
+    case 0x67: return kGoldenVariant;
+    default: return 0;
+  }
+}
+
+uint16_t HdTile_DarkVariant(const HdTileRegistry *reg, int area, uint16_t slot) {
+  if (!reg || slot == 0 || slot > reg->entry_count) return slot;
+  const HdTileEntry *entry = &reg->entries[slot - 1];
+  if (!entry->map16_count) return slot;
+  int id = entry->map16_ids[0];
+  const bool own = id >= kMountainVariant;
+  if (own) id = (id - kMountainVariant) % kDarkVariantRange;
+  int offset = DarkVariantOffset(area);
+  uint16_t variant = offset ? HdTile_LookupByMap16(reg, kHdScene_OverworldDarkWorld,
+                                                   (uint16_t)(offset + id)) : 0;
+  if (variant) return variant;
+  return own || offset == kMountainVariant ? 0 : slot;
+}
+
+bool HdTile_SkipsBackdropMath(int overworld_screen, uint8_t main_layer, uint32_t main_prov) {
+  if (main_layer != 5 || main_prov == 0u) return false;
+  int offset = DarkVariantOffset(overworld_screen);
+  return offset == kMountainVariant || offset == kPyramidVariant;
+}
+
 bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
                                 HdTileSceneGroup scene,
                                 const uint16_t *vram,
@@ -1553,8 +1674,8 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
   if (!(reg->tile_idx_filter[scene][tile_idx >> 5] & (1u << (tile_idx & 31))))
     return false;
 
-  // Overworld Light World uses even-aligned 16x16 Map16 blocks.
-  if (scene == kHdScene_OverworldLightWorld) {
+  // Both overworlds use even-aligned 16x16 Map16 blocks.
+  if (scene == kHdScene_OverworldLightWorld || scene == kHdScene_OverworldDarkWorld) {
     int ox = tx & ~1;
     int oy = ty & ~1;
     uint16_t w00 = ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy);
@@ -1566,7 +1687,9 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
         out_match->origin_x = (uint8_t)(tx & 1);
         out_match->origin_y = (uint8_t)(ty & 1);
         const HdTileEntry *entry = &reg->entries[out_match->slot - 1];
-        int id = entry->map16_count ? entry->map16_ids[0] : -1;
+        // The cases below belong to light world blocks.
+        int id = scene == kHdScene_OverworldLightWorld && entry->map16_count
+            ? entry->map16_ids[0] : -1;
         // A turret flank also occurs in the middle of a straight wall.
         // Only the outside half under a return carries the vertical edge.
         if (!out_match->flags && ((id == 1141 && !(tx & 1)) || (id == 1143 && (tx & 1)))) {
@@ -1754,6 +1877,17 @@ void HdTile_ComputeAtlasDims(int tile_count, int tile_size, int gutter,
   if (out_rows) *out_rows = rows;
   if (out_w) *out_w = cols * stride;
   if (out_h) *out_h = rows * stride;
+}
+
+bool HdTile_AtlasLayout(const HdTileRegistry *reg, int gl_max_texture_size,
+                        int *out_cols, int *out_w, int *out_h) {
+  int rows = 0;
+  HdTile_ComputeAtlasDims(HdTile_TotalAtlasSlots(reg), kHdTileSize, kHdTileAtlasGutter,
+                          reg->max_atlas_dim, out_cols, &rows, out_w, out_h);
+  return *out_cols > 0 && rows > 0 &&
+         *out_w <= reg->max_atlas_dim && *out_h <= reg->max_atlas_dim &&
+         (size_t)*out_w * (size_t)*out_h * 4 <= reg->max_decoded_bytes &&
+         HdTile_FitsTextureLimit(*out_w, *out_h, reg->entry_count, gl_max_texture_size);
 }
 
 bool HdTile_FitsTextureLimit(int atlas_w, int atlas_h, int entry_count,
@@ -2093,12 +2227,14 @@ static bool ParseTerrainTileObject(JsonCursor *c, HdTileEntry *entry) {
   if (entry->anim_kind != kHdAnim_None && entry->anim_period == 0) {
     entry->anim_period = 16;
   }
-  entry->align_even_only = (entry->scene_group == kHdScene_OverworldLightWorld);
+  entry->align_even_only = entry->scene_group == kHdScene_OverworldLightWorld ||
+                           entry->scene_group == kHdScene_OverworldDarkWorld;
   return true;
 }
 
-bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_text,
-                                       char *err_buf, size_t err_size) {
+// `dark` receives the tiles of the dark world. NULL keeps all in `reg`.
+static bool LoadManifest(HdTileRegistry *reg, HdTileRegistry *dark, const char *json_text,
+                         char *err_buf, size_t err_size) {
   if (err_buf && err_size > 0) err_buf[0] = '\0';
   if (!reg || !json_text) {
     if (err_buf && err_size > 0) snprintf(err_buf, err_size, "null manifest input");
@@ -2106,6 +2242,10 @@ bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_tex
   }
   HdTile_RegistryFree(reg);
   HdTile_RegistryInit(reg);
+  if (dark) {
+    HdTile_RegistryFree(dark);
+    HdTile_RegistryInit(dark);
+  }
 
   JsonCursor c = {json_text, err_buf, err_size};
   JsonSkipWs(&c);
@@ -2169,7 +2309,8 @@ bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_tex
           for (;;) {
             HdTileEntry e;
             if (!ParseTerrainTileObject(&c, &e)) goto fail;
-            if (!HdTile_RegistryAddTile(reg, &e)) {
+            bool in_dark = dark && HdTile_GroupOfScene(e.scene_group) == kHdTileGroup_Dark;
+            if (!HdTile_RegistryAddTile(in_dark ? dark : reg, &e)) {
               JsonFail(&c, "duplicate or invalid terrain_tile entry");
               goto fail;
             }
@@ -2203,16 +2344,25 @@ bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_tex
     JsonFail(&c, "unsupported manifest schema/scale/budget");
     goto fail;
   }
-
+  if (dark) {
+    dark->max_atlas_dim = reg->max_atlas_dim;
+    dark->max_decoded_bytes = reg->max_decoded_bytes;
+  }
   return true;
 
 fail:
   HdTile_RegistryFree(reg);
+  HdTile_RegistryFree(dark);
   return false;
 }
 
-bool HdTile_RegistryLoadManifestFile(HdTileRegistry *reg, const char *path,
-                                     char *err_buf, size_t err_size) {
+bool HdTile_RegistryLoadManifestString(HdTileRegistry *reg, const char *json_text,
+                                       char *err_buf, size_t err_size) {
+  return LoadManifest(reg, NULL, json_text, err_buf, err_size);
+}
+
+static bool LoadManifestFile(HdTileRegistry *reg, HdTileRegistry *dark, const char *path,
+                             char *err_buf, size_t err_size) {
   FILE *f = fopen(path, "rb");
   if (!f) {
     if (err_buf && err_size > 0) snprintf(err_buf, err_size, "cannot open %s", path);
@@ -2238,17 +2388,35 @@ bool HdTile_RegistryLoadManifestFile(HdTileRegistry *reg, const char *path,
     return false;
   }
   buf[sz] = '\0';
-  bool ok = HdTile_RegistryLoadManifestString(reg, buf, err_buf, err_size);
+  bool ok = LoadManifest(reg, dark, buf, err_buf, err_size);
   free(buf);
   return ok;
+}
+
+bool HdTile_RegistryLoadManifestFile(HdTileRegistry *reg, const char *path,
+                                     char *err_buf, size_t err_size) {
+  return LoadManifestFile(reg, NULL, path, err_buf, err_size);
+}
+
+bool HdTile_LoadManifestGroups(HdTileRegistry regs[kHdTileGroupCount], const char *path,
+                               char *err_buf, size_t err_size) {
+  return LoadManifestFile(&regs[kHdTileGroup_Light], &regs[kHdTileGroup_Dark], path,
+                          err_buf, err_size);
 }
 
 // ---------------------------------------------------------------------------
 // Per-frame runtime state & provenance buffer
 // ---------------------------------------------------------------------------
 
+static HdTileRegistry g_regs[kHdTileGroupCount];
+static HdTileSwitch g_switch = {.resident = kHdTileGroup_None, .target = kHdTileGroup_None};
+// The registry of the resident group. It borrows the tables of g_regs, and its
+// slot numbers only fit the bound atlas.
 static HdTileRegistry g_reg;
 static bool g_reg_loaded;
+// A room is checked for light world tiles while the dark ones are resident.
+static bool g_tile_probe;
+static bool g_room_hit;
 static HdTileFrameState g_frame;
 static HdTileSceneGroup g_active_scene = kHdScene_None;
 static bool g_tile_enabled = true;
@@ -2329,6 +2497,8 @@ typedef struct HdTileGl {
 static HdTileGl g_tile_gl;
 #endif
 
+static void StepGroups(HdTileGroup wanted);
+
 static void EnsureProvBuffer(int w, int h) {
   if (w <= 0 || h <= 0) return;
   if (w == g_prov_w && h == g_prov_h && g_prov_buf) return;
@@ -2351,6 +2521,7 @@ void HdTile_SetEnabled(bool enabled) {
   g_tile_enabled = enabled;
   if (!enabled) {
     g_tile_active = false;
+    g_tile_probe = false;
     g_prov_dirty = false;
   }
 }
@@ -2377,6 +2548,12 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   g_brightness = (float)(state->inidisp & 0x0f) / 15.0f;
   g_active_scene = HdTile_ClassifyScene(&g_frame);
 
+  // Change groups only here: the picture and its atlas belong together.
+  HdTileGroup current = g_switch.target != kHdTileGroup_None ? g_switch.target : g_switch.resident;
+  StepGroups(g_tile_enabled ? HdTile_WantedGroup(&g_frame, g_active_scene, current, g_room_hit)
+                            : kHdTileGroup_None);
+  g_room_hit = false;
+
 #ifndef HD_TILE_NO_GL
   bool gl_ok = g_tile_gl.ready;
 #else
@@ -2384,6 +2561,7 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
 #endif
 
   g_tile_active = g_tile_enabled && gl_ok && g_reg_loaded && g_reg.entry_count > 0 &&
+                  g_switch.resident == HdTile_GroupOfScene(g_active_scene) &&
                   !g_force_blank && g_brightness > 0.001f &&
                   (g_active_scene == kHdScene_OverworldLightWorld ||
                    g_active_scene == kHdScene_IndoorLinksHouse ||
@@ -2393,6 +2571,10 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
     EnsureProvBuffer(g_frame.snes_w, g_frame.snes_h);
     if (!g_prov_buf) g_tile_active = false;
   }
+  g_tile_probe = g_tile_enabled && gl_ok && g_active_scene == kHdScene_Dungeon &&
+                 g_switch.resident == kHdTileGroup_Dark && g_switch.stage == kHdSwitch_Idle &&
+                 !(g_switch.failed & (1u << kHdTileGroup_Light)) &&
+                 !g_force_blank && g_brightness > 0.001f;
   g_prov_dirty = g_tile_active;
   g_frame_has_math = false;
   g_math_dirty = false;
@@ -2400,17 +2582,19 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
 
 bool HdTile_FillsBackdrop(uint16_t word) {
   // Original tiles let the backdrop colour show through around crowns, roots,
-  // posts and roofs. HD tiles of the light world are opaque and paint their own
+  // posts and roofs. HD tiles of both overworlds are opaque and paint their own
   // ground there. The caller only fills where a tile has an HD match.
-  // On Death Mountain the gaps show the sky, which is added to the backdrop.
+  // On the light Death Mountain the gaps show the sky, which is added to the
+  // backdrop. The dark one and the pyramid have tiles with transparent gaps.
   (void)word;
   int screen = g_frame.overworld_screen;
+  if (g_active_scene == kHdScene_OverworldDarkWorld) return true;
   return g_active_scene == kHdScene_OverworldLightWorld &&
          screen != 0x03 && screen != 0x05 && screen != 0x07;
 }
 
 bool HdTile_IsActive(void) {
-  return g_tile_active;
+  return g_tile_active || g_tile_probe;  // A probe needs the lookups, but draws nothing.
 }
 
 bool HdTile_FrameHasMath(void) {
@@ -2436,17 +2620,34 @@ void HdTile_ClearLine(int line) {
   }
 }
 
+bool HdTile_LayerHasTiles(HdTileSceneGroup scene, uint8_t layer) {
+  // BG1 of the dark world only carries rain, fog and other overlays. Their
+  // empty cells use the words of the plain meadow and have to stay clear.
+  return scene != kHdScene_OverworldDarkWorld || layer == 1;
+}
+
 bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
                                      bool wider, bool higher,
                                      int tx, int ty, uint16_t tile_word,
                                      bool sub, uint8_t layer,
                                      HdTileMatch *out_match) {
-  if (!g_tile_active) return false;
+  if (g_tile_probe) {
+    g_room_hit = HdTile_ResolveAtTilemapPos(&g_regs[kHdTileGroup_Light], g_active_scene, vram,
+                                            tilemap_adr, wider, higher, tx, ty, tile_word, NULL);
+    g_tile_probe = !g_room_hit;
+    return false;
+  }
+  if (!g_tile_active || !HdTile_LayerHasTiles(g_active_scene, layer)) return false;
   if (HdTile_ResolveAtTilemapPos(&g_reg, g_active_scene, vram, tilemap_adr,
                                  wider, higher, tx, ty, tile_word, out_match)) {
     if (out_match && g_active_scene == kHdScene_OverworldLightWorld)
       out_match->slot = HdTile_DesertVariant(
           &g_reg, HdTile_AreaAtTile(g_frame.cam_x, g_frame.cam_y, tx, ty), out_match->slot);
+    if (out_match && g_active_scene == kHdScene_OverworldDarkWorld) {
+      out_match->slot = HdTile_DarkVariant(
+          &g_reg, 0x40 + HdTile_AreaAtTile(g_frame.cam_x, g_frame.cam_y, tx, ty), out_match->slot);
+      return out_match->slot != 0;
+    }
     return true;
   }
   // Room 0x104 uses a coordinate-based grid fallback for room terrain on BG2;
@@ -2523,6 +2724,9 @@ void HdTile_ApplyLineMathPixel(int buf_x, uint8_t main_layer,
   if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
   uint32_t out_prov = 0u;
   uint32_t out_math = 0u;
+  if (g_active_scene == kHdScene_OverworldDarkWorld &&
+      HdTile_SkipsBackdropMath(g_frame.overworld_screen, main_layer, g_line_prov[buf_x]))
+    math_applies = false;
   if (HdTile_ResolveMathPixel(g_line_prov[buf_x], g_line_prov_sub[buf_x],
                               main_layer, clip_main, math_applies,
                               add_subscreen, sub_hit, subtract_color,
@@ -2612,6 +2816,8 @@ static GLuint LinkProgram(const char *vs_src, const char *fs_src) {
   return prog;
 }
 
+#endif  // HD_TILE_NO_GL
+
 static void BlitTileWithGutter(uint8_t *atlas, int atlas_w,
                                int col, int row,
                                const uint8_t *tile_rgba) {
@@ -2635,6 +2841,7 @@ static void BlitTileWithGutter(uint8_t *atlas, int atlas_w,
   memcpy(last_row + (size_t)atlas_w * 4, last_row, (size_t)stride * 4);
 }
 
+#ifndef HD_TILE_NO_GL
 static const char kTileVsEs[] =
     "#version 300 es\n"
     "layout(location = 0) in vec2 aPos;\n"
@@ -2905,113 +3112,103 @@ static const char kTileFsEs[] =
     "  FragColor = vec4(rgb, color.a);\n"
     "}\n";
 
-static uint8_t *LoadCompanionTile(int target, int source) {
-  uint16_t slot = HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, source);
-  if (!slot || !HdTile_LookupByMap16(&g_reg, kHdScene_OverworldLightWorld, target))
+#endif  // HD_TILE_NO_GL
+
+// ---------------------------------------------------------------------------
+// Background decoder & group switch
+// ---------------------------------------------------------------------------
+
+enum { kHdTileUploadBytes = 2 * 1024 * 1024 };  // per frame
+
+// The decoder thread owns `atlas` and `meta` until `state` is set.
+typedef struct HdTileDecoder {
+  pthread_t thread;
+  bool started;
+  const char *root;
+  HdTileImageLoader loader;
+  const HdTileRegistry *reg;
+  int cols;
+  int atlas_w;
+  int atlas_h;
+  uint8_t *atlas;
+  uint8_t *meta;
+  atomic_int state;  // HdTileDecodeState
+  atomic_bool cancel;
+} HdTileDecoder;
+
+static HdTileDecoder g_decoder;
+static const HdTileAtlasOps *g_atlas_ops;
+static int g_gl_max;
+
+static double NowMs(void) {
+#ifndef HD_TILE_NO_GL
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (double)ts.tv_sec * 1e3 + (double)ts.tv_nsec / 1e6;
+#else
+  return 0;
+#endif
+}
+
+static uint8_t *LoadCompanionTile(const HdTileDecoder *d, int target, int source) {
+  const HdTileRegistry *reg = d->reg;
+  uint16_t slot = HdTile_LookupByMap16(reg, kHdScene_OverworldLightWorld, source);
+  if (!slot || !HdTile_LookupByMap16(reg, kHdScene_OverworldLightWorld, target))
     return NULL;
-  char path[kHdTileMaxPathLen + 16];
-  snprintf(path, sizeof(path), "hd-pack/%s", g_reg.entries[slot - 1].file);
+  char path[kHdTileMaxPathLen + 64];
+  snprintf(path, sizeof(path), "%s/%s", d->root, reg->entries[slot - 1].file);
   int w, h;
-  uint8_t *pixels = stbi_load(path, &w, &h, NULL, 4);
+  uint8_t *pixels = d->loader(path, &w, &h);
   if (pixels && (w != kHdTileSize || h != kHdTileSize)) {
-    stbi_image_free(pixels);
+    free(pixels);
     return NULL;
   }
   return pixels;
 }
 
-void HdTile_GlInit(bool opengl_es) {
-  HdTile_GlDestroy();
-  g_tile_gl.opengl_es = opengl_es;
-  if (!opengl_es) return;
-
-  char err[192] = {0};
-  if (!HdTile_RegistryLoadManifestFile(&g_reg, "hd-pack/manifest.json", err, sizeof(err))) {
-    HD_TILE_LOGW("HD tile pack unavailable (falling back to stock): %s", err);
-    g_reg_loaded = false;
-    return;
-  }
-  if (g_reg.entry_count <= 0) {
-    HD_TILE_LOGW("HD tile pack has 0 terrain tiles");
-    HdTile_RegistryFree(&g_reg);
-    g_reg_loaded = false;
-    return;
-  }
-
-  int total_slots = HdTile_TotalAtlasSlots(&g_reg);
-  int cols = 0, rows = 0, atlas_w = 0, atlas_h = 0;
-  HdTile_ComputeAtlasDims(total_slots, kHdTileSize, kHdTileAtlasGutter,
-                          g_reg.max_atlas_dim, &cols, &rows, &atlas_w, &atlas_h);
-  if (cols <= 0 || rows <= 0 || atlas_w > g_reg.max_atlas_dim || atlas_h > g_reg.max_atlas_dim) {
-    HD_TILE_LOGW("HD tile atlas %dx%d exceeds max_atlas_dimension %d",
-                 atlas_w, atlas_h, g_reg.max_atlas_dim);
-    HdTile_RegistryFree(&g_reg);
-    g_reg_loaded = false;
-    return;
-  }
-
-  // OpenGL ES 3.0 only guarantees 2048. Keep the stock graphics on GPUs that
-  // cannot hold the atlas instead of drawing from an incomplete texture.
-  GLint gl_max = 0;
-  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gl_max);
-  if (!HdTile_FitsTextureLimit(atlas_w, atlas_h, g_reg.entry_count, gl_max)) {
-    HD_TILE_LOGW("HD tile atlas %dx%d (%d tiles) exceeds GL_MAX_TEXTURE_SIZE %d (falling back to stock)",
-                 atlas_w, atlas_h, g_reg.entry_count, (int)gl_max);
-    HdTile_RegistryFree(&g_reg);
-    g_reg_loaded = false;
-    return;
-  }
-
-  size_t atlas_bytes = (size_t)atlas_w * (size_t)atlas_h * 4;
-  if (atlas_bytes > g_reg.max_decoded_bytes) {
-    HD_TILE_LOGW("HD tile atlas bytes %zu exceed budget %zu", atlas_bytes, g_reg.max_decoded_bytes);
-    HdTile_RegistryFree(&g_reg);
-    g_reg_loaded = false;
-    return;
-  }
-
-  uint8_t *atlas_rgba = (uint8_t *)calloc(atlas_bytes, 1);
+static bool DecodeAtlas(HdTileDecoder *d) {
+  const HdTileRegistry *reg = d->reg;
+  const int cols = d->cols, atlas_w = d->atlas_w;
+  uint8_t *atlas_rgba = d->atlas = (uint8_t *)calloc((size_t)atlas_w * (size_t)d->atlas_h, 4);
   // 3 rows in uMetaTex:
   //   row 0: [matClass, meanR, meanG, meanB]
   //   row 1: [animKind, animPeriod, frameCount, 0]
   //   row 2: [atlasBaseLo, atlasBaseHi, 0, 0]
-  uint8_t *meta_rgba = (uint8_t *)calloc((size_t)g_reg.entry_count * 3u * 4u, 1);
-  if (!atlas_rgba || !meta_rgba) {
-    free(atlas_rgba);
-    free(meta_rgba);
-    HdTile_RegistryFree(&g_reg);
-    g_reg_loaded = false;
-    return;
-  }
+  uint8_t *meta_rgba = d->meta = (uint8_t *)calloc((size_t)reg->entry_count * 3u, 4);
+  if (!atlas_rgba || !meta_rgba) return false;
 
-  uint8_t *bank = LoadCompanionTile(929, 563);
-  uint8_t *bricks = LoadCompanionTile(1108, 1174);
-  uint8_t *rampart = LoadCompanionTile(1156, 1134);
-  uint8_t *post = LoadCompanionTile(1525, 264);
-  uint8_t *east_wall = LoadCompanionTile(1210, 1167);
-  uint8_t *west_run = LoadCompanionTile(1204, 1102);
-  uint8_t *east_run = LoadCompanionTile(1205, 1181);
+  uint8_t *bank = LoadCompanionTile(d, 929, 563);
+  uint8_t *bricks = LoadCompanionTile(d, 1108, 1174);
+  uint8_t *rampart = LoadCompanionTile(d, 1156, 1134);
+  uint8_t *post = LoadCompanionTile(d, 1525, 264);
+  uint8_t *east_wall = LoadCompanionTile(d, 1210, 1167);
+  uint8_t *west_run = LoadCompanionTile(d, 1204, 1102);
+  uint8_t *east_run = LoadCompanionTile(d, 1205, 1181);
 
   bool load_ok = true;
   // The repeated three-tile crowns use 17/18/19 directly above 1/2/0.
   uint8_t *crown_top[3] = {0}, *crown_bottom[3] = {0};
   int cur_slot = 0;
-  const size_t row_stride = (size_t)g_reg.entry_count * 4u;
-  for (int i = 0; i < g_reg.entry_count && load_ok; i++) {
-    const HdTileEntry *e = &g_reg.entries[i];
+  const size_t row_stride = (size_t)reg->entry_count * 4u;
+  for (int i = 0; i < reg->entry_count && load_ok; i++) {
+    const HdTileEntry *e = &reg->entries[i];
     int fcount = (e->frame_count > 0) ? (int)e->frame_count : 1;
     int atlas_base = cur_slot;
     uint8_t mean_rgb[3] = {128, 128, 128};
 
     for (int f = 0; f < fcount; f++) {
       const char *rel = (e->frame_count > 0) ? e->frame_files[f] : e->file;
-      char full_path[kHdTileMaxPathLen + 16];
-      snprintf(full_path, sizeof(full_path), "hd-pack/%s", rel);
-      int w = 0, h = 0, ch = 0;
-      unsigned char *pix = stbi_load(full_path, &w, &h, &ch, 4);
+      char full_path[kHdTileMaxPathLen + 64];
+      snprintf(full_path, sizeof(full_path), "%s/%s", d->root, rel);
+      if (atomic_load(&d->cancel)) {
+        load_ok = false;
+        break;
+      }
+      int w = 0, h = 0;
+      uint8_t *pix = d->loader(full_path, &w, &h);
       if (!pix || w != kHdTileSize || h != kHdTileSize) {
         HD_TILE_LOGW("HD tile PNG missing or invalid size: %s (%dx%d)", full_path, w, h);
-        if (pix) stbi_image_free(pix);
+        free(pix);
         load_ok = false;
         break;
       }
@@ -3036,7 +3233,7 @@ void HdTile_GlInit(bool opengl_es) {
       if (f == 0) {
         HdTile_ComputeTileMeanRgb(pix, w, h, mean_rgb);
       }
-      stbi_image_free(pix);
+      free(pix);
       cur_slot++;
     }
     if (!load_ok) break;
@@ -3057,57 +3254,227 @@ void HdTile_GlInit(bool opengl_es) {
     m2[2] = 0;
     m2[3] = 0;
   }
-  stbi_image_free(rampart);
-  stbi_image_free(bricks);
-  stbi_image_free(post);
-  stbi_image_free(east_wall);
-  stbi_image_free(west_run);
-  stbi_image_free(east_run);
-  stbi_image_free(bank);
-  if (!load_ok) {
-    free(atlas_rgba);
-    free(meta_rgba);
-    HdTile_RegistryFree(&g_reg);
-    g_reg_loaded = false;
-    return;
-  }
+  free(rampart);
+  free(bricks);
+  free(post);
+  free(east_wall);
+  free(west_run);
+  free(east_run);
+  free(bank);
+  if (!load_ok) return false;
 
   for (int i = 0; i < 3; i++)
     if (crown_top[i] && crown_bottom[i])
       HdTile_JoinCrownRows(crown_top[i], crown_bottom[i], atlas_w);
 
+  return true;
+}
+
+static void *DecoderMain(void *arg) {
+  HdTileDecoder *d = (HdTileDecoder *)arg;
+  const double start = NowMs();
+  const bool ok = DecodeAtlas(d);
+  if (ok) {
+    HD_TILE_LOGI("HD tiles decoded (%d tiles, atlas %dx%d, %.0f ms)",
+                 d->reg->entry_count, d->atlas_w, d->atlas_h, NowMs() - start);
+  }
+  atomic_store(&d->state, ok ? kHdDecode_Done : kHdDecode_Failed);
+  return NULL;
+}
+
+static void StartDecoder(HdTileGroup group) {
+  HdTileDecoder *d = &g_decoder;
+  d->reg = &g_regs[group];
+  HdTile_AtlasLayout(d->reg, g_gl_max, &d->cols, &d->atlas_w, &d->atlas_h);
+  atomic_store(&d->cancel, false);
+  atomic_store(&d->state, kHdDecode_Running);
+  d->started = pthread_create(&d->thread, NULL, DecoderMain, d) == 0;
+  if (!d->started) atomic_store(&d->state, kHdDecode_Failed);
+}
+
+// Waits for at most one tile when the decoder is still running.
+static void FreeDecoder(void) {
+  HdTileDecoder *d = &g_decoder;
+  atomic_store(&d->cancel, true);
+  if (d->started) pthread_join(d->thread, NULL);
+  d->started = false;
+  free(d->atlas);
+  free(d->meta);
+  d->atlas = NULL;
+  d->meta = NULL;
+}
+
+static int UploadRows(int atlas_w) {
+  int rows = kHdTileUploadBytes / (atlas_w * 4);
+  return rows > 0 ? rows : 1;
+}
+
+static void ReleaseAtlas(void) {
+  g_reg_loaded = false;
+  memset(&g_reg, 0, sizeof(g_reg));
+  g_atlas_ops->release();
+}
+
+static void StepGroups(HdTileGroup wanted) {
+  if (!g_atlas_ops) return;
+  HdTileDecoder *d = &g_decoder;
+  switch (HdTile_SwitchStep(&g_switch, wanted, (HdTileDecodeState)atomic_load(&d->state))) {
+    case kHdSwitchDo_Nothing:
+      break;
+    case kHdSwitchDo_Start:
+      StartDecoder(g_switch.target);
+      break;
+    case kHdSwitchDo_Abort:
+      atomic_store(&d->cancel, true);
+      if (g_switch.resident == kHdTileGroup_None) ReleaseAtlas();
+      break;
+    case kHdSwitchDo_Discard:
+      FreeDecoder();
+      break;
+    case kHdSwitchDo_Release:
+      ReleaseAtlas();
+      break;
+    case kHdSwitchDo_Alloc:
+      if (!g_atlas_ops->alloc(d->cols, d->atlas_w, d->atlas_h, d->meta, d->reg->entry_count)) {
+        HD_TILE_LOGW("HD tile atlas %dx%d not available (falling back to stock)",
+                     d->atlas_w, d->atlas_h);
+        g_atlas_ops->release();
+        HdTile_SwitchFail(&g_switch);
+      }
+      break;
+    case kHdSwitchDo_Upload: {
+      const int step = UploadRows(d->atlas_w);
+      const int y = g_switch.slice * step;
+      const int rows = d->atlas_h - y < step ? d->atlas_h - y : step;
+      g_atlas_ops->upload(d->atlas_w, y, rows, d->atlas + (size_t)y * (size_t)d->atlas_w * 4);
+      break;
+    }
+    case kHdSwitchDo_Activate:
+      FreeDecoder();
+      g_reg = g_regs[g_switch.resident];
+      g_reg_loaded = true;
+      // Slots of the previous group must not survive in lines nobody redraws.
+      if (g_prov_buf)
+        memset(g_prov_buf, 0, (size_t)g_prov_w * (size_t)g_prov_h * sizeof(uint32_t));
+      HD_TILE_LOGI("HD tile group %d ready (%d tiles)", (int)g_switch.resident, g_reg.entry_count);
+      break;
+  }
+}
+
+bool HdTile_GroupsInit(const char *root, int gl_max_texture_size,
+                       HdTileImageLoader loader, const HdTileAtlasOps *ops) {
+  HdTile_GroupsDestroy();
+  char path[kHdTileMaxPathLen], err[192] = {0};
+  snprintf(path, sizeof(path), "%s/manifest.json", root);
+  if (!HdTile_LoadManifestGroups(g_regs, path, err, sizeof(err))) {
+    HD_TILE_LOGW("HD tile pack unavailable (falling back to stock): %s", err);
+    return false;
+  }
+  g_gl_max = gl_max_texture_size;
+  bool any = false;
+  for (int i = 0; i < kHdTileGroupCount; i++) {
+    int cols, w, h;
+    // OpenGL ES 3.0 only guarantees 2048. Keep the stock graphics on GPUs that
+    // cannot hold the atlas instead of drawing from an incomplete texture.
+    if (HdTile_AtlasLayout(&g_regs[i], gl_max_texture_size, &cols, &w, &h)) {
+      const int step = UploadRows(w);
+      g_switch.slices[i] = (h + step - 1) / step;
+      any = true;
+    } else {
+      HD_TILE_LOGW("HD tile group %d not used: %d tiles, atlas %dx%d (limits: %d, %zu bytes, GL %d)",
+                   i, g_regs[i].entry_count, w, h, g_regs[i].max_atlas_dim,
+                   g_regs[i].max_decoded_bytes, gl_max_texture_size);
+      g_switch.failed |= (uint8_t)(1u << i);
+    }
+  }
+  if (!any) {
+    HdTile_GroupsDestroy();
+    return false;
+  }
+  g_decoder.root = root;
+  g_decoder.loader = loader;
+  g_atlas_ops = ops;
+  return true;
+}
+
+void HdTile_GroupsDestroy(void) {
+  FreeDecoder();
+  if (g_atlas_ops) ReleaseAtlas();
+  g_atlas_ops = NULL;
+  for (int i = 0; i < kHdTileGroupCount; i++) HdTile_RegistryFree(&g_regs[i]);
+  HdTile_SwitchInit(&g_switch);
+  g_tile_active = false;
+  g_tile_probe = false;
+  g_room_hit = false;
+}
+
+HdTileGroup HdTile_ResidentGroup(void) {
+  return g_switch.resident;
+}
+
+#ifndef HD_TILE_NO_GL
+static uint8_t *LoadPng(const char *path, int *width, int *height) {
+  return stbi_load(path, width, height, NULL, 4);
+}
+
+static GLuint CreateTexture(GLint filter) {
+  GLuint tex = 0;
+  glGenTextures(1, &tex);
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  return tex;
+}
+
+static void GlReleaseAtlas(void) {
+  if (g_tile_gl.atlas_tex) glDeleteTextures(1, &g_tile_gl.atlas_tex);
+  if (g_tile_gl.meta_tex) glDeleteTextures(1, &g_tile_gl.meta_tex);
+  g_tile_gl.atlas_tex = 0;
+  g_tile_gl.meta_tex = 0;
+}
+
+static bool GlAllocAtlas(int cols, int width, int height, const uint8_t *meta, int entries) {
+  GLint prev = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+  for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  glGenTextures(1, &g_tile_gl.atlas_tex);
+  g_tile_gl.atlas_tex = CreateTexture(GL_LINEAR);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+  g_tile_gl.meta_tex = CreateTexture(GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, entries, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, meta);
+  const bool ok = glGetError() == GL_NO_ERROR;
+  glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+  g_tile_gl.atlas_cols = cols;
+  g_tile_gl.atlas_w = width;
+  g_tile_gl.atlas_h = height;
+  g_tile_gl.meta_count = entries;
+  return ok;
+}
+
+static void GlUploadAtlas(int width, int y, int rows, const uint8_t *rgba) {
+  GLint prev = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   glBindTexture(GL_TEXTURE_2D, g_tile_gl.atlas_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, atlas_w, atlas_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, atlas_rgba);
-  free(atlas_rgba);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, width, rows, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+  glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
+}
 
-  glGenTextures(1, &g_tile_gl.meta_tex);
-  glBindTexture(GL_TEXTURE_2D, g_tile_gl.meta_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_reg.entry_count, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, meta_rgba);
-  free(meta_rgba);
+static const HdTileAtlasOps kGlAtlasOps = {GlReleaseAtlas, GlAllocAtlas, GlUploadAtlas};
 
-  glGenTextures(1, &g_tile_gl.prov_tex);
-  glBindTexture(GL_TEXTURE_2D, g_tile_gl.prov_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+void HdTile_GlInit(bool opengl_es) {
+  HdTile_GlDestroy();
+  g_tile_gl.opengl_es = opengl_es;
+  if (!opengl_es) return;
 
-  glGenTextures(1, &g_tile_gl.math_tex);
-  glBindTexture(GL_TEXTURE_2D, g_tile_gl.math_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  GLint gl_max = 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gl_max);
+  if (!HdTile_GroupsInit("hd-pack", gl_max, LoadPng, &kGlAtlasOps)) return;
+
+  g_tile_gl.prov_tex = CreateTexture(GL_NEAREST);
+  g_tile_gl.math_tex = CreateTexture(GL_NEAREST);
 
   g_tile_gl.prog = LinkProgram(kTileVsEs, kTileFsEs);
   if (!g_tile_gl.prog) {
@@ -3154,28 +3521,20 @@ void HdTile_GlInit(bool opengl_es) {
   glEnableVertexAttribArray(1);
   glBindVertexArray(0);
 
-  g_tile_gl.atlas_cols = cols;
-  g_tile_gl.atlas_w = atlas_w;
-  g_tile_gl.atlas_h = atlas_h;
-  g_tile_gl.meta_count = g_reg.entry_count;
   g_tile_gl.ready = true;
-  g_reg_loaded = true;
   g_last_logged_mode = -1;
-  HD_TILE_LOGI("HD tile layer ready (%d tiles, %d atlas slots, atlas %dx%d, %dx%d grid, 1px gutter, lighting+anim enabled)",
-               g_reg.entry_count, total_slots, atlas_w, atlas_h, cols, rows);
+  HD_TILE_LOGI("HD tile layer ready (%d + %d tiles in 2 groups, 1px gutter, lighting+anim enabled)",
+               g_regs[kHdTileGroup_Light].entry_count, g_regs[kHdTileGroup_Dark].entry_count);
 }
 
 void HdTile_GlDestroy(void) {
-  if (g_tile_gl.atlas_tex) glDeleteTextures(1, &g_tile_gl.atlas_tex);
+  HdTile_GroupsDestroy();
   if (g_tile_gl.prov_tex) glDeleteTextures(1, &g_tile_gl.prov_tex);
-  if (g_tile_gl.meta_tex) glDeleteTextures(1, &g_tile_gl.meta_tex);
   if (g_tile_gl.math_tex) glDeleteTextures(1, &g_tile_gl.math_tex);
   if (g_tile_gl.prog) glDeleteProgram(g_tile_gl.prog);
   if (g_tile_gl.vao) glDeleteVertexArrays(1, &g_tile_gl.vao);
   if (g_tile_gl.vbo) glDeleteBuffers(1, &g_tile_gl.vbo);
   memset(&g_tile_gl, 0, sizeof(g_tile_gl));
-  HdTile_RegistryFree(&g_reg);
-  g_reg_loaded = false;
   free(g_prov_buf);
   g_prov_buf = NULL;
   g_prov_w = 0;
