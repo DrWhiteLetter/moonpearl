@@ -224,7 +224,7 @@ static void TestStore(void) {
     PackTile(g_px[100], g_vram + 100 * 16);
     Sync(s);
     CheckAll(s, 0);
-    // The text layer follows as 512..767 and goes away again; without a limit all
+    // The text layer follows as 512..895 and goes away again; without a limit all
     // tiles come at once.
     HdShapeStore_Sync(s, g_vram, g_vram + kHdShapeTiles / 2 * 16, g_vram + 16, true);
     CheckAll(s, 0);

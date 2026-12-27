@@ -2032,12 +2032,17 @@ static void TestRoomShapesInRooms(void) {
   for (int i = 8; i < 16; i++) two_bits = two_bits && !planes[i];
   assert(two_bits);
   memcpy(vram + 0x7000 + 9 * 8, planes, 16);
+  memcpy(vram + 0x7000 + 0x150 * 8, planes, 16);  // the letters are behind the first 256 tiles
+  PackTile(b, vram + adr + 0x305 * 16);           // the dungeon map uses these on the background
   for (int sub = 1; sub <= 3; sub++) {
     HdTileFrameState st = {.main_mod = 14, .sub_mod = (uint8_t)sub, .saved_mod = 7, .is_indoors = 1,
                            .dungeon_room = 0x12, .inidisp = 15, .snes_w = 256, .snes_h = 224};
     HdTile_SyncFrame(&st);
     HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
-    assert(HdTile_LookupTextCell(9 | 5 << 10 | 0x4000, &m) == (sub != 2));  // 2 is the dialogue
+    assert(HdTile_LookupTextCell(9, &m) == (sub == 1));  // the map needs the first ones itself
+    assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 0x305, &m) == (sub == 3));
+    if (sub == 3) assert(CELL_IS(shape_b));
+    assert(HdTile_LookupTextCell(0x150 | 5 << 10 | 0x4000, &m) == (sub != 2));  // 2 is the dialogue
     if (sub != 2) assert(CELL_IS(shape_b) && m.slot >> 12 == 13 && (m.flags & kHdTileFlag_Shape));
     assert(!HdTile_LookupTextCell(300, &m));
     assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m));

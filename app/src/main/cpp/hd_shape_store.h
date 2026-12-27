@@ -18,7 +18,7 @@ enum {
   kHdShapeBytes = kHdShapeSize * kHdShapeSize * 4,
   kHdShapeCols = 32,        // cells per texture row
   kHdShapeTiles = 512,      // tiles of a layer in video memory
-  kHdShapeTextTiles = 256,  // tiles of the text layer, behind them
+  kHdShapeTextTiles = 384,  // tiles of the text layer, behind them
   kHdShapeAllTiles = kHdShapeTiles + kHdShapeTextTiles,
   kHdShapeMaxCells = 1024,  // 10 bits in the provenance of a sprite
   kHdShapeMaxTiles = 32767,
@@ -28,7 +28,7 @@ enum {
   kHdShapeDecodesPerFrame = 128,
   // Both textures together. The last cells of the sprites hold the picture that
   // the game calculates itself (the turning crystals and triangles).
-  kHdRoomCells = 768,
+  kHdRoomCells = 896,
   kHdSpriteCells = 1024,
   kHdSpriteCalcCells = 64,
 };
@@ -82,7 +82,7 @@ bool HdShapeStore_Failed(const HdShapeStore *s);
 const HdShapeLib *HdShapeStore_Lib(const HdShapeStore *s);
 // Looks at the 512 tiles (`lo` 0..255, `hi` 256..511) and fills cells. Tiles
 // that are not in the library, or not decoded yet, have no cell.
-// `text` adds kHdShapeTextTiles tiles as 512..767, or is NULL. Without a limit
+// `text` adds kHdShapeTextTiles tiles as 512..895, or is NULL. Without a limit
 // (while the screen is dark) every tile gets its cell at once.
 void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi,
                        const uint16_t *text, bool no_limit);

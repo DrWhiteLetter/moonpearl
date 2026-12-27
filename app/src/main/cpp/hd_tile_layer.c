@@ -2633,6 +2633,14 @@ static bool TextLayerHasShapes(void) {
   return g_frame.main_mod == 14 && (g_frame.sub_mod == 1 || g_frame.sub_mod == 3);
 }
 
+// The dungeon map draws its rooms and digits with background tiles 0x300-0x37f.
+// They take the place of the status bar's tiles, which the map does not show.
+enum { kMapTile = 0x300, kMapTiles = 128 };
+
+static bool MapTilesFrom(uint16_t tile_adr) {
+  return g_active_scene == kHdScene_DungeonMap && tile_adr <= 0x8000 - (kMapTile + kMapTiles) * 16;
+}
+
 static bool SceneShowsShapes(void) {
   const int screen = g_frame.overworld_screen & 0x3f;
   switch (g_active_scene) {
@@ -2714,6 +2722,7 @@ void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_
   const bool has_text = TextLayerHasShapes() && text_adr <= 0x8000 - kHdShapeTextTiles * 8;
   if (has_text)
     for (int i = 0; i < kHdShapeTextTiles; i++) memcpy(text + i * 16, vram + text_adr + i * 8, 16);
+  if (has_text && MapTilesFrom(tile_adr)) memcpy(text, vram + tile_adr + kMapTile * 16, kMapTiles * 32);
   HdShapeStore_Sync(r->store, lo, hi, has_text ? text : NULL, false);
   uint8_t palette[sizeof(r->palette)];
   HdRoom_PaletteRgba(cgram, palette);
@@ -2749,13 +2758,17 @@ static bool LookupShape(uint16_t tile_word, int tile, int palette_row, HdTileMat
 static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
   const int tile = tile_word & 0x3ff;
   // The inventory over a landscape loads the shapes for its text, not for the ground.
-  if (tile >= kHdShapeTiles || !g_ground_shapes) return false;
+  if (!g_ground_shapes) return false;
+  if (g_active_scene == kHdScene_DungeonMap && tile >= kMapTile && tile < kMapTile + kMapTiles)
+    return LookupShape(tile_word, kHdShapeTiles + tile - kMapTile, (tile_word >> 10) & 7, out_match);
+  if (tile >= kHdShapeTiles) return false;
   return LookupShape(tile_word, tile, (tile_word >> 10) & 7, out_match);
 }
 
 bool HdTile_LookupTextCell(uint16_t tile_word, HdTileMatch *out_match) {
   const int tile = tile_word & 0x3ff;
   if (!g_tile_active || !TextLayerHasShapes() || tile >= kHdShapeTextTiles) return false;
+  if (g_active_scene == kHdScene_DungeonMap && tile < kMapTiles) return false;
   return LookupShape(tile_word, kHdShapeTiles + tile, 8 + ((tile_word >> 10) & 7), out_match);
 }
 
