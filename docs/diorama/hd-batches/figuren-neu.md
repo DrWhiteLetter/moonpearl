@@ -1,32 +1,38 @@
 # HD-Kachelcharge Figuren neu modellieren
 
-- **Ziel und Umfang** – Figuren wie Link neu entwerfen statt Originalpixel zu glätten. Fertig: Zelda und die Schlosswache mit Schwert oder Dreizack (Bogen 73, blau, grün, rot)
-- **Revision** – Belege unter `build/hd-batches/figuren-neu/`
-- **Status** – in Arbeit
-- **Nächster Schritt** – weitere Figuren, zuerst die übrigen Wachen (Bogen 70) und die Dorfbewohner
+- **Ziel und Umfang** – Alle Figuren außer Link neu entwerfen statt Originalpixel zu glätten: Personen, Wachen, Gegner, Bosse, Tiere, Fallen, Waffen und Gegenstände
+- **Revision** – 3810 Kachelbilder, 7620 von 13417 Formen. Quellen und Belege unter `build/hd-batches/figuren-neu/` (nicht in Git)
+- **Status** – abgenommen
+- **Nächster Schritt** – keiner. Restpunkte siehe unten
 
 ## Umsetzung
 
-| Teil | Inhalt |
-|---|---|
-| `kern.h` | Allgemeiner Renderer: Licht, Schatten, Konturen, Gesicht, Umrechnung in Palettenindizes |
-| `zelda.cpp` | 7 Blöcke: Kopf und Kleid von vorn, hinten und seitlich |
-| `wache.cpp` | 3 Köpfe, je 3 Körper vorn und hinten, 3 Schritte seitlich |
-| `einbau.py` | Zuordnung zu den Bogenkacheln, 77 Kacheln. Ausgang ist `vorher-shapes.bin` |
-| `teile.py`, `posen.py` | Zerlegung und Vorschau der Spielposen |
+Jede Figur ist ein kleines 3D-Modell in C++, gerendert mit `kern.h` und umgerechnet in Palettenindizes. Ein Plan ordnet die Bilder den Bogenkacheln zu.
 
-Neu bauen: beide Programme mit `clang++ -O3 -ffast-math -std=c++17` übersetzen, in die Ordner `z` und `w` rendern, dann `python3 einbau.py ORDNER AUSGABE`. Ein erneuter Lauf von `figuren-glatt` oder `figuren-fein` überschreibt diese Charge.
+| Namen | Inhalt |
+|---|---|
+| `zelda`, `wache`, `wachen2a`–`d` | Zelda und alle Wachen |
+| `pers3a`–`c`, `pers4a`–`b`, `dorf1a`–`c`, `dorf2a`–`e` | Dorfbewohner, Händler, Priester, Onkel, Fee, Tiere, Diebe, Reisevogel, Schmiede |
+| `wild1a`–`f`, `wild2a`–`i`, `wild2b022` | Gegner der Oberwelt |
+| `dungeon1a`–`f`, `dungeon2a`–`l` | Gegner in Höhlen und Dungeons |
+| `boss1a`–`e`, `boss2a`–`e`, `boss3a`–`c` | Bosse, Fledermäuse, Schwert vom Titelbild |
+| `waffena`–`c`, `fallena`–`b` | Waffen, Gegenstände, Fallen, Schalter, Blöcke |
+
+- `bau.sh NAME` rendert eine Gruppe, `zusammen.sh ZIEL` fügt alle in der richtigen Reihenfolge in `vorher-shapes.bin` ein. Die Reihenfolge zählt, weil sich Figuren einzelne Kacheln teilen und die erste Nennung gewinnt.
+- Ein erneuter Lauf von `figuren-glatt` oder `figuren-fein` überschreibt diese Charge.
 
 ## Prüfstand
 
 | Prüfung | Status | Beleg und Befund |
 |---|---|---|
-| Paketvalidator | bestanden | 50.289.168 von 50.331.648 Byte, unverändert |
+| Einbau | bestanden | 0 Fehler, gleiche Schlüsselmenge, Links Kacheln unverändert |
+| Paketvalidator | bestanden | Speichergrenze eingehalten |
 | Validatortests, Exporttests, native Tests, Unit-Tests, App-Bau | bestanden | preview.71 (Code 395) |
-| Bildvergleich | bestanden | `vorher-nachher.png` |
-| Spielansicht | bestanden | Zelda vorn und hinten in Kapitel 1, blaue Wache seitlich in Kapitel 2, `spiel.png` |
+| Bildvergleich | bestanden | 150 Figuren einzeln angesehen: `uebersicht-neu.html`, `vorher-nachher-alle.png` |
+| Spielansicht | bestanden | Kapitel 1 bis 12, `spiel-neu.png`. Gesehen: Zelda, Priester, Wache, Ritterstatue, Felswesen, Moblin, Ropa, Zirro, Pikit, Poe |
 
 ## Restpunkte
 
-- Zelda seitlich und liegend sowie die übrigen Wachenposen sind im Spiel nicht geprüft. Liegend zeigt sie noch die geglättete Fassung.
-- Schwert, Schild und Dreizack sind nicht neu gezeichnet.
+- Bosse, Dungeongegner und die meisten Dorfbewohner sind nur in zusammengesetzten Spielposen geprüft, nicht im laufenden Spiel. Unsicher zusammengesetzt: Lynel von der Seite, laufender Zora, Zauberer im Laden, Goriya seitlich.
+- Blind: beim starken Drehen bleibt eine Kante an Kragen und Saum, weil das Spiel die Hälften überlappt. Wassergeist: feine Naht im fallenden Tropfen.
+- Nicht neu gezeichnet: Effekte, Schrift, Ziffern, Karten, Umhang im Menü, Teile des Enterhakens und einige Kacheln ohne erkennbare Verwendung.
