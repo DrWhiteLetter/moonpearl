@@ -1,7 +1,7 @@
 # HD-Kachelcharge Figuren neu modellieren
 
-- **Ziel und Umfang** – Alle Figuren außer Link neu entwerfen statt Originalpixel zu glätten: Personen, Wachen, Gegner, Bosse, Tiere, Fallen, Waffen und Gegenstände
-- **Revision** – 3810 Kachelbilder, 7620 von 13417 Formen. Quellen unter `scripts/hd_figures/`, Belege unter `build/hd-batches/figuren-neu/` (nicht in Git)
+- **Ziel und Umfang** – Alle Figuren außer Link neu entwerfen statt Originalpixel zu glätten: Personen, Wachen, Gegner, Bosse, Tiere, Fallen, Waffen, Gegenstände und Effekte
+- **Revision** – 4532 Kachelbilder, 9062 von 13417 Formen. Quellen unter `scripts/hd_figures/`, Belege unter `build/hd-batches/figuren-neu/` (nicht in Git)
 - **Status** – abgenommen
 - **Nächster Schritt** – keiner. Restpunkte siehe unten
 
@@ -16,6 +16,9 @@ Jede Figur ist ein kleines 3D-Modell in C++, gerendert mit `kern.h` und umgerech
 | `wild1a`–`f`, `wild2a`–`i`, `wild2b022` | Gegner der Oberwelt |
 | `dungeon1a`–`f`, `dungeon2a`–`l` | Gegner in Höhlen und Dungeons |
 | `boss1a`–`e`, `boss2a`–`e`, `boss3a`–`c` | Bosse, Fledermäuse, Schwert vom Titelbild |
+| `boss4a`–`d`, `boss4g` | Angriffe der Bosse, Feuerkugeln, Ganons Schultern von hinten |
+| `effekte1a`–`d` | Medaillons, Feuer, Explosionen, Funken, Rauch, Wasser, Strudel |
+| `rest1a`–`d`, `rest2a`–`b` | König, Zelda und Jungfrauen im Abspann, Feenköniginnen, Masterschwert, Eisenkugeln, Enterhaken, Fundstücke, Baumkrone |
 | `waffena`–`c`, `fallena`–`b` | Waffen, Gegenstände, Fallen, Schalter, Blöcke |
 
 - `bau.sh NAME` rendert eine Gruppe, `zusammen.sh ZIEL` fügt alle in der richtigen Reihenfolge in `vorher-shapes.bin` ein. Die Reihenfolge zählt, weil sich Figuren einzelne Kacheln teilen und die erste Nennung gewinnt.
@@ -29,10 +32,16 @@ Jede Figur ist ein kleines 3D-Modell in C++, gerendert mit `kern.h` und umgerech
 | Paketvalidator | bestanden | Speichergrenze eingehalten |
 | Validatortests, Exporttests, native Tests, Unit-Tests, App-Bau | bestanden | preview.71 (Code 395) |
 | Bildvergleich | bestanden | 150 Figuren einzeln angesehen: `uebersicht-neu.html`, `vorher-nachher-alle.png` |
-| Spielansicht | bestanden | Kapitel 1 bis 12, `spiel-neu.png`. Gesehen: Zelda, Priester, Wache, Ritterstatue, Felswesen, Moblin, Ropa, Zirro, Pikit, Poe |
+| Spielansicht | bestanden | Kapitel 1 bis 12, alle 13 Bosse, 62 Innenräume, Gegenstände und Medaillons, Abspann. Belege: `spiel-*.png` |
+
+## Eispanzer und Lampenlicht
+
+Kholdstares Eispanzer und der Lichtkegel der Lampe sind Hintergrundkacheln auf dem Subscreen. Ihr Rand folgte bisher den Originalpixeln. `patches/zelda3/0035-android-hd-shape-overhang.patch` lässt Umrisse dort in leere Pixel ragen, die Formen entstehen mit `scripts/hd_figures/eispanzer/`. Code, Patch und `tiles/rooms/shapes.bin` gehören zusammen.
 
 ## Restpunkte
 
-- Bosse, Dungeongegner und die meisten Dorfbewohner sind nur in zusammengesetzten Spielposen geprüft, nicht im laufenden Spiel. Unsicher zusammengesetzt: Lynel von der Seite, laufender Zora, Zauberer im Laden, Goriya seitlich.
-- Blind: beim starken Drehen bleibt eine Kante an Kragen und Saum, weil das Spiel die Hälften überlappt. Wassergeist: feine Naht im fallenden Tropfen.
-- Nicht neu gezeichnet: Effekte, Schrift, Ziffern, Karten, Umhang im Menü, Teile des Enterhakens und einige Kacheln ohne erkennbare Verwendung.
+- Nur in zusammengesetzten Posen geprüft: Feenköniginnen, Masterschwert im Sockel, Goriya mit offenem Maul, Wassergeist in allen Phasen, Vitreous-Blitz, Blinds Laser.
+- Nicht neu gezeichnet, weil keine Verwendung gefunden wurde: 015.10.0–15.3, 029.4.0–9.1, 042.7.0, Teile von 053, 054, 060 und 082, 084.8.0, 084.10.0, 085 ab Spalte 12.
+- Bewusst unverändert: Schrift, Karten und Rubinbeträge.
+- Kleine Kanten bleiben an schrägen Bebenblitzen und beim Platzen des Octoballons.
+- Der Eispanzer verschwindet beim Schmelzen ohne Ausblenden. Das ist das Verhalten des Originalspiels.

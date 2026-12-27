@@ -127,6 +127,7 @@ struct HdShapeStore {
   uint32_t cell_used[kHdShapeMaxCells];
   uint64_t cell_any[kHdShapeMaxCells];
   uint64_t cell_solid[kHdShapeMaxCells];
+  uint64_t cell_own[kHdShapeMaxCells];
   uint16_t ref_cell[65536];            // 1-based
 };
 
@@ -246,6 +247,14 @@ void HdShape_CoverageMasks(const uint8_t *rgba, uint64_t *out_any, uint64_t *out
   *out_solid = solid;
 }
 
+uint64_t HdShape_OwnMask(const uint8_t *rgba) {
+  uint64_t own = 0;
+  for (int y = 0; y < kHdShapeSize; y++)
+    for (int x = 0; x < kHdShapeSize; x++)
+      own |= (uint64_t)(rgba[(y * kHdShapeSize + x) * 4 + 3] != 0) << (y / 4 * 8 + x / 4);
+  return own;
+}
+
 static int TakeCell(HdShapeStore *s) {
   int best = -1;
   for (int i = 0; i < s->cells; i++) {
@@ -311,6 +320,7 @@ void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi,
       }
       s->ops->upload(cell % kHdShapeCols * kHdShapeSize, cell / kHdShapeCols * kHdShapeSize, rgba);
       HdShape_CoverageMasks(rgba, &s->cell_any[cell], &s->cell_solid[cell]);
+      s->cell_own[cell] = HdShape_OwnMask(rgba);
       s->cell_ref[cell] = ref;
       s->cell_used[cell] = s->frame;
       s->ref_cell[ref] = (uint16_t)(cell + 1);
@@ -333,4 +343,8 @@ uint64_t HdShapeStore_AnyMask(const HdShapeStore *s, int cell) {
 
 uint64_t HdShapeStore_SolidMask(const HdShapeStore *s, int cell) {
   return s->cell_solid[cell - 1];
+}
+
+uint64_t HdShapeStore_OwnMask(const HdShapeStore *s, int cell) {
+  return s->cell_own[cell - 1];
 }

@@ -31,28 +31,39 @@ static Tr handB(V p,int n){Tr t{1e9f,0};
   static const float F[3][3][3]={{{2.0f,1.9f,1.7f},{4.6f,2.0f,1.2f},{2.6f,13.6f,1.6f}},{{2.0f,2.2f,1.7f},{2.2f,12.4f,1.7f},{13.2f,1.8f,1.2f}},{{2.2f,2.8f,1.1f},{14.0f,1.6f,1.1f},{3.4f,14.4f,1.2f}}};for(auto&f:F[n])stern(t,p,f[0],f[1],f[2]);
   return t;}
 enum{G_NIX,G_TUCH,G_SAUM,G_GOLD,G_INNEN,G_STEIN};
-static const Stoff SW[]={{5,5,0,0,1,1,0},{6,1,.0f,.95f,.66f,1.03f,0},{7,6,.0f,.75f,.7f,1.03f,0},{3,4,.3f,1,.75f,1.25f,1},{5,2,.1f,.75f,.8f,1,0},{3,4,.0f,.5f,.7f,1.2f,1}};
-// Gewand im Kasten 32x32, Mitte x=0. weht: Schwung des Saums. Nahe der Mitte bleibt alles waagrecht gleich, weil das Spiel die Haelften uebereinanderschiebt
-static float fetzen(float w,float weht){float z=fabsf(fmodf(w+1.6f+.5f*weht,3.4f)-1.7f)/1.7f;return ss(4.2f,7.0f,w)*(z*2.0f-1.0f);}
-static Tr gewand(V p,float weht){Tr t{1e9f,0};V s=p;s.x=fabsf(p.x);float y=p.y,w=s.x;
-  float to=kette(s,{{0,10.8f,0},{0,17.0f,0}},{6.7f,6.9f},1.f);
-  float ar=kegel(s,{4.5f,9.6f,.2f},{12.4f,4.7f,1.0f},4.4f,3.2f);V ax=norm({6.6f,-4.4f,.8f});float al=dot(s-V{12.7f,4.5f,1.0f},ax);ar=std::max(ar,al);float hohl=std::max(kegel(s,{6.0f,8.4f,.2f},{13.4f,4.1f,1.1f},2.2f,2.45f),-1.6f-al);
-  float un=ss(17,29,y);float R=mixf(6.6f,12.6f,powf(ss(12.5f,25,y),.8f))-1.1f*ss(25,31,y)+weht*un*ss(3,9,w);float fa=(.60f*cosf(w*1.25f)+.22f*cosf(w*2.9f+weht))*ss(14,25,y)*ss(.5f,6,w);
-  float ro=(sqrtf(p.x*p.x+p.z*p.z*1.6f)-R-fa)*.62f;float hem=29.2f-.045f*w*w*.35f+1.1f*fetzen(w,weht);ro=std::max(ro,std::max(12.f-y,(y-hem)*.7f));
-  float k=smin(smin(to,ar,4.2f),ro,2.6f);
-  // Zugfalten: von den Aermeln schraeg in die Mitte, in der Mitte durchhaengende Boegen
-  k+=.20f*sinf((y-.42f*w+.02f*w*w)*1.75f)*ss(13,10,w)*ss(6,8,y)*ss(18,12,y);
-  k=std::max(k,-hohl);u(t,k,G_TUCH);u(t,std::max(hohl,al+1.2f)+.05f,G_INNEN);
-  u(t,std::max(ro-.16f,(hem-2.2f+.5f*fetzen(w,weht)-y)*.7f),G_SAUM);
+static const Stoff SW[]={{5,5,0,0,1,1,0},{6,1,.10f,.82f,.72f,1.02f,0},{7,6,.0f,.75f,.7f,1.03f,0},{3,4,.3f,1,.75f,1.25f,1},{5,2,.1f,.75f,.8f,1,0},{3,4,.0f,.5f,.7f,1.2f,1}};
+// Gewand im Kasten 32x32, Mitte x=0. Das Spiel schiebt die Haelften beim Drehen um 4, 6 oder 7 Punkte uebereinander: an der Kante trifft
+// Abstand w=0 der einen Haelfte auf w=4, 6 oder 7 der anderen. Darum ist die Form bis GL gleichbleibend, und die senkrechten Falten liegen
+// so, dass sie bei w = 0, 4, 6 und 7 verschwinden. weht: Schwung des Saums, wirkt nur aussen.
+static const float GL=7.1f;
+static float wulst(float w,float m,float h){float a=fabsf(w-m)/h;return a<1?.5f+.5f*cosf(a*3.14159265f):0;}
+static float falten(float w){return wulst(w,2.0f,1.9f)+.75f*wulst(w,5.0f,.95f);}
+static float aussen(float w){float x=w-GL;return x>0?(.5f-.5f*cosf(x*2.1f))*ss(0,1.4f,x):0;}
+static float fetzen(float w,float weht){return -ss(GL,GL+1.2f,w)*(1.1f*fabsf(sinf((w-GL)*1.15f+.35f*weht))-.35f);}
+static Tr gewand(V p,float weht){Tr t{1e9f,0};float w=fabsf(p.x),y=p.y;V s{std::max(w,GL),p.y,p.z};float x=s.x-GL;
+  auto rohr=[&](float r,float z){return(sqrtf(x*x+p.z*p.z*z)-r);};
+  float to=std::max(rohr(mixf(3.7f,3.2f,ss(9,16,y)),1.0f)*.9f,std::max(6.6f-y,y-25.f));
+  float ar=kegel(s,{8.0f,9.8f,.0f},{12.4f,4.7f,1.0f},3.7f,3.2f);V ax=norm({6.0f,-4.9f,.8f});float al=dot(s-V{12.7f,4.5f,1.0f},ax);ar=std::max(ar,al);float hohl=std::max(kegel(s,{8.5f,8.0f,.2f},{13.4f,4.1f,1.1f},2.2f,2.45f),-1.6f-al);
+  float un=ss(20,29,y);float R=mixf(3.2f,5.3f,powf(ss(14.f,25,y),.9f))-.7f*ss(26,31,y)+weht*un*ss(GL,GL+3,w);
+  float ro=rohr(R+.5f*aussen(w)*un,.8f)*.72f;float hem=28.9f-fetzen(w,weht)-.12f*x;ro=std::max(ro,std::max(13.f-y,(y-hem)*.55f));
+  float k=smin(smin(to,ar,2.6f),ro,2.2f);
+  k-=.42f*falten(w)*ss(12.5f,21,y);
+  // Zugfalten nur an Aermel und Achsel
+  k+=.22f*sinf((y-.55f*x)*1.9f)*ss(.3f,2.2f,x)*ss(5.5f,4.0f,x)*ss(7,9,y)*ss(17,13,y);
+  k=std::max(k*.86f,-hohl);u(t,k,G_TUCH);u(t,std::max(hohl,al+1.2f)+.05f,G_INNEN);
+  u(t,std::max(ro-.42f*falten(w)*.72f-.16f,(hem-1.7f-y)*.55f),G_SAUM);
   V c{12.4f,4.7f,1.0f};u(t,ring(s,c-ax*.1f,ax,3.05f,.55f),G_SAUM);u(t,ring(s,c-ax*1.2f,ax,3.25f,.32f),G_GOLD);
-  // Kragenwulst
-  u(t,kette(s,{{0,4.9f,6.0f},{4.9f,4.9f,5.2f},{6.9f,3.4f,2.8f}},{1.3f,1.3f,.8f},.4f),G_SAUM);
+  // Halsborte: in der Mitte waagrecht, aussen hoch zur Schulter
+  u(t,kette(s,{{0,7.5f,3.9f},{GL+.2f,7.5f,3.9f},{GL+1.9f,6.1f,3.7f},{GL+2.8f,4.2f,2.2f}},{1.05f,1.05f,.95f,.7f},.5f),G_SAUM);
+  u(t,kette(s,{{0,8.9f,4.5f},{GL+.5f,8.9f,4.5f},{GL+2.8f,7.2f,4.6f}},{.34f,.34f,.28f},.3f),G_GOLD);
   return t;}
-// Zusammengesunkenes Gewand im Kasten 32x16
-static Tr haufen(V p,float h,float bx){Tr t{1e9f,0};V s=p;s.x=fabsf(p.x);float w=s.x,y=p.y;
-  float k=ell(p-V{0,14.6f,0},{bx,h,8.0f});k=smin(k,kette(s,{{4,10.5f,4},{10.0f,11.0f,2.4f},{14.6f,9.2f,.6f}},{3.0f,2.2f,.15f},1.2f),2.0f);if(h>10)k=smin(k,kette(s,{{4,7,2},{9.5f,5.4f,1},{13.8f,2.0f,.5f}},{3.4f,2.4f,.15f},1.2f),1.6f);
-  k+=(.40f*sinf((y+.5f*w)*1.35f)+.2f*sinf(w*1.8f-y*.6f))*ss(1,6,w);float hem=14.4f-.012f*w*w+.7f*fetzen(w,0);k=std::max(k,(y-hem)*.7f);u(t,k,G_TUCH);
-  u(t,std::max(k-.16f,(hem-1.6f-y)*.7f),G_SAUM);return t;}
+// Zusammengesunkenes Gewand im Kasten 32x16. oben > 0: laeuft oben als Rest des Gewands weiter, das im Spiel davor liegt
+static Tr haufen(V p,float h,float bx,bool hoch){Tr t{1e9f,0};V s=p;s.x=fabsf(p.x);float w=s.x,y=p.y;
+  float k=ell(p-V{0,14.6f,0},{bx,h,8.0f});k=smin(k,kette(s,{{4,11.5f,4},{10.0f,12.0f,2.4f},{13.6f,12.0f,.6f}},{3.0f,2.4f,1.2f},1.2f),2.0f);
+  if(hoch){k=smin(k,kette(s,{{0,5.6f,1.5f},{8.3f,6.0f,1.5f}},{4.6f,4.4f},.5f),2.0f);k=smin(k,kette(s,{{5,6.5f,2},{10.2f,6.6f,1.6f},{12.3f,9.2f,1.2f}},{3.2f,2.5f,1.7f},1.0f),1.0f);} // zusammengefallene Aermel
+  k+=.22f*sinf(w*1.8f-y*.9f)*ss(6.5f,9,w);k-=.45f*falten(w)*ss(4,10,y);
+  float hem=14.5f-.010f*w*w-.8f*fetzen(w,0);hem=std::min(hem,15.2f)+.5f*wulst(w,2.f,1.9f);k=std::max(k*.85f,(y-hem)*.55f);u(t,k,G_TUCH);
+  u(t,std::max(k-.16f,(hem-1.5f-y)*.55f),G_SAUM);return t;}
 int main(int c,char**v){const V LN{-.45f,1.f,.75f};
   {Figur F;F.pal=PR;F.st=SR;F.deko=[](Probe&q,V p,V n,int g,float k,float sp){
      if(q.m==B_HAUT&&!g)ueber(q,7,2,.8f,.95f,.5f*ss(.5f,.15f,k));
@@ -63,7 +74,12 @@ int main(int c,char**v){const V LN{-.45f,1.f,.75f};
    for(int i=0;i<7;i++){float s=.98f,w=Y[i];auto in=[=](V p){return ry(p*(1/s),-w);};teil(F,"K"+std::to_string(i),16,16,8,8.9f,1,i%6?LN:MITTE,[=](V p){Tr t=kopfB(in(p));t.d*=s;return t;},in);}
    for(int i=0;i<3;i++)teil(F,"D"+std::to_string(i),16,16,0,0,0,LN,[=](V p){return handB(p,i);});
    alle(F,v[1]);}
-  {Figur F;F.pal=PW;F.st=SW;F.deko=[](Probe&q,V p,V n,int g,float k,float sp){if(q.m==G_TUCH){float w=fabsf(p.x);ueber(q,6,1,.12f,mixf(.8f,1.03f,k),.80f*ss(4.5f,10.5f,w+(g?0:1.6f*ss(20,25,p.y)+1.3f*sinf(p.y*1.1f))));ueber(q,7,6,.45f,1.0f,.55f*ss(.52f,.12f,k));ueber(q,7,2,.25f,1.f,.45f*ss(.22f,.0f,k));if(!g)ueber(q,6,7,.25f,1.f,.7f*ss(.2f,-.9f,cosf(w*1.25f))*ss(15,24,p.y)*ss(.5f,6,w));}};
+  {Figur F;F.pal=PW;F.st=SW;F.deko=[](Probe&q,V p,V n,int g,float k,float sp){if(q.m==G_TUCH||q.m==G_SAUM){float w=fabsf(p.x),y=p.y;bool st=q.m==G_SAUM;float un=g?ss(2,7,y):ss(12.5f,20,y);
+       if(!st){ueber(q,7,6,.55f,1.0f,.60f*ss(.60f,.12f,k));ueber(q,7,2,.25f,1.f,.45f*ss(.22f,.0f,k));if(!g)ueber(q,6,7,.25f,1.f,.45f*ss(13.0f,9.5f,y)*ss(8.2f,9.0f,y));} // Schatten unter der Borte
+       // Faltentaeler: feine Striche, die nach oben auslaufen; keiner liegt auf w = 0, 4, 6 oder 7
+       auto tal=[&](float m,float b,float y0,float st){return st*ss(b,b*.15f,fabsf(w-m))*(g?ss(y0-13+(g==2?3.5f:0),y0-7+(g==2?3.5f:0),y):ss(y0,y0+6,y));};
+       float f=std::max(std::max(tal(.95f,.55f,17,.75f),tal(3.05f,.60f,13.5f,.95f)),std::max(tal(5.05f,.60f,15.5f,.90f),std::max(tal(8.3f,.7f,16,.9f),tal(10.3f,.6f,19,.8f))));
+       if(st)ueber(q,2,7,.45f,1.f,.6f*f);else{ueber(q,6,7,.45f,1.0f,.9f*f);ueber(q,1,1,0,1.03f,.75f*un*wulst(w,2.0f,.9f));}}};
    for(int i=0;i<3;i++)teil(F,"G"+std::to_string(i),32,32,16,0,0,MITTE,[=](V p){return gewand(p,(i-1)*.8f);});
-   teil(F,"H0",32,16,16,0,1,MITTE,[](V p){return haufen(p,8.4f,12.f);});teil(F,"H1",32,16,16,0,1,MITTE,[](V p){return haufen(p,13.4f,10.5f);});
+   teil(F,"H0",32,16,16,0,1,MITTE,[](V p){return haufen(p,8.4f,12.f,false);});teil(F,"H1",32,16,16,0,2,MITTE,[](V p){return haufen(p,13.4f,10.5f,true);});
    alle(F,v[1]);}}

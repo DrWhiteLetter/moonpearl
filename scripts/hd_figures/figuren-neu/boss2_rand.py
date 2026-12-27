@@ -1,7 +1,7 @@
 """boss2_rand.py NAME: meldet Bildinhalt an Schnittkanten und in Kacheln, die im Spiel leer sind"""
 import sys,importlib
 from teile import *
-LINK=__import__('filter').lies('../link-neu/hd.bin'); n=sys.argv[1]; P=importlib.import_module('plan_'+n).PLAN; G={}
+LINK={int(z,16) for z in open('../link-neu/link-keys.txt').read().split()}; n=sys.argv[1]; P=importlib.import_module('plan_'+n).PLAN; G={}
 for b,tx,ty,w,h,bd,sx,sy,bw in P:
     d=open(f'aus/{n}/{bd}','rb').read(); W=bw*4; H=len(d)//5//W; A=lambda x,y,d=d,W=W:d[(y*W+x)*5+4]
     q=G.setdefault(bd,[A,W,H,set()])

@@ -251,6 +251,11 @@ static void TestMath(void) {
                           .sub_prov = HdTile_PackProvenance(0xabc | 5 << 12, 6, 7, kHdTileFlag_Shape)};
   assert(HdSprite_PackMath(&m) >> 24 == (kHdSpriteMath_On | kHdSpriteMath_Shape));
   assert((HdSprite_PackMath(&m) & 0xffffff) == (HdTile_PackShapeOperand(m.sub_prov, false, false) & 0xffffff));
+  // The outline of a shape in an empty pixel of the subscreen.
+  m.sub_prov |= (uint32_t)kHdTileFlag_Overhang << 24;
+  assert(!(HdSprite_PackMath(&m) >> 24 & kHdSpriteMath_Shape));
+  m.sub_hit = false;
+  assert(HdSprite_PackMath(&m) >> 24 == (kHdSpriteMath_On | kHdSpriteMath_Shape));
 
   Frame();
   ADD(kFull, 0, 5, kHigh);

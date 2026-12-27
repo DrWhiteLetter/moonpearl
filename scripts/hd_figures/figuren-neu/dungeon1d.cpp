@@ -19,12 +19,13 @@ static Fn laeufer(int f){return[=](V p){Tr t{1e9f,0};float h=f==0?.8f:f==1?0:.4f
 static Fn wasser(int f){return[=](V p){V b=bild(p);V s=b;s.x=fabsf(b.x);float k=1e9f;auto E=[&](V q,V c,V r,float w){k=k>1e8f?ell(q-c,r):smin(k,ell(q-c,r),w);};
   if(f==0){E(b,{0,-5.0f,0},{6.3f,1.9f,4.5f},1);k=smin(k,kegel(b,{0,-4.6f,0},{-.2f,.9f,0},3.0f,.5f),2.2f);}
   if(f==1){E(b,{0,0,0},{5.7f,5.6f,5.7f},1);}
-  if(f==2){E(b,{0,3.9f,0},{3.4f,3.2f,3.4f},1);k=smin(k,kegel(b,{0,3,0},{0,-4,0},1.5f,2.6f),1.6f);E(b,{0,-5.2f,0},{5.6f,1.8f,4.2f},2.4f);}
+  // Tropfen oben und Huegel unten beruehren sich genau an der Kachelkante y=0; beide sind fuer sich geschlossen (die Huegelhaelften werden einzeln und ueberlappend benutzt)
+  if(f==2){E(b,{0,3.9f,0},{3.4f,3.2f,3.4f},1);k=smin(k,kegel(b,{0,3,0},{0,.75f,0},1.9f,.7f),1.2f);float h=smin(ell(s-V{2.3f,-4.6f,0},{3.3f,4.6f,4.2f}),ell(b-V{0,-4.6f,0},{3.5f,4.6f,4.4f}),.4f);h=smin(h,ell(b-V{0,-5.7f,0},{6.0f,1.7f,4.4f}),1.6f);h=-smin(-h,b.y+7.2f,1.0f);k=std::min(k,h);}
   if(f==3){E(b,{0,1.4f,0},{4.9f,5.2f,4.9f},1);E(s,{5.3f,.9f,.5f},{2.1f,2.2f,2.0f},1.4f);E(s,{3.7f,-3.6f,1.6f},{2.6f,2.6f,2.4f},1.3f);E(b,{0,-2.2f,.5f},{3.2f,2.4f,3.0f},1.4f);}
   if(f==4){E(b,{0,.8f,0},{5.4f,5.7f,5.4f},1);E(s,{3.5f,-3.7f,1.6f},{3.3f,2.2f,2.8f},.8f);}
   if(f==5){E(b,{0,1.6f,0},{4.7f,5.1f,4.7f},1);E(s,{5.3f,2.8f,-.4f},{1.7f,2.0f,1.6f},1.0f);E(s,{5.4f,-2.0f,1.2f},{2.0f,2.0f,2.0f},.8f);E(b,{0,-5.0f,1.8f},{2.0f,1.9f,1.9f},.8f);E(b,{0,-1.8f,1},{4.0f,3.0f,3.4f},1.2f);}
   if(f==6){E(b,{-.3f,.6f,0},{5.6f,5.4f,3.2f},1);E(b,{3.2f,-1.4f,0},{3.6f,3.0f,2.4f},2);E(b,{-1.6f,-4.0f,0},{3.0f,2.6f,2.2f},2);E(b,{-4.4f,-1.6f,0},{2.4f,2.6f,2},2);}
-  if(f==7)k=smin(kegel(b,{0,6.5f,0},{0,1.2f,0},7.0f,2.9f),kegel(b,{0,1.2f,0},{0,-2.5f,0},2.9f,.7f),1.6f);if(f==8)k=std::min({kegel(b,{-.5f,2.2f,0},{-.4f,3.1f,0},1.25f,.5f),kegel(b,{.6f,-2.0f,0},{.5f,-1.0f,0},1.05f,.4f),len(b-V{-2.4f,-.6f,0})-.45f});Tr t{k,K_WASSER};return t;};}
+  if(f==7)k=kegel(b,{0,-1.35f,0},{0,-3.0f,0},1.9f,.5f);if(f==8)k=std::min({kegel(b,{-.5f,2.2f,0},{-.4f,3.1f,0},1.25f,.5f),kegel(b,{.6f,-2.0f,0},{.5f,-1.0f,0},1.05f,.4f),len(b-V{-2.4f,-.6f,0})-.45f});Tr t{k,K_WASSER};return t;};}
 // ---- Pirogusu, Bildraum: Kopf nach -y, Ruecken zum Betrachter
 static Tr fisch(V b,float bieg){Tr t{1e9f,0};{float y=b.y-1;b.x-=bieg*.055f*(y>0?y*y:.25f*y*y);}V s=b;s.x=fabsf(b.x);
   float k=kette(b,{{0,-4.4f,0},{0,-.6f,0},{0,3.6f,-.3f},{0,6.2f,-.4f}},{3.5f,3.9f,2.1f,.9f},1.4f);k=smin(k,ell(s-V{1.6f,-5.6f,.6f},{1.9f,1.7f,1.9f}),.9f);u(t,k,F_LEIB);
@@ -47,12 +48,13 @@ int main(int c,char**v){
     if(q.m==W_BEIN)ueber(q,2,5,.15f,.9f,.45f*ss(.55f,.85f,sinf(o.y*3.2f)));};
   for(int f=0;f<3;f++)dazu(T,"T"+std::to_string(f),laeufer(f),f,.86f,-.1f,-4.6f,[](V p){return ry(p,1.12f);});alle(T,v[1]);
   Figur K;K.pal=PK;K.st=ST;K.kont=2;K.kst=.85f;K.deko=[](Probe&q,V p,V n,int f,float k,float sp){V b=bild(p),nb=bild(n);float x=b.x,y=b.y;
-    ueber(q,2,7,.35f,1.05f,.9f*ss(.66f,.2f,nb.z));bool sock=f==2&&y<.6f;if(f>6||sock){ueber(q,6,1,.2f,1.05f,.6f*ss(.80f,.99f,nb.z)*(f==7?ss(2.f,-1.f,y):1));if(f==8)ueber(q,1,6,.1f,1.03f,.9f*ei(x,y,f==8?-.9f:-9,f==8?3.0f:0,.45f,.5f,.15f));return;}
+    ueber(q,2,7,.35f,1.05f,.9f*ss(.66f,.2f,nb.z));if(f==2&&y<.05f){float qx=nb.x*nb.x;ueber(q,7,6,mixf(.45f,.15f,qx)*ss(-7.5f,-1.5f,y)+.1f,mixf(1.04f,.84f,qx)*mixf(.86f,1.04f,ss(-7.4f,-3.f,y)),1);ueber(q,6,1,.15f,1.06f,.75f*ss(-1.0f,-2.0f,y)*ss(-3.9f,-2.7f,y)*ss(.45f,.75f,nb.z));ueber(q,3,6,.35f,1.0f,.45f*ss(-4.6f,-5.6f,y)*ss(.5f,.8f,nb.z));return;}bool sock=false;if(f>6||sock){ueber(q,6,1,.2f,1.05f,.6f*ss(.80f,.99f,nb.z)*(f==7?ss(2.f,-1.f,y):1));if(f==8)ueber(q,1,6,.1f,1.03f,.9f*ei(x,y,f==8?-.9f:-9,f==8?3.0f:0,.45f,.5f,.15f));return;}
     ueber(q,6,1,.25f,1.05f,.75f*ss(.86f,.99f,dot(nb,norm(V{.40f,-.46f,.80f}))));
     ueber(q,1,1,0,1.03f,.95f*ss(.968f,.985f,dot(nb,norm(V{-.36f,.46f,.8f}))));ueber(q,1,6,.2f,1.03f,.8f*ss(.985f,.995f,dot(nb,norm(V{.02f,.62f,.78f}))));
     for(int i=0;i<5;i++){float bx=2.6f*sinf(i*2.4f+f),by=-1.2f+2.4f*cosf(i*1.7f+f*2),r=.35f+.13f*(i%3);float d=hypotf(x-bx,y-by);ueber(q,1,6,.3f,1.0f,.7f*ss(.2f,.08f,fabsf(d-r)));}
     if(f==6)ueber(q,2,7,.7f,1.0f,.35f);};
   for(int f=0;f<7;f++)dazu(K,"Y"+std::to_string(f),wasser(f),f,1,0,f==2?-.3f:f==0?-.2f:0,nullptr,16,16,f==6?.55f:.94f);for(int f=7;f<9;f++)dazu(K,"Y"+std::to_string(f),wasser(f),f,1,0,0,nullptr,8,8,.94f);alle(K,v[1]);
+// Y7: geschlossener Tropfen, dessen Oberkante auf der Kontur der Kugel liegt
   Figur F;F.pal=PF;F.st=ST;F.frei=F_GISCHT;F.deko=[](Probe&q,V p,V n,int f,float k,float sp){if(q.m==F_GISCHT){{V o=p;float a=atan2f(o.y,o.x),rr=hypotf(o.x,o.y);ueber(q,7,6,.45f,1.0f,.9f*ss(.62f,.25f,n.z)*(rr<6.4f));ueber(q,6,7,.4f,1.0f,.7f*lin(sinf(a*3+rr*1.9f),.35f)*(rr<6.2f));}return;}
     V b=p;float bieg=f==4?1.6f:f==1?.8f:f==2?-.8f:0;{float y=b.y-1;b.x-=bieg*.055f*(y>0?y*y:.25f*y*y);}float x=b.x,y=b.y,ax=fabsf(x);
     if(q.m==F_LEIB&&b.z>-.5f){for(int s=-1;s<=1;s+=2){float X=(x-s*2.3f)*s,Y=y+4.7f,ob=.55f-.0f*X-.35f*X;float a=ei(X,Y,0,0,1.3f,1.35f);ueber(q,5,3,.2f,.8f,ei(X,Y,0,0,1.62f,1.68f));ueber(q,1,1,0,1.03f,a);ueber(q,5,2,.35f,.9f,a*ei(X,Y,-.1f,-.35f,.62f,.78f));ueber(q,1,1,0,1.05f,ei(x,Y,s*2.3f-.25f,0,.24f,.28f));ueber(q,3,5,.35f,.8f,a*ss(-.1f,.1f,Y-.55f+.45f*X));}

@@ -93,6 +93,9 @@ uint8_t HdShapeStore_Flags(const HdShapeStore *s, int tile);
 // is certainly covered completely.
 uint64_t HdShapeStore_AnyMask(const HdShapeStore *s, int cell);
 uint64_t HdShapeStore_SolidMask(const HdShapeStore *s, int cell);
+// Bit y * 8 + x: this eighth of the tile has a covered texel of its own.
+uint64_t HdShape_OwnMask(const uint8_t *rgba);
+uint64_t HdShapeStore_OwnMask(const HdShapeStore *s, int cell);
 
 #ifdef __cplusplus
 }

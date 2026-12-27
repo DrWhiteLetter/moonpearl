@@ -1841,11 +1841,19 @@ bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
   // Case 1: Mainscreen carries HD terrain provenance (e.g. Link's House 0x104
   // at night with COLDATA subtraction, dark rooms with BG1 lantern mask on sub,
   // Overworld 0x2C with BG1 rainstorm overlay/streaks/lightning on sub).
+  // The outline of a shape in an empty pixel of the subscreen. Something else
+  // may have been drawn there later, then it counts for nothing.
+  const uint32_t overhang_bits = (uint32_t)(kHdTileFlag_Shape | kHdTileFlag_Overhang) << 24;
+  const bool overhang = (sub_prov & overhang_bits) == overhang_bits;
+  if (overhang && sub_hit) sub_prov = 0u;
+  // A black pixel does nothing, but the outline of its shape may still cross it.
+  const bool sub_shape = add_subscreen && ((sub_prov >> 24) & kHdTileFlag_Shape) &&
+                         (overhang ? !sub_hit && !half_applied : sub_hit);
   if (main_prov != 0u && !clip_main) {
     uint8_t r2 = (uint8_t)(operand_bgr555 & 0x1fu);
     uint8_t g2 = (uint8_t)((operand_bgr555 >> 5) & 0x1fu);
     uint8_t b2 = (uint8_t)((operand_bgr555 >> 10) & 0x1fu);
-    bool noop = (r2 == 0 && g2 == 0 && b2 == 0 && !half_applied);
+    bool noop = (r2 == 0 && g2 == 0 && b2 == 0 && !half_applied && !sub_shape);
     if (noop) {
       if (out_prov) *out_prov = main_prov & ~math_bit;
       if (out_math) *out_math = 0u;
@@ -1853,7 +1861,7 @@ bool HdTile_ResolveMathPixel(uint32_t main_prov, uint32_t sub_prov,
     }
     if (out_prov) *out_prov = main_prov | math_bit;
     if (out_math)
-      *out_math = add_subscreen && sub_hit && ((sub_prov >> 24) & kHdTileFlag_Shape)
+      *out_math = sub_shape
           ? HdTile_PackShapeOperand(sub_prov, subtract_color, half_applied)
           : HdTile_PackMath(r2, g2, b2, subtract_color, half_applied);
     return true;
@@ -2594,6 +2602,7 @@ typedef struct HdTileGl {
   GLint u_tile_size;
   GLint u_cell_stride;
   GLint u_brightness;
+  GLint u_math_backdrop;
   GLint u_fade_add, u_fade_lo, u_fade_hi;
   GLint u_flip_y;
   GLint u_harmonize;
@@ -2887,6 +2896,13 @@ static bool LookupShape(uint16_t tile_word, int tile, int palette_row, HdTileMat
   return true;
 }
 
+bool HdTile_ShapeReaches(uint16_t slot, int x, int y, uint8_t flags) {
+  if (!(flags & kHdTileFlag_Shape)) return false;
+  if (flags & kHdTileFlag_HFlip) x = 7 - x;
+  if (flags & kHdTileFlag_VFlip) y = 7 - y;
+  return HdShapeStore_OwnMask(g_rooms.store, slot & 0xfff) >> ((y & 7) * 8 + (x & 7)) & 1;
+}
+
 static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
   const int tile = tile_word & 0x3ff;
   // The inventory over a landscape loads the shapes for its text, not for the ground.
@@ -2928,6 +2944,17 @@ bool HdTile_IsActive(void) {
 
 bool HdTile_FrameHasMath(void) {
   return g_frame_has_math;
+}
+
+static uint16_t g_math_backdrop;
+
+void HdTile_SetMathBackdrop(uint16_t bgr555) {
+  g_math_backdrop = bgr555;
+}
+
+void HdTile_GetMathBackdrop(float out_rgb[3]) {
+  for (int c = 0; c < 3; c++)
+    out_rgb[c] = Expand5To8((uint8_t)((g_math_backdrop >> (5 * c)) & 31)) / 255.0f;
 }
 
 void HdTile_BeginLine(int line) {
@@ -3207,6 +3234,7 @@ static const char kTileFsEs[] =
     "uniform int uTileSize;\n"
     "uniform int uCellStride;\n"
     "uniform float uBrightness;\n"
+    "uniform vec3 uMathBackdrop;\n"
     "uniform vec3 uFadeAdd;\n"
     "uniform vec3 uFadeLo;\n"
     "uniform vec3 uFadeHi;\n"
@@ -3243,7 +3271,8 @@ static const char kTileFsEs[] =
     "}\n"
     "// The texture holds palette indices, so it is filtered here, after colouring.\n"
     "// Transparent texels do not count: the SNES pixel already decided what is visible.\n"
-    "vec4 shapeColor(vec3 id, ivec2 flip, vec2 sub) {\n"
+    "// The result is multiplied by its coverage.\n"
+    "vec4 shapeSample(vec3 id, ivec2 flip, vec2 sub) {\n"
     "  int g = toByte(id.g);\n"
     "  int b = toByte(id.b);\n"
     "  int shape = toByte(id.r) + (b & 15) * 256 - 1;\n"
@@ -3260,6 +3289,10 @@ static const char kTileFsEs[] =
     "  c += shapeTexel(origin, pal, t + ivec2(1, 0)) * (f.x * (1.0 - f.y));\n"
     "  c += shapeTexel(origin, pal, t + ivec2(0, 1)) * ((1.0 - f.x) * f.y);\n"
     "  c += shapeTexel(origin, pal, t + ivec2(1, 1)) * (f.x * f.y);\n"
+    "  return c;\n"
+    "}\n"
+    "vec4 shapeColor(vec3 id, ivec2 flip, vec2 sub) {\n"
+    "  vec4 c = shapeSample(id, flip, sub);\n"
     "  return c.a < 0.01 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);\n"
     "}\n"
     "// Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
@@ -3269,7 +3302,9 @@ static const char kTileFsEs[] =
     "  vec3 operand = m.rgb;\n"
     "  if ((mFlags & 4) != 0) {\n"
     "    int g = toByte(m.g);\n"
-    "    operand = shapeColor(m.rgb, ivec2(g & 8, g & 128), sub).rgb;\n"
+    "    // The outline fades into what the empty subscreen gives.\n"
+    "    vec4 s = shapeSample(m.rgb, ivec2(g & 8, g & 128), sub);\n"
+    "    operand = (mFlags & 2) != 0 ? s.rgb / max(s.a, 0.01) : s.rgb + uMathBackdrop * (1.0 - s.a);\n"
     "  }\n"
     "  vec3 base = clamp(rgb, 0.0, 1.0);\n"
     "  rgb = (mFlags & 1) != 0 ? max(base - operand, vec3(0.0)) : base + operand;\n"
@@ -3995,6 +4030,7 @@ void HdTile_GlInit(bool opengl_es) {
   g_tile_gl.u_tile_size = glGetUniformLocation(g_tile_gl.prog, "uTileSize");
   g_tile_gl.u_cell_stride = glGetUniformLocation(g_tile_gl.prog, "uCellStride");
   g_tile_gl.u_brightness = glGetUniformLocation(g_tile_gl.prog, "uBrightness");
+  g_tile_gl.u_math_backdrop = glGetUniformLocation(g_tile_gl.prog, "uMathBackdrop");
   g_tile_gl.u_fade_add = glGetUniformLocation(g_tile_gl.prog, "uFadeAdd");
   g_tile_gl.u_fade_lo = glGetUniformLocation(g_tile_gl.prog, "uFadeLo");
   g_tile_gl.u_fade_hi = glGetUniformLocation(g_tile_gl.prog, "uFadeHi");
@@ -4180,6 +4216,9 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   glUniform1i(g_tile_gl.u_tile_size, kHdTileSize);
   glUniform1i(g_tile_gl.u_cell_stride, kHdTileAtlasStride);
   glUniform1f(g_tile_gl.u_brightness, g_brightness);
+  float backdrop[3];
+  HdTile_GetMathBackdrop(backdrop);
+  glUniform3fv(g_tile_gl.u_math_backdrop, 1, backdrop);
   glUniform3fv(g_tile_gl.u_fade_add, 1, g_effect.add);
   glUniform3fv(g_tile_gl.u_fade_lo, 1, g_effect.lo);
   glUniform3fv(g_tile_gl.u_fade_hi, 1, g_effect.hi);

@@ -303,7 +303,16 @@ static void TestMasks(void) {
   remove(g_path);
 }
 
+static void TestOwnMask(void) {
+  static uint8_t rgba[kHdShapeBytes];
+  assert(HdShape_OwnMask(rgba) == 0);
+  rgba[(4 * kHdShapeSize + 3) * 4 + 3] = 255;    // last texel of pixel 0,1
+  rgba[(31 * kHdShapeSize + 31) * 4 + 3] = 255;  // pixel 7,7
+  assert(HdShape_OwnMask(rgba) == (1ull << 8 | 1ull << 63));
+}
+
 int main(void) {
+  TestOwnMask();
   snprintf(g_path, sizeof(g_path), "/tmp/hd_shapes_%ld.bin", (long)getpid());
   MakeTiles();
   TestFile();

@@ -1,0 +1,55 @@
+// Feuer, Explosionen, Wasser und Eis aus 003/006/007/037/065/069, von Hand gesetzt
+#include <array>
+#include <vector>
+#define GRUPPE 'b'
+#include "effekte1_kern.h"
+typedef std::vector<V> VV;
+struct Zunge{float x0,y0,x1,y1,r;float b=0;}; // Fuss, Spitze, Dicke am Fuss, seitlicher Schwung
+// Flamme: Glutbett (Ellipse) und Zungen, darin dieselbe Form kleiner und heller
+static void flamme(Bild&q,float cx,float cy,float a,float b,std::vector<Zunge>Z,float kern=.60f){q.k=.8f;
+  q.e(cx,cy,a,b,kern);for(auto&z:Z){float mx=mixf(z.x0,z.x1,.5f)+z.b,my=mixf(z.y0,z.y1,.5f);q.s({{z.x0,z.y0,z.r},{mx,my,z.r*.74f},{z.x1,z.y1,.18f}},kern);}
+  q.k=.9f;q.e(cx,cy+b*.10f,a*.56f,b*.58f,1.12f,kern*.95f);for(auto&z:Z){float X=mixf(z.x0,cx,.25f),x1=mixf(X,z.x1,.70f),y1=mixf(z.y0,z.y1,.66f);q.s({{mixf(X,cx,.35f),cy,z.r*.60f},{X,z.y0,z.r*.62f},{mixf(X,x1,.5f)+z.b*.7f,mixf(z.y0,y1,.5f),z.r*.46f},{x1,y1,.15f}},1.0f,kern*.95f);}}
+static void glut(Bild&q,float x,float y,float r=1.9f){q.st(x,y,r,.75f,4,0,.62f,.05f);}
+int main(int c,char**v){
+  auto D=[](const char*n,int w,int h,Pal p,const Ramp&R,std::function<void(Bild&)>f,float gl=.15f){ding(n,w,h,p,[=](Bild&q){f(q);q.leg(R,gl);});};
+  auto Fe=[=](const char*n,int w,int h,std::function<void(Bild&)>f){D(n,w,h,FROT,FEUER,f);};auto Wa=[=](const char*n,int w,int h,std::function<void(Bild&)>f){D(n,w,h,FEIS,FEUER,f);};
+  // Bombos: zerfallende Saeule, Funkenring
+  D("f6",16,16,BOMBOS,ZAUB,[](Bild&q){q.k=.3f;q.s({{15.2f,-.6f,1.5f},{13.4f,2,1.9f},{14.4f,5,1.5f},{13.6f,8.2f,.5f}},.74f);q.s({{10.4f,-.6f,1.2f},{8.8f,2.2f,1.6f},{9.4f,4.8f,1.2f},{8.4f,7,.3f}},1.0f);q.s({{3.9f,.2f,.4f},{5.4f,.3f,.9f},{6.6f,1.4f,.5f}},.8f);q.s({{1.0f,4.8f,.4f},{2.9f,4,1.1f},{5.5f,4.3f,.5f}},.9f);q.s({{3.6f,7.2f,.3f},{5.4f,6.6f,.8f},{6.7f,7.6f,.4f}},.85f);q.s({{1,7.2f,.3f},{1.1f,8.8f,.7f},{2.2f,9.6f,.3f}},.8f);q.l(9.2f,11.6f,9.9f,7.8f,1.0f,.25f,1.0f);q.s({{3,13.6f,.6f},{4.2f,12.2f,1.3f},{5.6f,11.4f,.4f}},.6f);q.s({{4.8f,14.9f,.5f},{7.4f,15.2f,1.0f},{9.8f,14.9f,.4f}},.6f);q.e(12.2f,12.4f,.75f,.9f,.8f,.1f,.5f);q.e(12.6f,9.8f,.7f,.8f,.6f);q.e(7.2f,10.2f,.55f,.7f,.7f);});
+  D("g6",16,16,BOMBOS,ZAUB,[](Bild&q){q.form([](float x,float y,float&d,float&t){float a=atan2f(15.5f-y,15.5f-x),r=hypotf(x-15.5f,y-15.5f),o=15.7f-r+.35f*sinf(a*12),in=r-(12.9f+.75f*sinf(a*14+1));d=std::min(o,in);t=cl(.05f+o/2.9f,0,1)*mixf(.6f,1,ss(0,.8f,in));});for(V p:VV{{5,5.4f,3.2f},{8.7f,11.8f,3.3f},{12.4f,8.3f,2.6f},{8.2f,8.0f,2.2f},{13.2f,4.2f,2.4f},{5.4f,9.6f,1.7f},{11.6f,13.2f,1.5f},{14.6f,10.8f,1.5f}})q.st(p.x,p.y,p.z,.42f,4,0,1.15f,.52f);},.3f);
+  // Explosion: Viertel, vierfach gespiegelt um rechts unten
+  Fe("c4",16,16,[](Bild&q){q.k=.9f;q.form([](float x,float y,float&d,float&t){float X=15.5f-x,Y=15.5f-y,r=hypotf(X,Y),a=atan2f(Y,X);d=11.2f+.8f*sinf(a*8-.6f)-r;t=cl(.05f+d/3.8f,0,1.05f);});q.e(13.4f,4.6f,3.5f,3.2f,.72f);q.e(4.7f,13.4f,3.2f,3.3f,.72f);q.k=.5f;q.s({{12.5f,12.5f,3.2f},{7,7,2.1f},{1.2f,1.0f,.35f}},1.08f);q.s({{12,15,1.4f},{8,14.2f,1.3f},{4,13.6f,1.0f}},1.05f,.6f);q.s({{15,12,1.4f},{14.2f,8,1.3f},{13.6f,4.4f,1.0f}},1.05f,.6f);q.s({{9.5f,5.6f,.6f},{8.2f,3.2f,.9f},{8.6f,1.6f,.2f}},.6f);q.s({{5.6f,9.5f,.6f},{3.2f,8.2f,.9f},{1.4f,8.8f,.2f}},.6f);});
+  Fe("c8",16,16,[](Bild&q){q.k=.3f;q.s({{16.5f,1.0f,.75f},{13.4f,1.1f,.75f},{12.2f,1.7f,.3f}},.9f,.2f);q.s({{11.4f,1.4f,.5f},{8.6f,2.6f,2.1f},{6.6f,5.2f,2.1f},{5.0f,8,1.0f}},.62f);q.s({{9.6f,2.2f,.4f},{8,3.4f,.8f},{6.6f,5.6f,.6f}},1.05f,.5f);q.s({{4.8f,7.2f,.9f},{2.8f,9.4f,1.5f},{1.8f,12.4f,.5f}},.86f);q.s({{6.6f,8,.7f},{8,10,1.9f},{7.6f,13,1.4f},{8.9f,14.2f,.4f}},.66f);q.s({{8,8.6f,.7f},{10.8f,8.2f,.9f},{11.6f,10,.3f}},.7f);q.s({{1.2f,17,1.15f},{1.3f,15.2f,1.0f},{1.9f,13.6f,.3f}},.9f);});
+  Wa("c10",16,16,[](Bild&q){for(V p:VV{{3.6f,5.7f,3.65f},{6.6f,1.7f,1.25f},{11.4f,4.0f,2.7f},{13.4f,1.9f,1.0f},{3.6f,12.4f,2.3f},{11.9f,11.0f,2.4f},{14.3f,9.4f,1.35f},{9.6f,9.4f,1.0f},{10.4f,14,1.5f},{14,13.4f,1.0f}}){q.k=.25f;q.e(p.x,p.y,p.z,p.z*.98f,.72f,.32f);q.e(p.x-p.z*.16f,p.y-p.z*.18f,p.z*.62f,p.z*.58f,1.15f,.66f);}});
+  // Flammen
+  Fe("c14",16,16,[](Bild&q){flamme(q,7.4f,12,6.0f,3.6f,{{6.2f,10,6.4f,2.6f,2.9f,-.8f},{3.4f,11,2.6f,6.8f,2.1f,-.4f},{10.4f,10.6f,11.7f,6.0f,2.3f,.5f}});glut(q,1,4);glut(q,13,1);glut(q,13,7);});
+  Fe("d0",16,16,[](Bild&q){flamme(q,7.4f,12.2f,5.7f,3.5f,{{7.4f,10.6f,6.8f,-.3f,3.5f,1.0f},{9.8f,10.6f,12.4f,2.2f,2.4f,-.6f},{4.4f,11.4f,3.5f,6.4f,2.2f,-.3f}});q.s({{.3f,4.4f,.4f},{1.9f,4.4f,1.3f},{3.6f,5.2f,.3f}},.62f);});
+  Fe("d2",16,16,[](Bild&q){q.k=.6f;q.s({{6.6f,-.2f,1.0f},{7.4f,2.6f,2.3f},{8.4f,4.4f,1.9f},{10,6.6f,.4f}},1.05f);q.s({{7,3.6f,1.6f},{3.8f,4.0f,1.2f},{1.4f,4.6f,.3f}},.66f);q.s({{12,3.6f,.8f},{13,2.4f,1.2f},{13.6f,1,.3f}},.62f);
+    flamme(q,7.6f,12.7f,5.6f,2.4f,{{4.6f,12.4f,3.3f,8.4f,2.1f,-.6f},{10.6f,12.4f,12.2f,8.4f,2.1f,.6f}});});
+  Fe("d4",16,8,[](Bild&q){q.k=.5f;q.s({{6.2f,7.2f,.3f},{5.9f,5,1.4f},{6.4f,2.4f,2.4f},{7,-.4f,1.2f}},.62f);q.s({{6.3f,4.8f,.4f},{6.4f,2.6f,1.0f},{6.8f,.8f,.4f}},1.1f,.5f);glut(q,13,5);});
+  Fe("i3",8,16,[](Bild&q){flamme(q,4.0f,12.3f,3.4f,3.0f,{{3.6f,11,3.0f,4.9f,2.3f,-.5f},{5.0f,11,6.4f,7.3f,1.6f,.2f}});glut(q,6,3);});
+  D("m6",16,16,FROT,FEUER,[](Bild&q){flamme(q,7.4f,12.4f,4.5f,2.9f,{{6.6f,11,6.0f,4.0f,2.5f,-.4f},{9.4f,11,11.4f,5.4f,2.0f,-.2f},{4.6f,11.6f,3.3f,7.4f,1.6f,-.3f}});for(V p:VV{{3,5,1.2f},{9.2f,3,1.3f},{13,4,1.2f}})q.st(p.x,p.y,p.z,.6f,4,0,1,.45f);});
+  Fe("n12",16,16,[](Bild&q){flamme(q,7.2f,12.6f,3.7f,2.9f,{{6.2f,11.4f,5.7f,5.4f,2.2f,-.5f},{8.4f,11.4f,9.6f,6.6f,1.8f,.4f}});glut(q,10,4);});
+  Fe("n9",8,16,[](Bild&q){q.zack(7.5f,7.5f,5.4f,2.9f,4,0,1.15f,.05f);});
+  Fe("n14",16,16,[](Bild&q){q.k=.5f;q.s({{7.2f,11.4f,.3f},{7.2f,9,1.5f},{7.6f,6.4f,2.4f},{8.4f,3.4f,1.1f}},.62f);q.s({{7.3f,9,.4f},{7.6f,6.8f,1.0f},{8,5,.4f}},1.1f,.5f);glut(q,13,9);});
+  // kreisendes Feuer
+  auto ST=[](Bild&q,VV L,float k=1.08f){q.k=.4f;q.s(L,.74f,.30f);for(V&p:L)p.z*=.52f;q.s(L,k,.70f);};
+  Fe("h2",16,8,[=](Bild&q){ST(q,{{1,5.6f,.4f},{4.6f,4.6f,1.8f},{9,4.0f,2.6f},{13,3.8f,3.2f},{18,3.8f,3.2f}});ST(q,{{1.4f,1.1f,.35f},{6,1.2f,.75f},{11,1.6f,1.2f}});ST(q,{{4,7,.3f},{8,6.8f,.7f},{12,6,1}});});
+  Fe("h22",8,8,[=](Bild&q){ST(q,{{-1.6f,5.6f,2.2f},{2,4.4f,2.2f},{5.4f,2.7f,1.5f},{8.4f,.4f,.7f}});});
+  Fe("h32",8,8,[=](Bild&q){ST(q,{{3.0f,9.5f,2.0f},{3.1f,5,1.5f},{3,-.2f,.3f}});ST(q,{{6.4f,9.5f,1.2f},{6.4f,5,.9f},{6.5f,.8f,.25f}});ST(q,{{.4f,9.5f,1.2f},{.7f,6,.9f},{.8f,3,.25f}});});
+  Fe("h4",8,16,[=](Bild&q){ST(q,{{-.2f,1.8f,.8f},{2.4f,4,2.5f},{3.3f,8,3.1f},{3.4f,11.6f,3.2f},{3.6f,13.4f,2.0f}});});
+  Fe("h5",8,16,[=](Bild&q){ST(q,{{.2f,-.6f,.9f},{3.4f,2,1.6f},{5.4f,5.4f,1.9f},{5.3f,8.6f,1.8f},{3.6f,11.8f,1.3f},{-.4f,15.6f,.35f}});});
+  Fe("h6",8,8,[=](Bild&q){ST(q,{{6.4f,-.2f,.6f},{4.8f,1.8f,1.7f},{2,4.2f,2.0f},{-1.2f,6.2f,1.4f}});});
+  Fe("h62",8,8,[](Bild&q){for(int i=0;i<5;i++){float a=.05f+i*.3675f,r=i&1?8.7f:7.0f;q.l(7.5f-4*cosf(a),7.5f-4*sinf(a),7.5f-r*cosf(a),7.5f-r*sinf(a),1.6f,.3f,.45f,.05f);}q.form([](float x,float y,float&d,float&t){d=6.2f-hypotf(x-7.5f,y-7.5f);t=cl(.05f+d/3.0f,0,1.05f);});});
+  // Wasser und Eis
+  auto TR=[](Bild&q,float x0,float y0,float x1,float y1,float r,float k=1.1f,float ra=.12f){q.s({{x0,y0,r},{mixf(x0,x1,.45f),mixf(y0,y1,.45f),r*.72f},{x1,y1,.15f}},k,ra);}; // Tropfen, Spitze bei x1/y1
+  auto SP=[](Bild&q,float x0,float y0,float x1,float y1,float r,float perle=1){q.s({{x0,y0,r*1.15f},{mixf(x0,x1,.6f),mixf(y0,y1,.6f),r*.62f},{x1,y1,r*.80f*perle}},.95f,.08f);q.e(x1-r*.15f,y1-r*.2f,r*.42f,r*.42f,1.1f,.7f);}; // Wasserstrahl mit Perle an der Spitze
+  auto TP=[](Bild&q,float x0,float y0,float x1,float y1,float r){q.s({{x0,y0,.15f},{mixf(x0,x1,.6f),mixf(y0,y1,.6f),r*.7f},{x1,y1,r}},.80f,.10f);q.e(x1-r*.2f,y1-r*.25f,r*.5f,r*.42f,1.1f,.7f);}; // fliegender Tropfen, Schweif bei x0/y0
+  Wa("h0",16,16,[=](Bild&q){q.k=.8f;q.s({{2.2f,9.4f,1.4f},{4.2f,12.4f,2.5f},{7.5f,12.9f,2.6f},{10.8f,12.4f,2.5f},{13,9.4f,1.4f}},.62f,.06f);SP(q,2.4f,10,.9f,7.0f,1.25f);SP(q,12.9f,10,14.4f,6.4f,1.25f);SP(q,5.0f,10.6f,4.4f,8.0f,1.2f);SP(q,10.0f,10.6f,10.7f,7.4f,1.3f);q.k=.3f;q.s({{3.2f,10.6f,.25f},{4.2f,12.2f,.7f},{5.6f,12.9f,.25f}},1.1f,.45f);q.s({{7,12.4f,.25f},{8.2f,11.4f,.7f},{9.2f,10.6f,.25f}},1.1f,.45f);q.s({{10.2f,13.6f,.25f},{11.6f,12.7f,.65f},{12.6f,11.2f,.25f}},1.1f,.45f);q.s({{5.4f,14.6f,.25f},{7,14.7f,.5f},{8.4f,14.3f,.25f}},.9f,.4f);TP(q,2.6f,3.4f,1.8f,1.4f,1.15f);TP(q,9.0f,4,9.8f,1.8f,1.1f);q.s({{5.8f,5.2f,.3f},{7.4f,5.2f,.7f},{8.8f,5.3f,.3f}},.4f);q.e(14.3f,2.8f,.85f,1.0f,1,.3f);});
+  Wa("d12",16,16,[=](Bild&q){q.k=.45f;struct{float x,y,w,l,r,h;}G[]={{8,8.6f,.6f,4,3.0f,.40f},{5,10.6f,-.5f,3,2.4f,.44f},{11.6f,9.4f,.9f,3,2.3f,.44f},{10.4f,5.4f,-.8f,3.4f,1.9f,.62f},{4.6f,6.6f,.7f,3.0f,1.7f,.66f},{2.4f,3,.9f,1.6f,1.2f,.95f},{13.4f,5.4f,-.5f,1.8f,1.2f,.95f},{1.8f,9.2f,.1f,2.0f,1.0f,.80f},{13.8f,11.6f,.7f,1.8f,1.2f,.95f},{3.4f,13.6f,-.6f,2.2f,1.2f,.85f},{8.4f,13.2f,1.3f,2.0f,1.5f,.80f},{11.4f,14.2f,.6f,1.2f,.8f,.95f}};
+    for(auto&g:G){float c=cosf(g.w)*g.l*.5f,s=sinf(g.w)*g.l*.5f;q.s({{g.x-c,g.y-s,g.r*.72f},{g.x,g.y,g.r},{g.x+c,g.y+s,g.r*.55f}},g.h,.06f);}q.k=.2f;
+    for(V p:VV{{6.2f,5.8f,.9f},{10.8f,6.2f,.95f},{8.4f,8.2f,1.0f},{5.2f,9.6f,.8f},{11.8f,9.8f,.9f},{7.4f,11.4f,.85f}}){float w=p.x*.5f;q.s({{p.x-1.5f*cosf(w),p.y-1.0f*sinf(w),.25f},{p.x,p.y-.35f,p.z},{p.x+1.5f*cosf(w),p.y+1.0f*sinf(w),.25f}},1.1f,.42f);}q.st(11,1.4f,2.0f,.5f,4,0,1.1f,.45f);q.e(.8f,5,.6f,.6f,1,.5f);q.e(14.8f,8.4f,.65f,.65f,1,.5f);q.e(6.4f,2.2f,.6f,.6f,1,.5f);});
+  Wa("d14",16,16,[=](Bild&q){q.k=.25f;TP(q,2.6f,3,1.0f,1.2f,1.0f);TP(q,8.4f,6.4f,5.0f,4.6f,1.7f);TP(q,10.8f,6.6f,10.8f,4.3f,1.3f);TP(q,12.2f,5.0f,14.0f,5.8f,1.1f);TP(q,7.4f,11.8f,3.9f,10.2f,1.7f);TP(q,11.6f,8.2f,12.7f,10.4f,1.4f);TP(q,7.6f,12.8f,10.0f,14.2f,1.15f);TP(q,3.4f,12.0f,1.7f,13.6f,1.0f);q.st(12.6f,1.6f,2.0f,.5f,4,0,1.1f,.45f);q.st(1.2f,6.2f,1.7f,.55f,4,0,1.1f,.45f);q.e(14.2f,13.2f,.65f,.65f,1,.5f);});
+  D("i7",16,16,FEIS,FEUER,[=](Bild&q){q.k=.8f;q.s({{1.4f,1.0f,1.2f},{4,3.0f,1.7f},{6.6f,5.6f,2.2f},{7.8f,8.4f,1.3f}},.66f,.28f);q.s({{13.6f,1.0f,1.3f},{11.4f,2.4f,1.7f},{9.2f,4.8f,2.0f},{7.8f,8.4f,1.0f}},.66f,.28f);q.k=.3f;q.s({{1.2f,.6f,.7f},{4.2f,2.6f,.7f},{6.8f,5.4f,.4f}},1.1f,.55f);q.s({{13.6f,.6f,.8f},{11.2f,2.0f,.7f},{9.4f,4.4f,.4f}},1.1f,.55f);auto B=[&](float x0,float y0,float x1,float y1,float x2,float y2,float r){q.s({{x0,y0,r*.8f},{x1,y1,r},{x2,y2,.25f}},.95f,.32f);};B(2.6f,6.4f,4.4f,8.6f,5.8f,11.4f,1.5f);B(14.2f,4.2f,14.6f,7,13.2f,9.6f,1.4f);B(10.8f,8.6f,10.2f,11,11.2f,13.4f,1.1f);B(1.6f,13.4f,3.4f,13.6f,5.4f,14.8f,1.1f);B(14,11.8f,13.4f,13.4f,11.8f,14.8f,.9f);q.s({{6.2f,15.2f,.3f},{8,15.2f,.6f},{10,15.2f,.3f}},1.0f,.4f);q.e(7.8f,.8f,.7f,.8f,1,.5f);q.e(6,2.2f,.5f,.5f,1,.5f);});
+  // 037: verwehende Glut
+  D("l2",16,8,FROT,FEUER,[](Bild&q){q.k=.15f;for(V p:VV{{1,1,.7f},{4,.6f,1.0f},{2.6f,3.2f,1.0f},{5,2.6f,.7f},{1.8f,5.4f,.8f},{4.4f,5.6f,.75f},{2.4f,7,.7f},{8.4f,.8f,.7f},{7.4f,3,.8f},{10,2.6f,.9f},{12.6f,.8f,.9f},{14.6f,1.4f,.6f},{12.8f,3.4f,.8f},{14.2f,4.8f,.8f},{11,5,.8f},{8.6f,5.4f,.7f},{13,6.8f,.8f},{6.4f,1.2f,.6f}}){float h=.68f+.4f*(int(p.x*7+p.y*3)%3==0);q.st(p.x,p.y,p.z*1.25f,.75f,4,p.x,h,.36f);}});
+  alle(v[1]);}

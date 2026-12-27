@@ -1,5 +1,6 @@
 """boss2_schau.py aus.png GRUPPE [orig] [Z] [n,n..]: Bossposen aus den Tabellen des Spiels, direkt aus den Bildern der Plaene boss2*"""
-import sys,re,importlib,glob
+import sys,os,re,importlib,glob
+ALT=os.environ.get('ALT') # Ordner mit frueheren Bildern alt_NAME/
 sys.path[:0]=['../figuren-uebersicht','../figuren-glatt']
 from filter import *
 import bild
@@ -56,10 +57,15 @@ def main():
     a=sys.argv[1:]; orig='orig' in a; a=[x for x in a if x!='orig']; Z=int(a[2]) if len(a)>2 else 2; nur=[int(x) for x in a[3].split(',')] if len(a)>3 else None
     M={}
     if not orig:
+        # Kachel 069.4.0 hat im Spiel dieselbe Form wie 022.12.0 (Hinox): alt zeigt wild1f, neu boss4g
+        for n,q in ((('wild1f',('spr022',12,0)),) if ALT else (('boss4g',('spr069',4,0)),)):
+            for b,tx,ty,w,h,bd,sx,sy,bw in importlib.import_module('plan_'+n).PLAN:
+                if b==q[0] and tx<=q[1]<tx+w and ty<=q[2]<ty+h: M[('069',4,0)]=(open(f'aus/{n}/{bd}','rb').read(),(sx+q[1]-tx)*32,(sy+q[2]-ty)*32,bw*4)
         for f in sorted(glob.glob('plan_boss2*.py')):
             n=f[5:-3]
             for b,tx,ty,w,h,bd,sx,sy,bw in importlib.import_module('plan_'+n).PLAN:
-                try: d=open(f'aus/{n}/{bd}','rb').read()
+                p=f'{ALT}/alt_{n}/{bd}' if ALT else ''
+                try: d=open(p if p and os.path.exists(p) else f'aus/{n}/{bd}','rb').read()
                 except OSError: continue
                 for y in range(h):
                     for x in range(w): M.setdefault((b[3:],tx+x,ty+y),(d,(sx+x)*32,(sy+y)*32,bw*4))

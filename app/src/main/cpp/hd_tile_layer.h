@@ -44,6 +44,9 @@ enum {
   // the shape store in bits 0-11 and the palette row in bits 12-15, local_x/y
   // are 0..7.
   kHdTileFlag_Shape = 64,
+  // Only with a shape of the subscreen: the SNES pixel is empty there, but the
+  // redrawn outline reaches into it (translucent ice, the light of the lantern).
+  kHdTileFlag_Overhang = 16,
 };
 
 // Color-math operand flags packed into the alpha byte of the per-pixel RGBA8 math buffer.
@@ -412,6 +415,12 @@ bool HdTile_IsActive(void);
 bool HdTile_FrameHasMath(void);
 void HdTile_BeginLine(int line);
 void HdTile_ClearLine(int line);
+// The fixed colour of the math, which counts where the subscreen is empty.
+void HdTile_SetMathBackdrop(uint16_t bgr555);
+void HdTile_GetMathBackdrop(float out_rgb[3]);
+// Whether the redrawn shape of `slot` (from a lookup) has something to show in
+// this pixel of the tile. x and y are 0..7 as they lie on the screen.
+bool HdTile_ShapeReaches(uint16_t slot, int x, int y, uint8_t flags);
 bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
                              bool wider, bool higher,
                              int tx, int ty, uint16_t tile_word,

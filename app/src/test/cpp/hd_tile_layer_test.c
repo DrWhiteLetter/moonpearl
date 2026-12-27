@@ -2007,6 +2007,23 @@ static void TestRoomShapeOperand(void) {
   // A shape shown through the subscreen alone.
   assert(!HdTile_ResolveMathPixel(0, sub_prov, 5, false, true, true, true, false, false, 0, 0x2222, &prov, &math));
   assert(prov == sub_prov && math == 0);
+  // A black pixel of a shape: the outline may still cross it.
+  assert(HdTile_ResolveMathPixel(main_prov, sub_prov, 1, false, true, true, true, true, false, 0x1111, 0, &prov, &math));
+  assert(math == HdTile_PackShapeOperand(sub_prov, true, false));
+  // The outline in an empty pixel counts, without a half and until something else is drawn there.
+  const uint32_t over = sub_prov | (uint32_t)kHdTileFlag_Overhang << 24;
+  assert(HdTile_ResolveMathPixel(main_prov, over, 1, false, true, true, false, false, false, 0x1111, 0, &prov, &math));
+  assert(math == HdTile_PackShapeOperand(sub_prov, false, false));
+  assert(HdTile_ResolveMathPixel(main_prov, over, 1, false, true, true, false, true, false, 0x1111, 0x7fff, &prov, &math));
+  assert(math == HdTile_PackShapeOperand(sub_prov, true, false));
+  assert(HdTile_ResolveMathPixel(main_prov, over, 1, false, true, true, true, false, false, 0x1111, 0x2222, &prov, &math));
+  assert(!(math >> 24 & kHdMathFlag_Shape));
+  assert(!HdTile_ResolveMathPixel(0, over, 5, false, true, true, false, false, false, 0, 0, &prov, &math));
+  assert(prov == 0 && math == 0);
+  HdTile_SetMathBackdrop(31 | 31 << 10);
+  float backdrop[3];
+  HdTile_GetMathBackdrop(backdrop);
+  assert(backdrop[0] == 1.0f && backdrop[1] == 0.0f && backdrop[2] == 1.0f);
 }
 
 static void TestRoomShapesInRooms(void) {

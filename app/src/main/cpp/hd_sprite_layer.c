@@ -305,7 +305,11 @@ static inline uint32_t Expand5To8(uint32_t c) {
 
 uint32_t HdSprite_PackMath(const HdSpriteMathPixel *m) {
   uint32_t flags = m->clip ? kHdSpriteMath_Clip : 0u, operand = 0;
-  if (m->math && (m->half || m->operand || (m->sub_hit && m->sub_prov))) {
+  // Where the subscreen is empty, only the outline of a shape can reach in.
+  const uint32_t over = (uint32_t)(kHdTileFlag_Shape | kHdTileFlag_Overhang) << 24;
+  const bool overhang = (m->sub_prov & over) == over;
+  const bool sub_shape = ((m->sub_prov >> 24) & kHdTileFlag_Shape) && m->sub_hit != overhang && !(overhang && m->half);
+  if (m->math && (m->half || m->operand || sub_shape || (m->sub_hit && m->sub_prov))) {
     flags |= kHdSpriteMath_On | (m->subtract ? kHdSpriteMath_Subtract : 0u) |
              (m->half ? kHdSpriteMath_Half : 0u);
     operand = Expand5To8(m->operand) | Expand5To8(m->operand >> 5) << 8 | Expand5To8(m->operand >> 10) << 16;
@@ -313,7 +317,7 @@ uint32_t HdSprite_PackMath(const HdSpriteMathPixel *m) {
       flags |= kHdSpriteMath_Self;
     } else if (m->sub_hit && m->sub_is_picture && !m->subtract) {
       flags |= kHdSpriteMath_Picture;
-    } else if (m->sub_hit && ((m->sub_prov >> 24) & kHdTileFlag_Shape)) {
+    } else if (sub_shape) {
       flags |= kHdSpriteMath_Shape;
       operand = HdTile_PackShapeOperand(m->sub_prov, false, false) & 0xffffffu;
     }
@@ -381,6 +385,7 @@ typedef struct HdSpriteGl {
   GLint u_snes_size;
   GLint u_layers;
   GLint u_has_math;
+  GLint u_math_backdrop;
   GLint u_brightness;
 } HdSpriteGl;
 
@@ -412,6 +417,7 @@ static const char kSpriteFsEs[] =
     "uniform int uLayers;\n"
     "uniform int uHasMath;\n"
     "uniform float uBrightness;\n"
+    "uniform vec3 uMathBackdrop;\n"
     "out vec4 FragColor;\n"
     "ivec4 toBytes(vec4 v) {\n"
     "  return ivec4(floor(v * 255.0 + 0.5));\n"
@@ -453,7 +459,7 @@ static const char kSpriteFsEs[] =
     "    if ((m.g & 8) != 0) q.x = 32.0 - q.x;\n"
     "    if ((m.g & 128) != 0) q.y = 32.0 - q.y;\n"
     "    vec4 room = cellColor(uRoomTex, uRoomPaletteTex, m.r + (m.b & 15) * 256 - 1, (m.b >> 4) & 15, q);\n"
-    "    operand = room.a > 0.01 ? room.rgb / room.a : vec3(0.0);\n"
+    "    operand = (m.a & 2) != 0 ? room.rgb / max(room.a, 0.01) : room.rgb + uMathBackdrop * (1.0 - room.a);\n"
     "  }\n"
     "  vec3 rgb = vec3(0.0);\n"
     "  float open = 1.0;\n"     // not covered by the sprites so far
@@ -579,6 +585,7 @@ void HdSprite_GlInit(bool opengl_es) {
   g_gl.u_snes_size = glGetUniformLocation(g_gl.prog, "uSnesSize");
   g_gl.u_layers = glGetUniformLocation(g_gl.prog, "uLayers");
   g_gl.u_has_math = glGetUniformLocation(g_gl.prog, "uHasMath");
+  g_gl.u_math_backdrop = glGetUniformLocation(g_gl.prog, "uMathBackdrop");
   g_gl.u_brightness = glGetUniformLocation(g_gl.prog, "uBrightness");
   static const char *const kSamplers[] = {"uLayerTex", "uCellTex", "uPaletteTex", "uRoomTex", "uRoomPaletteTex"};
   glUseProgram(g_gl.prog);
@@ -674,6 +681,9 @@ static void RenderSprites(int vp_x, int vp_y, int vp_w, int vp_h, bool post_xbr_
   glUniform2i(g_gl.u_snes_size, g_w, g_h);
   glUniform1i(g_gl.u_layers, g_layers);
   glUniform1i(g_gl.u_has_math, g_has_math ? 1 : 0);
+  float backdrop[3];
+  HdTile_GetMathBackdrop(backdrop);
+  glUniform3fv(g_gl.u_math_backdrop, 1, backdrop);
   glUniform1f(g_gl.u_brightness, g_brightness);
   glBindVertexArray(g_gl.vao);
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
