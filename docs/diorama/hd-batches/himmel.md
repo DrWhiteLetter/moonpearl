@@ -33,8 +33,8 @@ Neu bauen: `bergdump.c` übersetzen und ausführen, dann `formen_berg.py berg.bi
 
 | Fall | Beobachtung |
 |---|---|
-| Sterne im Abgrund von 13 | Bleiben klassisch, das Gebiet gehört nicht zu den sechs Berggebieten |
-| Triforce, gedrehter Kristall, Kreisblende, Dungeonkarte, Schrift und Rahmen im Inventar | Bleiben klassisch |
+| Sterne im Abgrund von 13 | Berichtigt: Sie sind mit dieser Charge schon geglättet, 13 gehört zum großen Gebiet 5 |
+| Triforce, gedrehter Kristall, Kreisblende, Dungeonkarte, Schrift und Rahmen im Inventar | Erledigt in `restgrafik.md` |
 | Links Haus | Bleibt gemalt, weil es detaillierter ist als die übrigen Räume |
 | Türkiser Block in 51 und 60 | Nichts zu tun, Farben seit `bruecke-29` angeglichen |
 | Mit Cheat zu Fuß auf den Berg | Blaue Flächen in Himmel und Blumen, weil das Spiel dann die Wassergrafik behält. Erst eine Höhle betreten |

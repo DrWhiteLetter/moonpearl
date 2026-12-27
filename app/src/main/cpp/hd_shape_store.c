@@ -116,10 +116,11 @@ struct HdShapeStore {
 
   bool tiles_valid;
   bool pending;      // a tile still waits for its cell
-  uint16_t tiles[kHdShapeTiles * 16];
-  int32_t want[kHdShapeTiles];  // ref or -1
-  uint16_t cell[kHdShapeTiles];
-  uint8_t flags[kHdShapeTiles];
+  bool text_valid;
+  uint16_t tiles[kHdShapeAllTiles * 16];
+  int32_t want[kHdShapeAllTiles];  // ref or -1
+  uint16_t cell[kHdShapeAllTiles];
+  uint8_t flags[kHdShapeAllTiles];
 
   uint32_t frame;
   int32_t cell_ref[kHdShapeMaxCells];  // -1 = empty
@@ -212,7 +213,7 @@ const HdShapeLib *HdShapeStore_Lib(const HdShapeStore *s) {
 
 // A bilinear sample reaches one texel beyond the 4x4 texels of its SNES pixel,
 // but never beyond the tile.
-static void CoverageMasks(const uint8_t *rgba, uint64_t *out_any, uint64_t *out_solid) {
+void HdShape_CoverageMasks(const uint8_t *rgba, uint64_t *out_any, uint64_t *out_solid) {
   uint8_t lo[kHdShapeSize][8], hi[kHdShapeSize][8];
   for (int y = 0; y < kHdShapeSize; y++) {
     const uint8_t *row = rgba + y * kHdShapeSize * 4 + 3;
@@ -256,22 +257,30 @@ static int TakeCell(HdShapeStore *s) {
   return best;
 }
 
-void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi) {
+void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi,
+                       const uint16_t *text, bool no_limit) {
   if (!s || s->stage != kStage_Ready) return;
-  enum { kHalfWords = kHdShapeTiles / 2 * 16 };
+  enum { kHalfWords = kHdShapeTiles / 2 * 16, kTextWords = kHdShapeTextTiles * 16 };
   s->frame++;
+  const int count = text ? kHdShapeAllTiles : kHdShapeTiles;
+  if (!text && s->text_valid) {
+    s->text_valid = false;
+    memset(s->cell + kHdShapeTiles, 0, kHdShapeTextTiles * sizeof(s->cell[0]));
+  }
   const bool changed = !s->tiles_valid || memcmp(s->tiles, lo, kHalfWords * 2) != 0 ||
-                       memcmp(s->tiles + kHalfWords, hi, kHalfWords * 2) != 0;
+                       memcmp(s->tiles + kHalfWords, hi, kHalfWords * 2) != 0 ||
+                       (text && (!s->text_valid || memcmp(s->tiles + 2 * kHalfWords, text, kTextWords * 2) != 0));
   if (!changed && !s->pending) {
     // The cells in use must not look older than the leftovers next to them.
-    for (int i = 0; i < kHdShapeTiles; i++)
+    for (int i = 0; i < count; i++)
       if (s->cell[i]) s->cell_used[s->cell[i] - 1] = s->frame;
     return;
   }
-  for (int i = 0; i < kHdShapeTiles; i++) {
-    const uint16_t *src = i < kHdShapeTiles / 2 ? lo + i * 16 : hi + (i - kHdShapeTiles / 2) * 16;
+  for (int i = 0; i < count; i++) {
+    const uint16_t *src = i < kHdShapeTiles / 2 ? lo + i * 16 :
+                          i < kHdShapeTiles ? hi + (i - kHdShapeTiles / 2) * 16 : text + (i - kHdShapeTiles) * 16;
     uint16_t *known = s->tiles + i * 16;
-    if (!s->tiles_valid || memcmp(known, src, 32) != 0) {
+    if (!(i < kHdShapeTiles ? s->tiles_valid : s->text_valid) || memcmp(known, src, 32) != 0) {
       memcpy(known, src, 32);
       uint8_t indices[64];
       HdShape_UnpackTile(known, indices);
@@ -282,10 +291,11 @@ void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi) 
     if (s->cell[i]) s->cell_used[s->cell[i] - 1] = s->frame;
   }
   s->tiles_valid = true;
+  s->text_valid = text != NULL;
   s->pending = false;
 
-  int budget = kHdShapeDecodesPerFrame;
-  for (int i = 0; i < kHdShapeTiles; i++) {
+  int budget = no_limit ? kHdShapeAllTiles : kHdShapeDecodesPerFrame;
+  for (int i = 0; i < count; i++) {
     const int ref = s->want[i];
     if (ref < 0 || s->cell[i]) continue;
     if (!s->ref_cell[ref]) {
@@ -300,7 +310,7 @@ void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi) 
         continue;
       }
       s->ops->upload(cell % kHdShapeCols * kHdShapeSize, cell / kHdShapeCols * kHdShapeSize, rgba);
-      CoverageMasks(rgba, &s->cell_any[cell], &s->cell_solid[cell]);
+      HdShape_CoverageMasks(rgba, &s->cell_any[cell], &s->cell_solid[cell]);
       s->cell_ref[cell] = ref;
       s->cell_used[cell] = s->frame;
       s->ref_cell[ref] = (uint16_t)(cell + 1);

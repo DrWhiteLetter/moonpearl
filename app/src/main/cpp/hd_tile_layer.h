@@ -27,6 +27,7 @@ enum {
   kHdTileMaxIdLen = 64,
   kHdTileLineBufSize = 512,  // >= kPpuXPixels (256 + 2 * kPpuExtraLeftRight)
   kHdRoomPaletteColors = 128,
+  kHdTextPalettes = 8,  // rows behind those of the rooms, 4 colours each
 };
 
 // Provenance flags packed into the alpha byte of the per-pixel RGBA8 buffer.
@@ -40,7 +41,7 @@ enum {
   kHdTileFlag_CliffLeft = 16,
   kHdTileFlag_CliffRight = 32,
   // The pixel comes from the shape library: `slot` holds the 1-based cell of
-  // the shape store in bits 0-11 and the palette row in bits 12-14, local_x/y
+  // the shape store in bits 0-11 and the palette row in bits 12-15, local_x/y
   // are 0..7.
   kHdTileFlag_Shape = 64,
 };
@@ -61,6 +62,7 @@ typedef enum HdTileSceneGroup {
   kHdScene_IndoorLinksHouse = 3,
   kHdScene_Dungeon = 4,
   kHdScene_Other = 5,
+  kHdScene_DungeonMap = 6,
 } HdTileSceneGroup;
 
 // Only one group of tiles is resident at a time. The byte and entry limits of
@@ -385,7 +387,10 @@ bool HdTile_IsEnabled(void);
 void HdTile_SyncFrame(const HdTileFrameState *state);
 // Call after HdTile_SyncFrame and before the first line: recognizes the
 // background tiles in VRAM (from `tile_adr`) and takes the palette.
-void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, const uint16_t *cgram);
+void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_adr,
+                         const uint16_t *cgram);
+// Tile of the text layer (BG3), only behind the inventory and the dungeon map.
+bool HdTile_LookupTextCell(uint16_t tile_word, HdTileMatch *out_match);
 bool HdTile_RoomShapesReady(void);
 bool HdTile_IsActive(void);
 bool HdTile_FrameHasMath(void);

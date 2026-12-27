@@ -107,6 +107,11 @@ HdHudRectF HdHud_ProjectHudRectToNdc(float bg3_x0, float bg3_y0,
 
 // Frame & map-marker hooks called from zelda3 (zelda_rtl.c / messaging.c / ppu.c).
 void HdHud_SyncFrame(const HdHudFrameState *state);
+// The circle that closes or opens around a door: `table` holds the window of each
+// line (left | right << 8). Call it for every frame that shows the circle.
+void HdHud_SetSpotlight(const uint16_t *table, int center_x, int center_y);
+// Largest radius that never shows a pixel the window has blackened already.
+float HdHud_SpotlightRadius(const uint16_t *table, int lines, float cx, float cy);
 void HdHud_ClearMapMarkers(void);
 void HdHud_AddMapMarker(HdHudMapMarkerKind kind, float x, float y, float size);
 

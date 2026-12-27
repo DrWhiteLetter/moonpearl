@@ -246,9 +246,42 @@ HdHudRectF HdHud_ProjectHudRectToNdc(float bg3_x0, float bg3_y0,
 // Frame state & suppression hooks
 // ---------------------------------------------------------------------------
 
+static struct {
+  bool fresh;   // set by the game for the coming frame
+  bool active;
+  float cx, cy, radius;
+} g_spot;
+
+float HdHud_SpotlightRadius(const uint16_t *table, int lines, float cx, float cy) {
+  float best = 1e6f;
+  for (int y = 0; y < lines; y++) {
+    const int left = table[y] & 255, right = table[y] >> 8;
+    float dy = fabsf((float)y + 0.5f - cy) - 0.5f, dx = 0.0f;
+    if (dy < 0.0f) dy = 0.0f;
+    if (left <= right) {
+      // The window ends at the picture without a black pixel next to it.
+      const float l = left > 0 ? cx - (float)left : 1e6f, r = right < 255 ? (float)(right + 1) - cx : 1e6f;
+      dx = l < r ? l : r;
+      if (dx < 0.0f) dx = 0.0f;
+    }
+    const float d = sqrtf(dx * dx + dy * dy);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+void HdHud_SetSpotlight(const uint16_t *table, int center_x, int center_y) {
+  g_spot.fresh = true;
+  g_spot.cx = (float)center_x + 0.5f;
+  g_spot.cy = (float)center_y + 0.5f;
+  g_spot.radius = HdHud_SpotlightRadius(table, 224, g_spot.cx, g_spot.cy);
+}
+
 void HdHud_SyncFrame(const HdHudFrameState *state) {
   if (!state) return;
   g_hud.frame = *state;
+  g_spot.active = g_spot.fresh;
+  g_spot.fresh = false;
   if (g_hud.frame.snes_w <= 0) g_hud.frame.snes_w = 256;
   if (g_hud.frame.snes_h <= 0) g_hud.frame.snes_h = 224;
   g_hud.has_frame = true;
@@ -806,6 +839,38 @@ static void FlushBatch(const HudQuadBatch *b, GLuint tex) {
   glDrawArrays(GL_TRIANGLES, 0, b->count * 6);
 }
 
+// Black ring with a soft inner edge over the steps of the window. It comes last,
+// because the circle hides the HUD as well.
+static void DrawSpotlight(void) {
+  enum { kPerBatch = 60, kBatches = 3 };
+  static const float kStep = 6.2831853f / (kPerBatch * kBatches);
+  const float r[3] = {g_spot.radius - 0.75f > 0.0f ? g_spot.radius - 0.75f : 0.0f, g_spot.radius, 1000.0f};
+  const float alpha[3] = {0.0f, 1.0f, 1.0f};
+  for (int b = 0; b < kBatches; b++) {
+    g_batch_bg.count = 0;
+    for (int i = 0; i < kPerBatch; i++) {
+      float dir[2][2];
+      for (int e = 0; e < 2; e++) {
+        const float angle = (float)(b * kPerBatch + i + e) * kStep;
+        dir[e][0] = cosf(angle);
+        dir[e][1] = sinf(angle);
+      }
+      for (int ring = 0; ring < 2; ring++) {
+        static const uint8_t kCorner[6][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 0}, {0, 1}, {1, 1}};
+        float *v = &g_batch_bg.verts[g_batch_bg.count++ * 6 * 8];
+        for (int k = 0; k < 6; k++, v += 8) {
+          const int e = kCorner[k][0], q = ring + kCorner[k][1];
+          const float x = g_spot.cx + dir[e][0] * r[q], y = g_spot.cy + dir[e][1] * r[q];
+          const HdHudRectF p = HdHud_ProjectHudRectToNdc(x, y, x, y, g_hud.frame.snes_w, g_hud.frame.snes_h, 0, false);
+          const float vert[8] = {p.x0, p.y0, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, alpha[q]};
+          memcpy(v, vert, sizeof(vert));
+        }
+      }
+    }
+    FlushBatch(&g_batch_bg, g_hud_gl.white_tex);
+  }
+}
+
 void HdHud_GlRender(int drawable_w, int drawable_h,
                     int vp_x, int vp_y, int vp_w, int vp_h) {
   (void)drawable_w;
@@ -827,7 +892,8 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
     BuildMapMarkerQuads();
   }
 
-  if (g_batch_bg.count == 0 && g_batch_status.count == 0 && g_batch_items.count == 0)
+  if (g_batch_bg.count == 0 && g_batch_status.count == 0 && g_batch_items.count == 0 &&
+      !g_spot.active)
     return;
 
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -845,6 +911,7 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
   FlushBatch(&g_batch_bg, g_hud_gl.white_tex);
   FlushBatch(&g_batch_status, g_hud_gl.status_tex);
   FlushBatch(&g_batch_items, g_hud_gl.items_tex);
+  if (g_spot.active) DrawSpotlight();
 
   glBindVertexArray(0);
   glDisable(GL_BLEND);

@@ -32,7 +32,15 @@ enum { kBlocks = kHdSpriteLayers + 1 };  // colour math, then the layers
 static bool g_enabled = true;
 static bool g_active;
 static HdShapeStore *g_store;
+static const HdShapeOps *g_ops;
 static float g_brightness = 1.0f;
+
+// The turning crystals and triangles: 64 tiles that no library can know.
+static struct {
+  bool shown;
+  uint16_t vram[kHdSpriteCalcBytes / 2];
+  uint64_t any[kHdSpriteCalcCells], solid[kHdSpriteCalcCells];
+} g_calc;
 static uint8_t g_palette[kHdSpritePaletteColors * 4];
 static bool g_palette_dirty;
 
@@ -69,7 +77,9 @@ static uint64_t SpriteKey(const uint8_t indices[64], uint8_t *out_flags) {
 
 void HdSprite_Init(const char *path, const HdShapeOps *ops) {
   HdSprite_Destroy();
-  if (path && path[0]) g_store = HdShapeStore_Create(path, kHdSpriteCells, SpriteKey, ops);
+  if (path && path[0]) g_store = HdShapeStore_Create(path, kHdSpriteCells - kHdSpriteCalcCells, SpriteKey, ops);
+  g_ops = ops;
+  g_calc.shown = false;
   g_palette_dirty = true;
 }
 
@@ -109,12 +119,86 @@ static bool PrepareBuffer(int w, int h) {
   return g_buf != NULL;
 }
 
+// Tile of the calculated picture: rows 0-3 are on the left half of the page,
+// rows 4-7 on the right.
+static int CalcTile(int tx, int ty) {
+  return (ty & 3) * 16 + (ty >= 4 ? 8 : 0) + tx;
+}
+
+// Smooths the picture as a whole: every pixel spreads its colour, the two
+// strongest colours of a texel are mixed. No shape changes.
+static void SmoothCalc(void) {
+  enum { kSize = 64, kPad = 2, kWide = kSize + 2 * kPad, kReach = 5 };
+  uint8_t pic[kWide * kWide];
+  memset(pic, 0, sizeof(pic));
+  for (int t = 0; t < 64; t++) {
+    uint8_t px[64];
+    HdShape_UnpackTile(g_calc.vram + CalcTile(t & 7, t >> 3) * 16, px);
+    for (int y = 0; y < 8; y++) memcpy(pic + ((t >> 3) * 8 + y + kPad) * kWide + (t & 7) * 8 + kPad, px + y * 8, 8);
+  }
+  // Gauss with a sigma of 0.8 pixels for the four texels of a pixel.
+  static const float kWeight[4][kReach] = {
+    {0.0657f, 0.3414f, 0.3995f, 0.1702f, 0.0232f}, {0.0350f, 0.2550f, 0.4500f, 0.2210f, 0.0390f},
+    {0.0390f, 0.2210f, 0.4500f, 0.2550f, 0.0350f}, {0.0232f, 0.1702f, 0.3995f, 0.3414f, 0.0657f},
+  };
+  for (int t = 0; t < 64; t++) {
+    uint8_t rgba[kHdShapeBytes];
+    const int slot = CalcTile(t & 7, t >> 3);
+    for (int y = 0; y < kHdShapeSize; y++) {
+      for (int x = 0; x < kHdShapeSize; x++) {
+        const uint8_t *p = pic + ((t >> 3) * 8 + (y >> 2)) * kWide + (t & 7) * 8 + (x >> 2);
+        uint8_t *o = rgba + (y * kHdShapeSize + x) * 4;
+        float w[16] = {0};
+        for (int j = 0; j < kReach; j++)
+          for (int i = 0; i < kReach; i++) w[p[j * kWide + i]] += kWeight[y & 3][j] * kWeight[x & 3][i];
+        int a = 0, b = 0;
+        float full = 0;
+        for (int c = 1; c < 16; c++) {
+          full += w[c];
+          if (w[c] <= 0) continue;
+          if (!a || w[c] > w[a]) { b = a; a = c; } else if (!b || w[c] > w[b]) b = c;
+        }
+        float cover = 0.5f + (full - w[0]) * 2.0f;
+        cover = cover < 0 ? 0 : cover > 1 ? 1 : cover;
+        if (!a || cover < 0.016f) {
+          memset(o, 0, 4);
+          continue;
+        }
+        if (!b) b = a;
+        const float mix = a == b ? 0 : 0.5f - (w[a] - w[b]) * 2.5f;
+        o[0] = (uint8_t)(a | b << 4);
+        o[1] = mix > 0 ? (uint8_t)(mix * 255.0f) : 0;
+        o[2] = 128;
+        o[3] = (uint8_t)(cover * 255.0f);
+      }
+    }
+    const int cell = kHdSpriteCells - kHdSpriteCalcCells + slot;
+    HdShape_CoverageMasks(rgba, &g_calc.any[slot], &g_calc.solid[slot]);
+    g_ops->upload(cell % kHdShapeCols * kHdShapeSize, cell / kHdShapeCols * kHdShapeSize, rgba);
+  }
+}
+
+static void SyncCalc(const HdSpriteFrameState *st) {
+  const uint16_t *vram = st->vram + kHdSpriteCalcAdr;
+  if (g_calc.shown && memcmp(vram, g_calc.vram, kHdSpriteCalcBytes) == 0) return;
+  g_calc.shown = false;
+  if (!st->calc || st->tile_adr1 != 0x4000 || memcmp(vram, st->calc, kHdSpriteCalcBytes) != 0) return;
+  bool empty = true;
+  for (int i = 0; i < kHdSpriteCalcBytes && empty; i++) empty = !st->calc[i];
+  if (empty) return;
+  memcpy(g_calc.vram, vram, kHdSpriteCalcBytes);
+  SmoothCalc();
+  g_calc.shown = true;
+}
+
 void HdSprite_SyncFrame(const HdSpriteFrameState *st) {
   g_active = false;
   if (!g_enabled || !g_store || !st || !HdShapeStore_Step(g_store)) return;
   if (!st->vram || !st->cgram || st->tile_adr1 > 0x6000 || st->tile_adr2 != st->tile_adr1 + 0x1000) return;
   // Also while the screen is dark: new graphics are ready before they show up.
-  HdShapeStore_Sync(g_store, st->vram + st->tile_adr1, st->vram + st->tile_adr2);
+  const bool dark = (st->inidisp & 0x80) || !(st->inidisp & 15);
+  HdShapeStore_Sync(g_store, st->vram + st->tile_adr1, st->vram + st->tile_adr2, NULL, dark);
+  SyncCalc(st);
   if (!st->drawable || (st->inidisp & 0x80) || !(st->inidisp & 15) || st->snes_w <= 0 || st->snes_h <= 0 ||
       st->snes_w > kHdSpriteLineBufSize) return;
   uint8_t palette[sizeof(g_palette)];
@@ -144,11 +228,13 @@ bool HdSprite_AddSliver(int x, int tile, int row, int px_left, int px_right,
                         bool hflip, bool vflip, uint8_t palette, uint16_t z) {
   // The last row of a tall sprite can run past the second page.
   if (!g_active || (unsigned)tile >= kHdShapeTiles) return false;
-  const int cell = HdShapeStore_Cell(g_store, tile);
+  const int calc = tile - (kHdSpriteCalcAdr - 0x4000) / 16;
+  const bool is_calc = g_calc.shown && calc >= 0 && calc < kHdSpriteCalcCells;
+  const int cell = is_calc ? kHdSpriteCells - kHdSpriteCalcCells + calc + 1 : HdShapeStore_Cell(g_store, tile);
   if (!cell) return false;
   row &= 7;
-  const unsigned any = (unsigned)(HdShapeStore_AnyMask(g_store, cell) >> (row * 8)) & 255;
-  const unsigned solid = (unsigned)(HdShapeStore_SolidMask(g_store, cell) >> (row * 8)) & 255;
+  const unsigned any = (unsigned)((is_calc ? g_calc.any[calc] : HdShapeStore_AnyMask(g_store, cell)) >> (row * 8)) & 255;
+  const unsigned solid = (unsigned)((is_calc ? g_calc.solid[calc] : HdShapeStore_SolidMask(g_store, cell)) >> (row * 8)) & 255;
   const uint32_t base = (uint32_t)kHdSpriteLayer_Set | (uint32_t)(cell - 1) | (uint32_t)row << 13 |
                         (uint32_t)(palette & 7) << 16 | (hflip ? (uint32_t)kHdSpriteLayer_HFlip : 0u) |
                         (vflip ? (uint32_t)kHdSpriteLayer_VFlip : 0u);
@@ -356,7 +442,7 @@ static const char kSpriteFsEs[] =
     "    vec2 q = (vec2(float(m.g & 7), float((m.g >> 4) & 7)) + sub) * 4.0;\n"
     "    if ((m.g & 8) != 0) q.x = 32.0 - q.x;\n"
     "    if ((m.g & 128) != 0) q.y = 32.0 - q.y;\n"
-    "    vec4 room = cellColor(uRoomTex, uRoomPaletteTex, m.r + (m.b & 15) * 256 - 1, (m.b >> 4) & 7, q);\n"
+    "    vec4 room = cellColor(uRoomTex, uRoomPaletteTex, m.r + (m.b & 15) * 256 - 1, (m.b >> 4) & 15, q);\n"
     "    operand = room.a > 0.01 ? room.rgb / room.a : vec3(0.0);\n"
     "  }\n"
     "  vec3 rgb = vec3(0.0);\n"
@@ -449,7 +535,8 @@ static bool GlAllocCells(int width, int height) {
   GLint prev = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
   for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
-  g_gl.cell_tex = CreateTexture(width, height);
+  // The store does not know about the cells of the calculated picture.
+  g_gl.cell_tex = CreateTexture(width, height + kHdSpriteCalcCells / kHdShapeCols * kHdShapeSize);
   const bool ok = glGetError() == GL_NO_ERROR;
   glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
   return ok;

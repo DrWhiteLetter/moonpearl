@@ -154,7 +154,7 @@ static HdShapeStore *Open(int cells) {
 static uint16_t g_vram[kHdShapeTiles * 16];
 
 static void Sync(HdShapeStore *s) {
-  HdShapeStore_Sync(s, g_vram, g_vram + kHdShapeTiles / 2 * 16);
+  HdShapeStore_Sync(s, g_vram, g_vram + kHdShapeTiles / 2 * 16, NULL, false);
 }
 
 static void CheckAll(const HdShapeStore *s, int first) {
@@ -208,12 +208,12 @@ static void TestStore(void) {
     ShowTiles(600);
     for (int i = 0; i < kHdShapeTiles / kHdShapeDecodesPerFrame; i++) Sync(s);
     CheckAll(s, 600);
-    // Back: only the larger texture still has them.
+    // Back: the smaller texture had to give some of them away.
     g_gpu.uploads = 0;
     ShowTiles(0);
     for (int i = 0; i < kHdShapeTiles / kHdShapeDecodesPerFrame; i++) Sync(s);
     CheckAll(s, 0);
-    assert(g_gpu.uploads == (c ? 0 : kHdShapeTiles));
+    assert(c ? g_gpu.uploads == 0 : g_gpu.uploads > 0);
     // Many single changes keep the rest.
     for (int i = 0; i < 3000; i++) {
       PackTile(g_px[i * 7 % kTiles], g_vram + 100 * 16);
@@ -224,6 +224,17 @@ static void TestStore(void) {
     PackTile(g_px[100], g_vram + 100 * 16);
     Sync(s);
     CheckAll(s, 0);
+    // The text layer follows as 512..767 and goes away again; without a limit all
+    // tiles come at once.
+    HdShapeStore_Sync(s, g_vram, g_vram + kHdShapeTiles / 2 * 16, g_vram + 16, true);
+    CheckAll(s, 0);
+    for (int i = 0; i < kHdShapeTextTiles; i++)
+      assert(HdShapeStore_Cell(s, kHdShapeTiles + i) == HdShapeStore_Cell(s, i + 1));
+    Sync(s);
+    assert(HdShapeStore_Cell(s, kHdShapeTiles) == 0);
+    ShowTiles(600);
+    HdShapeStore_Sync(s, g_vram, g_vram + kHdShapeTiles / 2 * 16, NULL, true);
+    CheckAll(s, 600);
     HdShapeStore_Destroy(s);
     assert(!g_gpu.allocated);
   }

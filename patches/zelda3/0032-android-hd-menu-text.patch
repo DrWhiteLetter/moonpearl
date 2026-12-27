@@ -1,0 +1,124 @@
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -479,12 +479,21 @@
+ static void PpuDrawBackground_2bpp(Ppu *ppu, uint y, bool sub, uint layer, PpuZbufType zhi, PpuZbufType zlo) {
+   uint line = y;
+ #ifdef __ANDROID__
++// Menu text and frames have shapes, everything else hides the tiles below it.
++#define HD_MARK_TEXT(i) do { \
++  int _bx = (int)(&dstz[i] - ppu->bgBuffers[sub].data); \
++  HdTile_ClearLinePixelForScreen(sub, _bx); \
++  if (hd_slot) HdTile_SetLinePixelForScreen(sub, _bx, HdTile_PackProvenance(hd_slot, (uint8)((_bx - hd_from) & 7), hd_ly, hd_flags)); } while (0)
++#define HD_LOOKUP_TEXT(tw) do { \
++  HdTileMatch _hm; \
++  hd_slot = HdTile_IsActive() && HdTile_LookupTextCell((uint16)(tw), &_hm) ? _hm.slot : 0; \
++  if (hd_slot) hd_flags = _hm.flags; } while (0)
+ #define DO_PIXEL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2; \
+-  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (HdTile_IsActive()) HdTile_ClearLinePixelForScreen(sub, (int)(&dstz[i] - ppu->bgBuffers[sub].data)); } } while (0)
++  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (HdTile_IsActive()) HD_MARK_TEXT(i); } } while (0)
+ #define DO_PIXEL_HFLIP(i) do { \
+   pixel = (bits >> (7 - i)) & 1 | (bits >> (14 - i)) & 2; \
+-  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (HdTile_IsActive()) HdTile_ClearLinePixelForScreen(sub, (int)(&dstz[i] - ppu->bgBuffers[sub].data)); } } while (0)
++  if (pixel && z > dstz[i]) { dstz[i] = z + pixel; if (HdTile_IsActive()) HD_MARK_TEXT(i); } } while (0)
+ #else
+ #define DO_PIXEL(i) do { \
+   pixel = (bits >> i) & 1 | (bits >> (7 + i)) & 2; \
+@@ -492,6 +501,7 @@
+ #define DO_PIXEL_HFLIP(i) do { \
+   pixel = (bits >> (7 - i)) & 1 | (bits >> (14 - i)) & 2; \
+   if (pixel && z > dstz[i]) dstz[i] = z + pixel; } while (0)
++#define HD_LOOKUP_TEXT(tw) ((void)0)
+ #endif
+ #define READ_BITS(ta, tile) (addr = &ppu->vram[(ta) + (tile) * 8 & 0x7fff], addr[0])
+   enum { kPaletteShift = 8 };
+@@ -572,6 +582,11 @@
+     uint x = lo + shift + bglayer->hScroll;
+     uint w = hi - lo;
+     PpuZbufType *dstz = ppu->bgBuffers[sub].data + lo + kPpuExtraLeftRight;
++#ifdef __ANDROID__
++    uint16 hd_slot = 0;
++    uint8 hd_flags = 0, hd_ly = (uint8)(y & 7);
++    int hd_from = lo + kPpuExtraLeftRight - (int)(x & 7);
++#endif
+     const uint16 *tp = tps[x >> 8 & 1] + ((x >> 3) & 0x1f);
+     const uint16 *tp_last = tps[x >> 8 & 1] + 31;
+     const uint16 *tp_next = tps[(x >> 8 & 1) ^ 1];
+@@ -587,6 +602,7 @@
+       PpuZbufType z = (tile & 0x2000) ? zhi : zlo;
+       uint32 bits = READ_BITS(ta, tile & 0x3ff);
+       if (bits) {
++        HD_LOOKUP_TEXT(tile);
+         z += ((tile & 0x1c00) >> kPaletteShift);
+         if (tile & 0x4000) {
+           bits >>= (x & 7), x += curw;
+@@ -607,6 +623,7 @@
+       PpuZbufType z = (tile & 0x2000) ? zhi : zlo;
+       uint32 bits = READ_BITS(ta, tile & 0x3ff);
+       if (bits) {
++        HD_LOOKUP_TEXT(tile);
+         z += ((tile & 0x1c00) >> kPaletteShift);
+         if (tile & 0x4000) {
+           DO_PIXEL(0); DO_PIXEL(1); DO_PIXEL(2); DO_PIXEL(3);
+@@ -625,6 +642,7 @@
+       PpuZbufType z = (tile & 0x2000) ? zhi : zlo;
+       uint32 bits = READ_BITS(ta, tile & 0x3ff);
+       if (bits) {
++        HD_LOOKUP_TEXT(tile);
+         z += ((tile & 0x1c00) >> kPaletteShift);
+         if (tile & 0x4000) {
+           do DO_PIXEL(0); while (bits >>= 1, dstz++, --w);
+@@ -637,6 +655,8 @@
+ #undef NEXT_TP
+ #undef READ_BITS
+ #undef DO_PIXEL
++#undef HD_MARK_TEXT
++#undef HD_LOOKUP_TEXT
+ #undef DO_PIXEL_HFLIP
+ }
+ 
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -284,7 +284,7 @@
+       ts.link_v = snes_h > 0 ? (float)ly / (float)snes_h : 0.5f;
+     }
+     HdTile_SyncFrame(&ts);
+-    HdTile_SyncGraphics(g_zenv.ppu->vram, g_zenv.ppu->bgLayer[1].tileAdr, g_zenv.ppu->cgram);
++    HdTile_SyncGraphics(g_zenv.ppu->vram, g_zenv.ppu->bgLayer[1].tileAdr, g_zenv.ppu->bgLayer[2].tileAdr, g_zenv.ppu->cgram);
+   }
+   {
+     HdSpriteFrameState ss;
+@@ -297,6 +297,7 @@
+     ss.tile_adr1 = g_zenv.ppu->objTileAdr1;
+     ss.tile_adr2 = g_zenv.ppu->objTileAdr2;
+     ss.cgram = g_zenv.ppu->cgram;
++    ss.calc = &g_ram[0xe800];
+     HdSprite_SyncFrame(&ss);
+   }
+ #endif
+--- a/src/load_gfx.c
++++ b/src/load_gfx.c
+@@ -6,6 +6,9 @@
+ #include "player.h"
+ #include "sprite.h"
+ #include "assets.h"
++#ifdef __ANDROID__
++#include "hd_hud_icons.h"
++#endif
+ 
+ // Allow this to be overwritten
+ uint16 kGlovesColor[2] = {0x52f6, 0x376};
+@@ -1480,8 +1483,12 @@
+ 
+   spotlight_var1 += kSpotlight_delta_size[spotlight_var2 >> 1];
+ 
+-  if (spotlight_var1 != kSpotlight_goal[spotlight_var2 >> 1])
++  if (spotlight_var1 != kSpotlight_goal[spotlight_var2 >> 1]) {
++#ifdef __ANDROID__
++    HdHud_SetSpotlight(hdma_table_dynamic, (int16)spotlight_var3, (int16)r14);
++#endif
+     return;
++  }
+ 
+   if (!spotlight_var2) {
+     INIDISP_copy = 0x80;

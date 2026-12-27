@@ -170,11 +170,32 @@ static void TestSuppressionAndFallback(void) {
   assert(!HdHud_ShouldSuppressGameplayLine(24, &sup_l, &sup_r));
 }
 
+static void TestSpotlight(void) {
+  // Window of a circle around 128/100 with steps of two pixels, like the game's.
+  uint16_t table[224];
+  for (int r = 7; r < 126; r += 7) {
+    for (int y = 0; y < 224; y++) {
+      const int dy = y - 100;
+      table[y] = 0xff;
+      if (dy * dy >= r * r) continue;
+      int p = 0;
+      while ((p + 2) * (p + 2) + dy * dy <= r * r) p += 2;
+      const int left = 128 - p, right = 128 + p;
+      table[y] = (uint16_t)((left < 0 ? 0 : left) | (right > 255 ? 255 : right) << 8);
+    }
+    const float radius = HdHud_SpotlightRadius(table, 224, 128.5f, 100.5f);
+    assert(radius > (float)r - 4.0f && radius <= (float)r + 1.0f);
+  }
+  for (int y = 0; y < 224; y++) table[y] = 0xff00;
+  assert(HdHud_SpotlightRadius(table, 224, 128.5f, 100.5f) > 1000.0f);  // open
+}
+
 int main(void) {
   TestItemSlotMapping();
   TestHeartBreakdown();
   TestHudProjectionWidescreenAnd43();
   TestSuppressionAndFallback();
+  TestSpotlight();
   printf("hd_hud_icons_test: ALL PASSED\n");
   return 0;
 }

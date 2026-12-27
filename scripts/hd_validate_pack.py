@@ -39,7 +39,7 @@ MAX_SHAPE_TILES = 32767
 MAX_SHAPE_KEYS = 65535
 MAX_SHAPE_FILE_BYTES = 32 * 1024 * 1024
 SHAPE_BYTES = 32 * 32 * 4
-SHAPE_CELLS = {"room_shapes": 512, "sprite_shapes": 1024}  # kHdRoomCells, kHdSpriteCells
+SHAPE_CELLS = {"room_shapes": 768, "sprite_shapes": 1024}  # kHdRoomCells, kHdSpriteCells
 
 DEFAULT_MAX_SEAM_DELTA = 12.0
 DEFAULT_MAX_HALO_PIXELS = 0

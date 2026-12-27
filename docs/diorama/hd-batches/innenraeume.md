@@ -45,7 +45,7 @@ Packen: `python3 werkzeug/packen.py app/src/main/assets/hd-pack/tiles/rooms/shap
 
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
-| Kreisblende, Inventar, Karte, gedrehter Kristall | Bleiben klassisch | Wie bisher in der Oberwelt |
+| Kreisblende, Inventar, Karte, gedrehter Kristall | Erledigt in `restgrafik.md` | – |
 | Links Haus | Gemalter Stil, die übrigen Räume im Pixelstil | Bei Bedarf angleichen |
 | HUD und Figuren | Nicht in der Grenze von 48 MiB mitgezählt, zusammen 50.987.008 Byte | War schon vorher so, vor weiteren Figuren klären |
 | Eingang 117 (Raum 0x30) | Beim Direktsprung startet eine Textbox | Folge des Prüfwegs, kein Kachelfehler |

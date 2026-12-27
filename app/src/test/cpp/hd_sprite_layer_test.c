@@ -21,7 +21,7 @@ enum { kFull = 5, kLeft = 6, kDot = 7, kUnknown = 8, kX = 100, kY = 50 };
 static uint16_t g_vram[0x8000], g_cgram[256];
 static int g_uploads;
 
-static bool Alloc(int w, int h) { return w == 1024 && h == 1024; }
+static bool Alloc(int w, int h) { return w == 1024 && h == kHdSpriteCells - kHdSpriteCalcCells; }
 static void Upload(int x, int y, const uint8_t *rgba) { (void)x; (void)y; (void)rgba; g_uploads++; }
 static void Release(void) {}
 static const HdShapeOps kOps = {Alloc, Upload, Release};
@@ -279,6 +279,35 @@ static void TestWidescreen(void) {
   assert(HdSprite_GetPixel(0, 397, 223) && !HdSprite_GetPixel(0, 398, 223) && !HdSprite_GetPixel(0, 0, 224));
 }
 
+// The picture that the game calculates gets its own cells, as long as video
+// memory holds the same.
+static void TestCalculated(void) {
+  static uint8_t calc[kHdSpriteCalcBytes];
+  for (int i = 0; i < 16; i += 2) calc[i] = 0xff;  // the first tile, colour 1
+  const HdSpriteFrameState good = g_state;
+  const int tile = (kHdSpriteCalcAdr - 0x4000) / 16;
+  g_state.calc = calc;
+  Frame();
+  assert(!HdSprite_AddSliver(kX, tile, 3, 0, 8, false, false, 2, 0x4000));  // not in video memory yet
+  memcpy(g_vram + kHdSpriteCalcAdr, calc, sizeof(calc));
+  g_uploads = 0;
+  Frame();
+  assert(g_uploads == kHdSpriteCalcCells);
+  assert(HdSprite_AddSliver(kX, tile, 3, 0, 8, false, false, 2, 0x4000));
+  Frame();
+  assert(g_uploads == kHdSpriteCalcCells);  // only once
+  // The next picture is calculated already, the old one is still shown.
+  calc[0] = 0;
+  Frame();
+  assert(HdSprite_AddSliver(kX, tile, 3, 0, 8, false, false, 2, 0x4000));
+  // Other graphics in the same place.
+  g_vram[kHdSpriteCalcAdr + 40] = 0x1234;
+  Frame();
+  assert(!HdSprite_AddSliver(kX, tile, 3, 0, 8, false, false, 2, 0x4000));
+  memset(g_vram + kHdSpriteCalcAdr, 0, sizeof(calc));
+  g_state = good;
+}
+
 int main(void) {
   char path[64];
   snprintf(path, sizeof(path), "/tmp/hd_sprites_%ld.bin", (long)getpid());
@@ -290,6 +319,7 @@ int main(void) {
   TestPriority();
   TestMath();
   TestWidescreen();
+  TestCalculated();
   HdSprite_Destroy();
   assert(!HdSprite_IsActive() && !HdSprite_GetPixel(0, 0, 0));
   puts("hd_sprite_layer_test: OK");

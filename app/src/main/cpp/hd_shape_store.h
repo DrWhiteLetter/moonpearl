@@ -18,15 +18,19 @@ enum {
   kHdShapeBytes = kHdShapeSize * kHdShapeSize * 4,
   kHdShapeCols = 32,        // cells per texture row
   kHdShapeTiles = 512,      // tiles of a layer in video memory
+  kHdShapeTextTiles = 256,  // tiles of the text layer, behind them
+  kHdShapeAllTiles = kHdShapeTiles + kHdShapeTextTiles,
   kHdShapeMaxCells = 1024,  // 10 bits in the provenance of a sprite
   kHdShapeMaxTiles = 32767,
   kHdShapeMaxKeys = 65535,
   kHdShapeTail = 4,
   kHdShapeMaxFileBytes = 32 * 1024 * 1024,
-  kHdShapeDecodesPerFrame = 64,
-  // Both textures together: 512 cells of the background, 1024 of the sprites.
-  kHdRoomCells = 512,
+  kHdShapeDecodesPerFrame = 128,
+  // Both textures together. The last cells of the sprites hold the picture that
+  // the game calculates itself (the turning crystals and triangles).
+  kHdRoomCells = 768,
   kHdSpriteCells = 1024,
+  kHdSpriteCalcCells = 64,
 };
 
 // File (little endian), written by scripts/hd_pack_shapes.py:
@@ -78,7 +82,11 @@ bool HdShapeStore_Failed(const HdShapeStore *s);
 const HdShapeLib *HdShapeStore_Lib(const HdShapeStore *s);
 // Looks at the 512 tiles (`lo` 0..255, `hi` 256..511) and fills cells. Tiles
 // that are not in the library, or not decoded yet, have no cell.
-void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi);
+// `text` adds kHdShapeTextTiles tiles as 512..767, or is NULL. Without a limit
+// (while the screen is dark) every tile gets its cell at once.
+void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi,
+                       const uint16_t *text, bool no_limit);
+void HdShape_CoverageMasks(const uint8_t *rgba, uint64_t *out_any, uint64_t *out_solid);
 int HdShapeStore_Cell(const HdShapeStore *s, int tile);  // 1-based, 0 = none
 uint8_t HdShapeStore_Flags(const HdShapeStore *s, int tile);
 // Bit y * 8 + x: a sample inside this eighth of the tile may be covered at all /

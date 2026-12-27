@@ -151,6 +151,7 @@ HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
   if (eff_mod == 14) {
     // Only allow HD terrain behind overlays that keep gameplay terrain visible.
     switch (state->sub_mod) {
+      case 3: return kHdScene_DungeonMap;
       case 1:   // inventory
       case 2:   // dialogue
       case 4:   // potion/text overlay
@@ -164,6 +165,9 @@ HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
         return kHdScene_None;
     }
   }
+
+  // The circle that closes and opens on the way through a door shows the same place.
+  if (eff_mod == 15 || eff_mod == 16) eff_mod = state->is_indoors ? 7 : 9;
 
   if (eff_mod == 9 && !state->is_indoors) {
     if (state->overworld_screen < 0x40 && state->main_tile_theme == 0x20)
@@ -2521,12 +2525,13 @@ static bool g_has_anim_frame;
 typedef struct HdRooms {
   HdShapeStore *store;  // NULL if the pack has none, or it is broken
   bool ready;
-  uint8_t palette[kHdRoomPaletteColors * 4];
+  uint8_t palette[(kHdRoomPaletteColors + kHdTextPalettes * 16) * 4];
   bool palette_dirty;
   bool synced;  // HdTile_SyncGraphics has seen this frame
 } HdRooms;
 
 static HdRooms g_rooms;
+static bool g_ground_shapes;
 static char g_sprite_shapes_path[kHdTileMaxPathLen + 64];
 
 void HdTile_ResetFrameComposite(void) {
@@ -2623,15 +2628,25 @@ bool HdTile_IsEnabled(void) {
 
 // The sky and the lava of both Death Mountains are animated and change
 // their colours. Shapes follow the video memory and the palette by themselves.
-static bool SceneUsesShapes(void) {
+// The inventory, with the place it was opened in behind it, and the dungeon map.
+static bool TextLayerHasShapes(void) {
+  return g_frame.main_mod == 14 && (g_frame.sub_mod == 1 || g_frame.sub_mod == 3);
+}
+
+static bool SceneShowsShapes(void) {
   const int screen = g_frame.overworld_screen & 0x3f;
   switch (g_active_scene) {
     case kHdScene_IndoorLinksHouse:
+    case kHdScene_DungeonMap:
     case kHdScene_Dungeon: return true;
     case kHdScene_OverworldLightWorld:
     case kHdScene_OverworldDarkWorld: return screen == 0x03 || screen == 0x05 || screen == 0x07;
     default: return false;
   }
+}
+
+static bool SceneUsesShapes(void) {
+  return SceneShowsShapes() || (g_active_scene != kHdScene_None && TextLayerHasShapes());
 }
 
 void HdTile_SyncFrame(const HdTileFrameState *state) {
@@ -2670,6 +2685,7 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
                     g_active_scene == kHdScene_IndoorLinksHouse ||
                     g_active_scene == kHdScene_OverworldDarkWorld);
   g_rooms_active = g_rooms.ready && SceneUsesShapes();
+  g_ground_shapes = SceneShowsShapes();
   g_rooms.synced = false;
   g_tile_active = g_tile_enabled && gl_ok && (g_atlas_active || g_rooms_active) &&
                   !g_force_blank && g_brightness > 0.001f;
@@ -2682,13 +2698,28 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   g_math_dirty = false;
 }
 
-void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, const uint16_t *cgram) {
-  if (!g_tile_active || !g_rooms_active || !vram || !cgram ||
-      tile_adr > 0x8000 - kHdShapeTiles * 16) return;
+void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_adr,
+                         const uint16_t *cgram) {
+  if (!vram || !cgram || tile_adr > 0x8000 - kHdShapeTiles * 16) return;
   HdRooms *r = &g_rooms;
-  HdShapeStore_Sync(r->store, vram + tile_adr, vram + tile_adr + kHdShapeTiles / 2 * 16);
+  const uint16_t *lo = vram + tile_adr, *hi = lo + kHdShapeTiles / 2 * 16;
+  if (!g_tile_active || !g_rooms_active) {
+    // A room that loads behind a dark screen is complete before it shows up.
+    if (g_tile_enabled && r->ready && g_frame.is_indoors && (g_force_blank || g_brightness <= 0.001f))
+      HdShapeStore_Sync(r->store, lo, hi, NULL, true);
+    return;
+  }
+  // The text layer has 2 bits per pixel. The upper two are empty for the library.
+  static uint16_t text[kHdShapeTextTiles * 16];
+  const bool has_text = TextLayerHasShapes() && text_adr <= 0x8000 - kHdShapeTextTiles * 8;
+  if (has_text)
+    for (int i = 0; i < kHdShapeTextTiles; i++) memcpy(text + i * 16, vram + text_adr + i * 8, 16);
+  HdShapeStore_Sync(r->store, lo, hi, has_text ? text : NULL, false);
   uint8_t palette[sizeof(r->palette)];
   HdRoom_PaletteRgba(cgram, palette);
+  uint8_t *out = palette + kHdRoomPaletteColors * 4;
+  memset(out, 0, kHdTextPalettes * 16 * 4);
+  for (int i = 0; i < kHdTextPalettes; i++) memcpy(out + i * 64, palette + i * 16, 16);
   if (memcmp(palette, r->palette, sizeof(palette)) != 0) {
     memcpy(r->palette, palette, sizeof(palette));
     r->palette_dirty = true;
@@ -2700,13 +2731,12 @@ bool HdTile_RoomShapesReady(void) {
   return g_rooms.ready;
 }
 
-static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
-  const int tile = tile_word & 0x3ff;
-  if (!g_rooms_active || !g_rooms.synced || tile >= kHdShapeTiles) return false;
+static bool LookupShape(uint16_t tile_word, int tile, int palette_row, HdTileMatch *out_match) {
+  if (!g_rooms_active || !g_rooms.synced) return false;
   const int cell = HdShapeStore_Cell(g_rooms.store, tile);
   if (!cell) return false;
   if (out_match) {
-    out_match->slot = (uint16_t)(cell | ((tile_word >> 10) & 7) << 12);
+    out_match->slot = (uint16_t)(cell | palette_row << 12);
     out_match->origin_x = 0;
     out_match->origin_y = 0;
     // Bits 14 and 15 of the tilemap word are the H and V flip.
@@ -2714,6 +2744,19 @@ static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
                                  (HdShapeStore_Flags(g_rooms.store, tile) ^ (tile_word >> 14)));
   }
   return true;
+}
+
+static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
+  const int tile = tile_word & 0x3ff;
+  // The inventory over a landscape loads the shapes for its text, not for the ground.
+  if (tile >= kHdShapeTiles || !g_ground_shapes) return false;
+  return LookupShape(tile_word, tile, (tile_word >> 10) & 7, out_match);
+}
+
+bool HdTile_LookupTextCell(uint16_t tile_word, HdTileMatch *out_match) {
+  const int tile = tile_word & 0x3ff;
+  if (!g_tile_active || !TextLayerHasShapes() || tile >= kHdShapeTextTiles) return false;
+  return LookupShape(tile_word, kHdShapeTiles + tile, 8 + ((tile_word >> 10) & 7), out_match);
 }
 
 bool HdTile_FillsBackdrop(uint16_t word) {
@@ -3051,7 +3094,7 @@ static const char kTileFsEs[] =
     "  int g = toByte(id.g);\n"
     "  int b = toByte(id.b);\n"
     "  int shape = toByte(id.r) + (b & 15) * 256 - 1;\n"
-    "  int pal = (b >> 4) & 7;\n"
+    "  int pal = (b >> 4) & 15;\n"
     "  int cols = max(textureSize(uShapeTex, 0).x / 32, 1);\n"
     "  ivec2 origin = ivec2(shape % cols, shape / cols) * 32;\n"
     "  vec2 q = (vec2(float(g & 7), float((g >> 4) & 7)) + sub) * 4.0;\n"
@@ -3717,7 +3760,7 @@ static bool GlAllocRooms(int width, int height) {
   g_tile_gl.shape_tex = CreateTexture(GL_NEAREST);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
   g_tile_gl.palette_tex = CreateTexture(GL_NEAREST);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 8 + kHdTextPalettes, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
   const bool ok = glGetError() == GL_NO_ERROR;
   glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
   return ok;
@@ -3943,7 +3986,7 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   glActiveTexture(GL_TEXTURE6);
   BindOrPlaceholder(g_tile_gl.palette_tex);
   if (g_rooms_active && g_rooms.palette_dirty) {
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 8, GL_RGBA, GL_UNSIGNED_BYTE, g_rooms.palette);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 8 + kHdTextPalettes, GL_RGBA, GL_UNSIGNED_BYTE, g_rooms.palette);
     g_rooms.palette_dirty = false;
   }
   glUniform1i(g_tile_gl.u_palette_tex, 6);

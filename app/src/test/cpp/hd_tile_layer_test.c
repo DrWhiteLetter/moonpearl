@@ -335,11 +335,19 @@ static void TestSceneClassification(void) {
   fs.overworld_screen = 0x2c;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
   fs.sub_mod = 3;
-  assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_DungeonMap);
   fs.sub_mod = 7;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
   fs.sub_mod = 2;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+  // The circle at a door keeps the place, too.
+  for (int mod = 15; mod <= 16; mod++) {
+    fs.main_mod = (uint8_t)mod;
+    fs.is_indoors = 0;
+    assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+    fs.is_indoors = 1;
+    assert(HdTile_ClassifyScene(&fs) == kHdScene_Dungeon);
+  }
 }
 
 static void WriteOverworldBlock(const HdTileRegistry *reg, uint16_t *vram, int x, int y, int id) {
@@ -1939,7 +1947,7 @@ static void TestRoomShapesInRooms(void) {
   uint8_t a[64], b[64];
   for (int i = 0; i < 64; i++) {
     a[i] = (uint8_t)(i & 15);
-    b[i] = (uint8_t)((i * i) & 15);
+    b[i] = (uint8_t)((i * i + i / 8) & 3);
   }
   uint8_t fa, fb;
   uint64_t ka = HdRoom_ShapeKey(a, &fa), kb = HdRoom_ShapeKey(b, &fb);
@@ -1971,16 +1979,16 @@ static void TestRoomShapesInRooms(void) {
   assert(!RoomsBecomeReady() && !g_room_gpu.allocated);
   HdTile_SetEnabled(true);
   assert(RoomsBecomeReady());
-  assert(g_room_gpu.w == 1024 && g_room_gpu.h == 512 && g_room_gpu.uploads == 0);
+  assert(g_room_gpu.w == 1024 && g_room_gpu.h == kHdRoomCells && g_room_gpu.uploads == 0);
 
   HdTileMatch m;
   SyncRoom(7, 0x12);
   assert(HdTile_IsActive());
   // Nothing before this frame's graphics are known.
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
-  HdTile_SyncGraphics(vram, 0x7000, cgram);  // beyond the VRAM
+  HdTile_SyncGraphics(vram, 0x7000, 0x7000, cgram);  // beyond the VRAM
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
-  HdTile_SyncGraphics(vram, adr, cgram);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(g_room_gpu.uploads == 2);
 #define CELL_IS(shape) (memcmp(g_room_gpu.cells[(m.slot & 0xfff) - 1], shape, kHdShapeBytes) == 0)
   for (int flip = 0; flip < 4; flip++) {
@@ -1997,24 +2005,49 @@ static void TestRoomShapesInRooms(void) {
   // Animation, doors, another tileset: the new content counts at once.
   PackTile(b, vram + adr + 5 * 16);
   SyncRoom(7, 0x12);
-  HdTile_SyncGraphics(vram, adr, cgram);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m) && CELL_IS(shape_b));
   vram[adr + 5 * 16] ^= 1;
   SyncRoom(7, 0x12);
-  HdTile_SyncGraphics(vram, adr, cgram);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
 
   // Tiles made for Link's house win there, shapes fill the rest.
   vram[0] = 1; vram[1] = 2; vram[32] = 3; vram[33] = 4;
   PackTile(a, vram + adr + 16);
   SyncRoom(7, 0x104);
-  HdTile_SyncGraphics(vram, adr, cgram);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(HdTile_ResidentGroup() == kHdTileGroup_Light);
   assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && !(m.flags & kHdTileFlag_Shape));
   assert(HdTile_LookupActiveCell(vram, 0, false, false, 9, 9, 1, &m) && (m.flags & kHdTileFlag_Shape));
   SyncRoom(7, 0x12);
-  HdTile_SyncGraphics(vram, adr, cgram);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && (m.flags & kHdTileFlag_Shape));
+
+  // The menus add their text layer with 2 bits per pixel and its own palettes.
+  // Such a tile is found if its upper two planes are empty in the library, too.
+  uint16_t planes[16];
+  PackTile(b, planes);
+  bool two_bits = true;
+  for (int i = 8; i < 16; i++) two_bits = two_bits && !planes[i];
+  assert(two_bits);
+  memcpy(vram + 0x7000 + 9 * 8, planes, 16);
+  for (int sub = 1; sub <= 3; sub++) {
+    HdTileFrameState st = {.main_mod = 14, .sub_mod = (uint8_t)sub, .saved_mod = 7, .is_indoors = 1,
+                           .dungeon_room = 0x12, .inidisp = 15, .snes_w = 256, .snes_h = 224};
+    HdTile_SyncFrame(&st);
+    HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
+    assert(HdTile_LookupTextCell(9 | 5 << 10 | 0x4000, &m) == (sub != 2));  // 2 is the dialogue
+    if (sub != 2) assert(CELL_IS(shape_b) && m.slot >> 12 == 13 && (m.flags & kHdTileFlag_Shape));
+    assert(!HdTile_LookupTextCell(300, &m));
+    assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m));
+  }
+  // A room that loads behind a dark screen has all its cells before it shows up.
+  PackTile(b, vram + adr + 77 * 16);
+  HdTileFrameState dark = {.main_mod = 6, .is_indoors = 1, .inidisp = 0x80, .snes_w = 256, .snes_h = 224};
+  HdTile_SyncFrame(&dark);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
+  assert(!HdTile_IsActive() && !HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 77, &m));
 
   // Outdoors only on the two Death Mountains, there on every layer.
   static const uint8_t kScreens[] = {0x00, 0x03, 0x05, 0x07, 0x04, 0x40, 0x43, 0x45, 0x47, 0x5b};
@@ -2027,7 +2060,7 @@ static void TestRoomShapesInRooms(void) {
     st.snes_w = 256;
     st.snes_h = 224;
     HdTile_SyncFrame(&st);
-    HdTile_SyncGraphics(vram, adr, cgram);
+    HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
     const int low = kScreens[i] & 0x3f;
     const bool mountain = low == 3 || low == 5 || low == 7;
     for (uint8_t layer = 0; layer < 2; layer++)
@@ -2046,7 +2079,7 @@ static void TestRoomShapesInRooms(void) {
   // Only while switched on.
   HdTile_SetEnabled(false);
   SyncRoom(7, 0x12);
-  HdTile_SyncGraphics(vram, adr, cgram);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(!HdTile_IsActive());
   HdTile_SetEnabled(true);
   HdTile_GroupsDestroy();
@@ -2065,7 +2098,7 @@ static void TestRoomShapesInRooms(void) {
     assert(g_room_gpu.allocs <= 1 && g_room_gpu.allocated == (broken == 4));
     WriteFile("s.bin", file, file_size);
     SyncRoom(7, 0x104);
-    HdTile_SyncGraphics(vram, adr, cgram);
+    HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
     assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && !(m.flags & kHdTileFlag_Shape));
     SyncRoom(7, 0x12);
     assert(HdTile_IsActive() == (broken == 4));

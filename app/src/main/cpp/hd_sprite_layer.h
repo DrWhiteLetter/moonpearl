@@ -45,6 +45,8 @@ enum {
   kHdSpriteMath_On = 64,      // palettes 4-7 use the operand
 };
 
+enum { kHdSpriteCalcAdr = 0x5800, kHdSpriteCalcBytes = 0x800 };
+
 typedef struct HdSpriteFrameState {
   bool drawable;     // background mode 1, drawn line by line at 1x
   uint8_t inidisp;
@@ -54,6 +56,9 @@ typedef struct HdSpriteFrameState {
   uint16_t tile_adr1;
   uint16_t tile_adr2;
   const uint16_t *cgram;  // all 256 colours
+  // The 64x64 picture that the game calculates (0x800 bytes), or NULL. It counts
+  // while video memory holds the same at kHdSpriteCalcAdr.
+  const uint8_t *calc;
 } HdSpriteFrameState;
 
 typedef struct HdSpriteMathPixel {
