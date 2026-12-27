@@ -151,6 +151,7 @@ HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
   if (eff_mod == 14) {
     // Only allow HD terrain behind overlays that keep gameplay terrain visible.
     switch (state->sub_mod) {
+      case 1:   // inventory
       case 2:   // dialogue
       case 4:   // potion/text overlay
       case 5:   // desert prayer / overlay
@@ -576,8 +577,9 @@ static void ComposeFence(uint8_t *rgba, int id) {
   }
 }
 
-// Manifest IDs 4135, 4208 and 4534 share their art with a map block and
-// are chosen by the block below it (see ContextVariant). The map itself
+// Manifest IDs 4135, 4208, 4533 and 4534 share their art with a map block and
+// are chosen by the block below it (see ContextVariant), 4533 by the open path
+// above it, where the tower shadow begins. The map itself
 // has 3752 block types.
 enum { kContextVariant = 3000 };
 
@@ -1203,6 +1205,8 @@ void HdTile_BalanceGround(uint8_t *rgba, const uint8_t *bank, int id) {
     // block only its upper left quadrant is in shade (Map8 0x0d2e).
     if ((id == 1533 || id == 1548) && x < 32 && (id == 1533 || y < 32)) {
       float dark = 0.53f + 0.47f * ClampF((x - 26) / 6.0f, 0, 1);
+      // Begin with a soft slope, like a shadow cast from the lower left.
+      if (id == 1533 && context) dark = fmaxf(dark, 1.0f - 0.47f * ClampF((y - 4 - x * 0.5f) / 10.0f, 0, 1));
       if (id == 1548) dark = fmaxf(dark, 0.53f + 0.47f * ClampF((y - 26) / 6.0f, 0, 1));
       for (int c = 0; c < 3; c++) pixel[c] = (uint8_t)(pixel[c] * dark + 0.5f);
       continue;
@@ -1691,6 +1695,11 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
         if (!out_match->flags && (id == 1111 || id == 1112 || id == 1135 || id == 1208 || id == 1534)) {
           int variant = ContextVariant(id, reg, vram, tilemap_adr, wider, higher, ox, oy + 2);
           uint16_t slot = variant ? HdTile_LookupByMap16(reg, scene, variant) : 0;
+          if (slot) out_match->slot = slot;
+        }
+        if (!out_match->flags && id == 1533 &&
+            ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy - 1) == 0x0d0e) {  // path in the light
+          uint16_t slot = HdTile_LookupByMap16(reg, scene, kContextVariant + 1533);
           if (slot) out_match->slot = slot;
         }
         if (id == 52 || id == 158 || id == 380) {
@@ -2612,6 +2621,19 @@ bool HdTile_IsEnabled(void) {
   return g_tile_enabled;
 }
 
+// The sky and the lava of both Death Mountains are animated and change
+// their colours. Shapes follow the video memory and the palette by themselves.
+static bool SceneUsesShapes(void) {
+  const int screen = g_frame.overworld_screen & 0x3f;
+  switch (g_active_scene) {
+    case kHdScene_IndoorLinksHouse:
+    case kHdScene_Dungeon: return true;
+    case kHdScene_OverworldLightWorld:
+    case kHdScene_OverworldDarkWorld: return screen == 0x03 || screen == 0x05 || screen == 0x07;
+    default: return false;
+  }
+}
+
 void HdTile_SyncFrame(const HdTileFrameState *state) {
   if (!state) return;
   g_frame = *state;
@@ -2647,8 +2669,7 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
                    (g_active_scene == kHdScene_OverworldLightWorld ||
                     g_active_scene == kHdScene_IndoorLinksHouse ||
                     g_active_scene == kHdScene_OverworldDarkWorld);
-  g_rooms_active = g_rooms.ready &&
-                   (g_active_scene == kHdScene_IndoorLinksHouse || g_active_scene == kHdScene_Dungeon);
+  g_rooms_active = g_rooms.ready && SceneUsesShapes();
   g_rooms.synced = false;
   g_tile_active = g_tile_enabled && gl_ok && (g_atlas_active || g_rooms_active) &&
                   !g_force_blank && g_brightness > 0.001f;
@@ -2784,9 +2805,10 @@ bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
                                      int tx, int ty, uint16_t tile_word,
                                      bool sub, uint8_t layer,
                                      HdTileMatch *out_match) {
-  if (!g_tile_active || !HdTile_LayerHasTiles(g_active_scene, layer)) return false;
-  return (g_atlas_active && LookupAtlasTile(vram, tilemap_adr, wider, higher, tx, ty, tile_word,
-                                            sub, layer, out_match)) ||
+  if (!g_tile_active) return false;
+  return (g_atlas_active && HdTile_LayerHasTiles(g_active_scene, layer) &&
+          LookupAtlasTile(vram, tilemap_adr, wider, higher, tx, ty, tile_word,
+                          sub, layer, out_match)) ||
          LookupRoomShape(tile_word, out_match);
 }
 
@@ -2843,6 +2865,8 @@ void HdTile_ApplyLineMathPixel(int buf_x, uint8_t main_layer,
   if (!g_tile_active || (unsigned)buf_x >= (unsigned)kHdTileLineBufSize) return;
   uint32_t out_prov = 0u;
   uint32_t out_math = 0u;
+  // A shape never paints the backdrop: its gaps show the sky behind it.
+  if (main_layer == 5 && ((g_line_prov[buf_x] >> 24) & kHdTileFlag_Shape)) g_line_prov[buf_x] = 0u;
   if (g_active_scene == kHdScene_OverworldDarkWorld &&
       HdTile_SkipsBackdropMath(g_frame.overworld_screen, main_layer, g_line_prov[buf_x]))
     math_applies = false;

@@ -327,12 +327,14 @@ static void TestSceneClassification(void) {
   fs.dungeon_room = 0x002;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_Dungeon);
 
-  // Pause inventory / maps disable terrain; dialogue over Light World preserves it.
+  // Maps disable terrain; the inventory and dialogue over the light world keep it.
   fs.main_mod = 14;
   fs.sub_mod = 1;
   fs.saved_mod = 9;
   fs.is_indoors = 0;
   fs.overworld_screen = 0x2c;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+  fs.sub_mod = 3;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
   fs.sub_mod = 7;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
@@ -405,6 +407,15 @@ static void TestParapetEnds(void) {
         assert(match.origin_x == (j & 1) && match.origin_y == (j >> 1));
       }
     }
+  }
+  // The tower shadow on the path begins softly below the open path only.
+  static const int shade[][2] = {{1197, 4533}, {1533, 1533}, {1545, 1533}};
+  for (int i = 0; i < 3; i++) {
+    HdTileMatch match;
+    WriteOverworldBlock(&reg, vram, 0, 4, shade[i][0]);
+    WriteOverworldBlock(&reg, vram, 0, 6, 1533);
+    assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, 0, true, true, 0, 6, 0x0d2e, &match));
+    assert(match.slot == HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, (uint16_t)shade[i][1]));
   }
   free(vram);
   HdTile_RegistryFree(&reg);
@@ -2005,10 +2016,34 @@ static void TestRoomShapesInRooms(void) {
   HdTile_SyncGraphics(vram, adr, cgram);
   assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m) && (m.flags & kHdTileFlag_Shape));
 
-  // Only in rooms, and only while switched on.
-  SyncRoom(9, 0);
-  HdTile_SyncGraphics(vram, adr, cgram);
-  assert(!HdTile_LookupActiveCell(vram, 0, false, false, 9, 9, 1, &m));
+  // Outdoors only on the two Death Mountains, there on every layer.
+  static const uint8_t kScreens[] = {0x00, 0x03, 0x05, 0x07, 0x04, 0x40, 0x43, 0x45, 0x47, 0x5b};
+  for (int i = 0; i < 10; i++) {
+    HdTileFrameState st = {0};
+    st.main_mod = 9;
+    st.main_tile_theme = kScreens[i] & 0x40 ? 0x21 : 0x20;
+    st.overworld_screen = kScreens[i];
+    st.inidisp = 0x0f;
+    st.snes_w = 256;
+    st.snes_h = 224;
+    HdTile_SyncFrame(&st);
+    HdTile_SyncGraphics(vram, adr, cgram);
+    const int low = kScreens[i] & 0x3f;
+    const bool mountain = low == 3 || low == 5 || low == 7;
+    for (uint8_t layer = 0; layer < 2; layer++)
+      assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 9, 9, 1, true, layer, &m) == mountain);
+    if (!mountain) continue;
+    assert(m.flags & kHdTileFlag_Shape);
+    // The gap of a shape keeps the sky of the subscreen.
+    const uint32_t shape = HdTile_PackProvenance(m.slot, 1, 2, m.flags);
+    HdTile_BeginLine(0);
+    HdTile_SetLinePixelForScreen(false, 8, shape);
+    HdTile_SetLinePixelForScreen(true, 8, shape ^ 1u << 8);
+    HdTile_ApplyLineMathPixel(8, 5, false, true, true, true, false, false, 0, 0x1234);
+    assert(HdTile_GetLinePixelForScreen(false, 8) == (shape ^ 1u << 8));
+  }
+
+  // Only while switched on.
   HdTile_SetEnabled(false);
   SyncRoom(7, 0x12);
   HdTile_SyncGraphics(vram, adr, cgram);

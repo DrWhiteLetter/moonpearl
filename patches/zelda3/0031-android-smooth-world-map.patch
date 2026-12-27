@@ -1,0 +1,94 @@
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -889,6 +889,63 @@
+   return ymin + (ymax - ymin) * (x - xmin) * (1.0f / (xmax - xmin));
+ }
+ 
++#ifdef __ANDROID__
++// The world map is a fixed picture of 1024x1024 pixels. To round its stair steps, a
++// corner of a pixel takes the colour of the two neighbours it touches if they agree
++// and the opposite ones do not. The corners are found once per picture.
++enum { kMode7Size = 1024, kMode7Words = 0x4000 };
++static uint16 g_mode7_vram[kMode7Words];
++static uint16 g_mode7_map[kMode7Size * kMode7Size];  // colour, bits 8..11 rounded corners
++static bool g_mode7_ready;
++
++static void Mode7Smooth_Update(const Ppu *ppu) {
++  if (g_mode7_ready && memcmp(g_mode7_vram, ppu->vram, sizeof(g_mode7_vram)) == 0)
++    return;
++  g_mode7_ready = true;
++  memcpy(g_mode7_vram, ppu->vram, sizeof(g_mode7_vram));
++  uint16 *map = g_mode7_map;
++  for (int y = 0; y < kMode7Size; y++)
++    for (int x = 0; x < kMode7Size; x++) {
++      int tile = ppu->vram[(y >> 3) * 128 + (x >> 3)] & 0xff;
++      map[y * kMode7Size + x] = ppu->vram[tile * 64 + (y & 7) * 8 + (x & 7)] >> 8;
++    }
++  for (int y = 0; y < kMode7Size; y++) {
++    uint16 *row = map + y * kMode7Size;
++    const uint16 *up = map + ((y - 1) & 1023) * kMode7Size, *down = map + ((y + 1) & 1023) * kMode7Size;
++    for (int x = 0; x < kMode7Size; x++) {
++      int c = row[x] & 0xff, l = row[(x - 1) & 1023] & 0xff, r = row[(x + 1) & 1023] & 0xff;
++      int t = up[x] & 0xff, b = down[x] & 0xff;
++      if (l == r || t == b)
++        continue;
++      row[x] |= (l == t && l != c) << 8 | (r == t && r != c) << 9 | (l == b && l != c) << 10 | (r == b && r != c) << 11;
++    }
++  }
++}
++
++static FORCEINLINE uint32 Mode7Smooth_Get(const Ppu *ppu, uint32 xpos, uint32 ypos) {
++  enum { kPixel = 1 << 22, kHalf = kPixel / 2, kSoft = kPixel / 4 };
++  if (xpos & 0x80000000)
++    return ppu->colorMapRgb[0];
++  const uint16 *row = g_mode7_map + (ypos >> 22 & 1023) * kMode7Size;
++  uint32 x = xpos >> 22 & 1023, entry = row[x], color = ppu->colorMapRgb[entry & 0xff];
++  if (entry < 256)
++    return color;
++  int fx = (int)(xpos & (kPixel - 1)) - kHalf, fy = (int)(ypos & (kPixel - 1)) - kHalf;
++  if (!(entry >> (8 + (fx >= 0) + (fy >= 0) * 2) & 1))
++    return color;
++  int depth = (fx < 0 ? -fx : fx) + (fy < 0 ? -fy : fy) - (kHalf - kSoft / 2);
++  if (depth <= 0)
++    return color;
++  uint32 side = ppu->colorMapRgb[row[(fx < 0 ? x - 1 : x + 1) & 1023] & 0xff];
++  if (depth >= kSoft)
++    return side;
++  uint32 w = (uint32)depth >> 12;  // 0..255
++  uint32 rb = ((color & 0xff00ff) * (256 - w) + (side & 0xff00ff) * w) >> 8 & 0xff00ff;
++  uint32 g = ((color & 0x00ff00) * (256 - w) + (side & 0x00ff00) * w) >> 8 & 0x00ff00;
++  return rb | g;
++}
++#endif
++
+ // Upsampled version of mode7 rendering. Draws everything in 4x the normal resolution.
+ // Draws directly to the pixel buffer and bypasses any math, and supports only
+ // a subset of the normal features (all that zelda needs)
+@@ -905,6 +962,10 @@
+     for (int i = 0; i < 4; i++)
+       m0v[i] = 4096.0f / FloatInterpolate((int)y + kInterpolateOffsets[i], 0, 223, ppu->mode7PerspectiveLow, ppu->mode7PerspectiveHigh);
+   }
++#ifdef __ANDROID__
++  if (HdTile_IsEnabled() && (y == 1 || !g_mode7_ready))
++    Mode7Smooth_Update(ppu);
++#endif
+   size_t pitch = ppu->renderPitch;
+   uint8 *render_buffer_ptr = &ppu->renderBuffer[(y - 1) * 4 * pitch];
+   uint8 *dst_start = render_buffer_ptr + (ppu->extraLeftRight - ppu->extraLeftCur) * 16;
+@@ -936,6 +997,16 @@
+     *(uint32*)dst = (mode ? (ppu->colorMapRgb[pixel] & 0xfefefe) >> 1 : ppu->colorMapRgb[pixel]); \
+     xcur += m0, ycur += m2, dst += 4;
+ 
++#ifdef __ANDROID__
++    if (HdTile_IsEnabled()) {
++      const bool half = ppu->halfColor;
++      do {
++        uint32 color = Mode7Smooth_Get(ppu, xcur, ycur);
++        *(uint32*)dst = half ? (color & 0xfefefe) >> 1 : color;
++        xcur += m0, ycur += m2, dst += 4;
++      } while (dst != dst_end);
++    } else
++#endif
+     if (!ppu->halfColor) {
+       do {
+         DRAW_PIXEL(0);

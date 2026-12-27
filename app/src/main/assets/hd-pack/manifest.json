@@ -22403,6 +22403,23 @@
       "alpha_cutout": false
     },
     {
+      "id": "ow_m16_1533_context",
+      "file": "tiles/overworld/ow_m16_1197.png",
+      "scene_group": "overworld_lightworld",
+      "map16_ids": [
+        4533
+      ],
+      "map8_words": [
+        "0x0d2e",
+        "0x0d0e",
+        "0x0d2e",
+        "0x0d0e"
+      ],
+      "representative_map16": 1533,
+      "repeatable": false,
+      "alpha_cutout": false
+    },
+    {
       "id": "ow_m16_0712",
       "file": "tiles/overworld/ow_m16_0712.png",
       "scene_group": "overworld_lightworld",
