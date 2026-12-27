@@ -1,7 +1,7 @@
 # HD-Kachelcharge Figuren neu modellieren
 
 - **Ziel und Umfang** – Alle Figuren außer Link neu entwerfen statt Originalpixel zu glätten: Personen, Wachen, Gegner, Bosse, Tiere, Fallen, Waffen und Gegenstände
-- **Revision** – 3810 Kachelbilder, 7620 von 13417 Formen. Quellen und Belege unter `build/hd-batches/figuren-neu/` (nicht in Git)
+- **Revision** – 3810 Kachelbilder, 7620 von 13417 Formen. Quellen unter `scripts/hd_figures/`, Belege unter `build/hd-batches/figuren-neu/` (nicht in Git)
 - **Status** – abgenommen
 - **Nächster Schritt** – keiner. Restpunkte siehe unten
 

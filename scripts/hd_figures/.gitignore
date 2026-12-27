@@ -1,0 +1,12 @@
+# Erzeugte Bilder und Zwischendaten. cache/ und obj.pickle enthalten Spieldaten und gehoeren nie in Git
+aus/
+t/
+cache/
+*.bin
+*.pickle
+*.pkl
+*.png
+*.html
+*.dylib
+*.x
+*.apk

@@ -1,0 +1,70 @@
+// Personen der Boegen 071, 081, 089, 101: Onkel, Baertiger in Blau, kranker Junge, Priester, Maid, alter Mann, Schwarzbart
+#include "pers3_h.h"
+static const float R4[16][3]={{0},{255,255,255},{222,98,98},{180,98,41},{246,164,106},{41,41,41},{180,148,255},{82,115,205}};
+static const float R5[16][3]={{0},{255,255,255},{246,222,65},{172,90,32},{246,164,106},{41,41,41},{139,222,49},{0,156,57}};
+static const float R5b[16][3]={{0},{255,255,255},{246,222,65},{189,106,32},{246,164,106},{41,41,41},{255,123,0},{197,24,32}};
+static const Stoff HAUT={3,4,.72f,1,.92f,1.12f,0},HAND={3,4,.6f,1,.85f,1.1f,0},BRAUN={3,4,0,.35f,.42f,.95f,.3f},WEISS={6,1,.35f,.98f,.75f,1.04f,0},NIX={5,5,0,0,1,1,0};
+static void grund(Stoff*S){for(int i=0;i<H_ANZ;i++)S[i]=NIX;S[H_HAUT]=HAUT;S[H_HAND]=HAND;S[H_SCHUH]=BRAUN;S[H_GURT]={3,4,0,.25f,.40f,.92f,.4f};S[H_GOLD]={3,4,.4f,1,.8f,1.3f,1};S[H_WEISS]=WEISS;S[H_BRILLE]={5,7,0,.35f,.8f,1.1f,.5f};S[H_STEIN]={2,1,0,.35f,.8f,1.1f,1};}
+static float naht(float d){return ss(.16f,.06f,fabsf(d));}
+int main(int c,char**v){const float Q=-1.05f,H=3.1416f;const char*A=v[1];auto will=[&](const char*n){return c<3||strstr(v[2],n);};
+  static Stoff S1[H_ANZ],S2[H_ANZ],S3[H_ANZ],S4[H_ANZ],S5[H_ANZ],S6[H_ANZ],S7[H_ANZ],S8[H_ANZ];
+  // ---- Onkel ----
+  grund(S1);S1[H_HAAR]={7,6,0,.22f,.52f,1.06f,0};S1[H_BART]={5,3,.05f,.45f,.9f,1.0f,0};
+  auto dK=[](std::vector<GP>G,int ha,int hb,float m0,float m1,float s0,float s1,int gl,float st){return [=](Probe&q,V p,V n,int ges,float k,float sp){
+    if(q.m==H_HAUT&&ges)antlitz(q,p,mixf(.9f,1.08f,k),G[ges-1]);if(q.m==H_HAAR)haarglanz(q,p,n,k,ha,hb,m0,m1,s0,s1,gl,st);
+    if(q.m==H_BART){float w=.5f+.5f*sinf(p.x*7+p.y*1.5f+1.5f*sinf(p.y*1.3f));ueber(q,5,3,.55f*k*w+.05f,mixf(.9f,1.05f,k),.8f);if(ges&&p.z>2)ueber(q,4,3,.35f,.95f,ei(p.x,p.y,0,-4.75f,1.0f,.36f));}
+    if(q.m==H_WEISS){float w=.5f+.5f*sinf(p.x*6+p.y*2.5f+p.z*3);ueber(q,6,1,cl(.35f+.75f*k+.3f*(w-.5f),0,1),mixf(.8f,1.03f,k),.8f);}
+    if(q.m==H_HUT)ueber(q,7,6,cl(k*.55f,0,1),mixf(.65f,1.1f,k),.5f+.0f*n.x);};};
+  GP on;on.auge=1;on.iris=5;on.brau=-.22f;on.dick=.42f;on.ba=5;on.bb=5;on.falten=1;on.mund=0;GP onz=on;onz.auge=2;onz.brau=.25f;
+  if(will("onkel")){Figur F;F.pal=R4;F.st=S1;F.deko=dK({on,onz},7,6,0,.24f,.52f,1.06f,6,1.f);KP K;K.haar=1;K.bart=1;K.nase=.75f;K.backe=.3f;K.ohr=1.9f;teilK(F,"OK0",K,0,0,-.45f,1,1.0f);teilK(F,"OK1",K,Q,.0f,-.55f,1,.98f);KP g=K;g.pitch=-.52f;teilK(F,"OK2",g,0,0,-.2f,2,.98f);alle(F,A);
+    grund(S2);S2[H_WAMS]={7,6,0,.36f,.5f,1.08f,0};S2[H_SAUM]={6,2,.0f,.3f,.75f,1.08f,0};S2[H_AERM]={7,6,.1f,.75f,.55f,1.08f,0};S2[H_KRAGEN]={3,4,0,.3f,.5f,.95f,0};S2[H_HEMD]={6,1,.2f,.95f,.8f,1.05f,0};S2[H_HOSE]={3,2,.45f,1,.75f,1.04f,0};S2[H_GOLD]={3,2,.55f,1,.8f,1.25f,1};
+    Figur B;B.pal=R5;B.st=S2;B.deko=[](Probe&q,V p,V n,int ges,float k,float sp){if(q.m==H_WAMS){ueber(q,1,6,.2f,1.0f,.75f*naht(fabsf(p.x)-1.75f)*ss(.0f,.4f,sinf(p.y*7))*(p.z>0)*(p.y>5.8f));}if(q.m==H_HEMD&&p.z>0)ueber(q,3,5,.2f,.8f,.7f*ss(.2f,.08f,fabsf(fabsf(p.x)-.5f*fabsf(sinf(p.y*3.4f))))*(p.y>6.7f));};
+    BP P;P.breit=1.18f;P.extra=2;P.hl={-5.0f,4.5f,2.0f};P.hr={5.0f,4.5f,2.0f};P.saum=4.0f;BP a=P;teilB(B,"OB1",P,1.1f,0,-6.2f);a.fl={-1.9f,.7f,-1.2f};a.fr={1.9f,0,1.1f};a.hl={-4.8f,4.2f,2.8f};a.hr={5.0f,4.9f,1.0f};teilB(B,"OB0",a,1.1f,0,-6.2f);
+    BP s=P;s.yaw=Q;s.breit=1.1f;s.hl={-4.0f,4.3f,1.7f};s.hr={4.0f,4.3f,1.2f};s.fl={-1.5f,0,.2f};s.fr={1.5f,0,.4f};teilB(B,"OB2",s,1.1f,0,-6.2f);s.hl={-4.0f,4.6f,3.2f};s.hr={4.0f,4.5f,-1.2f};s.fl={-1.5f,.5f,-1.6f};s.fr={1.5f,.1f,2.0f};teilB(B,"OB3",s,1.1f,0,-6.2f);
+    // sitzend an der Wand, beide Haelften spiegelbildlich
+    BP z=P;z.breit=1.55f;z.hl={-8.6f,4.6f,1.8f};z.hr={8.6f,4.6f,1.8f};z.fl={-4.4f,.2f,3.6f};z.fr={4.4f,.2f,3.6f};z.saum=3.6f;auto T=[](V p){return p*(1/1.22f);};B.teile.push_back({"OB4",[=](V p){Tr t=leibM(T(p),z);t.d*=1.22f;return t;},T,0,-5.4f,0,32,16});alle(B,A);}
+  // ---- Baertiger in Blau (081 unten rechts) ----
+  if(will("blau")){GP g=on;g.brau=.12f;g.auge=1;g.falten=1;g.iris=3;g.dick=.45f;Figur F;F.pal=R4;F.st=S1;F.deko=dK({g},7,6,0,.24f,.52f,1.06f,6,1.f);KP K;K.haar=1;K.bart=1;K.nase=.95f;K.backe=.6f;K.ohr=1.9f;teilK(F,"BK0",K,0,0,-.45f,1,1.0f);alle(F,A);
+    grund(S3);S3[H_WAMS]={7,6,0,.32f,.5f,1.08f,0};S3[H_SAUM]={6,1,.0f,.4f,.75f,1.08f,0};S3[H_AERM]={7,6,.0f,.42f,.55f,1.08f,0};S3[H_KRAGEN]={6,1,.2f,.6f,.7f,1.05f,0};S3[H_HEMD]={6,1,.3f,1,.8f,1.05f,0};S3[H_HOSE]={2,4,0,.25f,.55f,1.02f,0};
+    Figur B;B.pal=R4;B.st=S3;B.deko=[](Probe&q,V p,V n,int ges,float k,float sp){if(q.m==H_WAMS&&p.z>0)ueber(q,1,6,.3f,1.0f,.8f*naht(fabsf(p.x)-1.9f)*(p.y>5.7f));};
+    BP P;P.breit=1.12f;P.saum=4.3f;P.hl={-5.6f,5.6f,1.6f};P.hr={5.6f,5.6f,1.6f};P.fl={-2.7f,0,.4f};P.fr={2.7f,0,.4f};teilB(B,"BB1",P,1.0f,0,-5.9f);P.hr={5.9f,11.4f,.8f};teilB(B,"BB0",P,1.0f,0,-5.9f);alle(B,A);}
+  // ---- Kranker Junge ----
+  if(will("junge")){grund(S4);S4[H_HAAR]={5,7,.0f,.16f,.75f,1.05f,0};static Stoff*S=S4;GP g;g.auge=0;g.iris=3;g.ba=5;g.wange=2;g.falten=1;Figur F;F.pal=R4;F.st=S;GP zu=g;zu.auge=2;zu.dick=.26f;zu.brau=-.1f;zu.falten=0;zu.mund=1;zu.wange=2;F.deko=dK({g,zu},5,7,.0f,.20f,.8f,1.1f,1,.6f);KP K;K.haar=2;K.nase=.35f;K.ohr=2.4f;
+    auto kind=[&](const char*n,float yaw,float ox,float oy=.45f,int ges=1){auto T=[=](V p){return rx(ry(p*(1/.97f),-yaw),.05f);};F.teile.push_back({n,[=](V p){Tr t=kopfM(T(p),K);t.d*=.97f;for(int s=-1;s<=1;s+=2){V h=p-V{s*4.6f-(yaw<0?.2f:0),-5.4f,4.6f};float d=ell(h,{1.65f,1.35f,1.3f});for(int i=-1;i<=1;i++)d=smin(d,kegel(h,{i*.75f,-.1f,.7f},{i*.85f,-1.05f,.8f},.52f,.42f),.12f);d=smin(d,kegel(h,{0,.2f,-.6f},{-s*.3f,.6f,-3.5f},1.1f,1.0f),.4f);u(t,d,H_HAND);}return t;},T,ox,oy,ges});};
+    kind("JK0",0,0);kind("JK1",-.85f,.2f);kind("JK2",0,-4,5.45f,2);alle(F,A);
+    // Decke: Viertel eines 32er Kissens, spiegelsymmetrisch gemalt
+    for(int f=0;f<2;f++){std::vector<unsigned char>b(64*64*5,0);for(int y=0;y<64;y++)for(int x=0;x<64;x++){float G[4]={0},al=0;for(int j=0;j<4;j++)for(int i=0;i<4;i++){float X=16-(x+(i+.5f)/4)/4,Y=16-(y+(j+.5f)/4)/4;float hy=f?9.3f:14.4f;
+          auto sd=[&](float X,float Y){float w=.28f*sinf(X*1.15f)*0+.22f*cosf(Y*.7854f),a=14.6f+w-4.2f,b=hy+.25f*cosf(X*1.05f)-4.2f;float dx=std::max(X-a,0.f),dy=std::max(Y-b,0.f);return sqrtf(dx*dx+dy*dy)+std::min(std::max(X-a,Y-b),0.f)-4.2f;};
+          float d=sd(X,Y);if(d>.45f)continue;al+=1;float col,sh;
+          if(d>-.35f){G[3]+=1;continue;}
+          float u1=fabsf(sinf((X+Y)*.3927f)),u2=fabsf(sinf((X-Y)*.3927f)),m=std::min(u1,u2);if(d>-3.1f){float r=(d+1.75f)/1.45f;col=.10f+.42f*(1-r*r);sh=mixf(.72f,1.05f,1-r*r);float fa=ss(.55f,1,fabsf(cosf((X-14.6f>Y-hy?Y:X)*.7854f)));sh*=1-.22f*fa;if(fabsf(d+3.0f)<.28f){col=0;sh=.55f;}}
+          else{col=.55f+.45f*ss(.05f,.6f,m);sh=mixf(.72f,1.04f,ss(.0f,.45f,m));float kn=std::max(u1,u2);if(kn<.22f){col=.0f;sh=.75f;}col*=mixf(.75f,1,ss(-3.1f,-5.5f,d));}
+          G[0]+=(1-col)*sh;G[1]+=col*sh;}
+        unsigned char*o=&b[(y*64+x)*5];if(al<5)continue;if(G[3]>al*.5f){o[0]=5;o[1]=7;o[2]=90;o[3]=128;}else{float s=(G[0]+G[1]),m=G[1]/std::max(s,.01f);s/=std::max(al-G[3],1.f);o[0]=6;o[1]=1;o[2]=roundf(255*cl(m,0,1));o[3]=roundf(128*cl(s*(1-.55f*G[3]/al),0,1.9f));}o[4]=std::min(255.f,al/16*255);}
+      FILE*g=fopen((std::string(A)+(f?"/JD1":"/JD0")).c_str(),"wb");fwrite(b.data(),1,b.size(),g);fclose(g);}}
+  // ---- Priester ----
+  if(will("priester")){grund(S5);S5[H_HUT]={7,6,0,.5f,.6f,1.1f,0};S5[H_BAND]={7,6,0,.3f,.55f,1.0f,.4f};S5[H_BRILLE]={5,3,0,.3f,.9f,1.1f,.8f};GP g;g.auge=3;g.iris=6;g.ba=6;g.bb=1;g.dick=.3f;g.brau=-.12f;g.falten=2;g.mund=1;GP z=g;z.auge=2;z.mund=3;Figur F;F.pal=R4;F.st=S5;F.deko=dK({g,z},5,5,0,0,1,1,0,0);KP K;K.haar=3;K.brille=1;K.nase=.7f;K.ohr=2.9f;K.ohr=2.2f;teilK(F,"PK0",K,0,0,-.6f,1,1.0f);teilK(F,"PK1",K,H,0,-.4f,1,1.0f);teilK(F,"PK2",K,-.85f,.1f,-.6f,1,1.0f);teilK(F,"PK3",K,.0f,-.2f,-.1f,2,.96f,1.45f);alle(F,A);
+    grund(S6);S6[H_WAMS]={7,6,.0f,.42f,.55f,1.08f,0};S6[H_SAUM]={6,1,.0f,.45f,.75f,1.05f,0};S6[H_AERM]={7,6,0,.45f,.55f,1.06f,0};S6[H_BAND]={6,1,.1f,.7f,.75f,1.05f,0};S6[H_KRAGEN]={6,1,.45f,1,.8f,1.04f,0};S6[H_GURT]={6,1,.1f,.5f,.7f,1.0f,0};S6[H_BAHN]={6,1,.0f,.55f,.75f,1.03f,0};S6[H_GOLD]={3,4,.3f,1,.8f,1.25f,.8f};
+    Figur B;B.pal=R4;B.st=S6;B.deko=[](Probe&q,V p,V n,int ges,float k,float sp){if(q.m==H_KRAGEN)ueber(q,7,6,.5f,.95f,.6f*naht(p.y-7.95f+.5f*ss(1.8f,0,fabsf(p.x))*(p.z>0)));if(q.m==H_BAHN){float x=p.x,y=p.y;ueber(q,7,6,.1f,1.0f,.9f*std::max(ei(x,y,0,2.6f,.22f,.85f),ei(x,y,0,2.85f,.62f,.22f)));}};
+    BP P;P.art=1;P.extra=1;P.hl={-4.7f,4.4f,1.6f};P.hr={4.7f,4.4f,1.6f};teilB(B,"PB0",P,.98f);BP a=P;a.schw=.35f;a.hl={-4.6f,4.7f,2.1f};a.hr={4.7f,4.2f,1.0f};teilB(B,"PB1",a,.98f);a=P;a.yaw=H;a.schw=.3f;a.hl={-4.8f,4.4f,1.0f};a.hr={4.8f,4.6f,1.4f};teilB(B,"PB2",a,.98f);
+    a=P;a.yaw=Q;a.schw=.4f;a.hl={-3.9f,4.5f,1.9f};a.hr={3.9f,4.6f,2.3f};teilB(B,"PB3",a,.98f);a.schw=-.4f;a.hl={-3.9f,4.7f,2.9f};a.hr={3.9f,4.5f,1.0f};teilB(B,"PB4",a,.98f);
+    // liegend: Kopf links, Beine rechts
+    a=P;a.hl={-5.0f,10.0f,1.6f};a.hr={4.6f,5.0f,1.8f};auto T=[](V p){return ry(rz(p*(1/.93f),-1.2f),.1f);};B.teile.push_back({"PB5",[=](V p){Tr t=leibM(T(p),a);t.d*=.93f;return t;},T,5.0f,-2.6f,0});alle(B,A);}
+  // ---- Maid ----
+  if(will("maid")){grund(S7);S7[H_HAAR]={3,4,0,.45f,.55f,1.05f,0};S7[H_BAND]={4,1,.75f,1,.85f,1.05f,1};GP g;g.auge=0;g.iris=3;g.ba=3;Figur F;F.pal=R5b;F.st=S7;F.deko=dK({g},3,4,0,.42f,.55f,1.06f,1,.25f);KP K;K.haar=4;K.nase=.3f;K.ohr=3.2f;teilK(F,"MK0",K,0,0,-.25f,1,.90f);teilK(F,"MK1",K,H,0,-.25f,1,.90f);teilK(F,"MK2",K,Q,.3f,-.25f,1,.90f);alle(F,A);
+    grund(S8);S8[H_WAMS]={7,6,.1f,1,.75f,1.05f,0};S8[H_SAUM]={7,6,0,.25f,.6f,1.0f,0};S8[H_AERM]={2,1,.55f,1,.8f,1.04f,0};S8[H_HEMD]={7,6,0,.5f,.75f,1.05f,0};S8[H_KRAGEN]={2,1,0,.5f,.85f,1.08f,.6f};S8[H_GURT]={2,1,0,.3f,.75f,1.08f,.8f};S8[H_BAND]={2,1,0,.4f,.85f,1.08f,.6f};S8[H_BAHN]={2,1,.55f,1,.8f,1.04f,0};S8[H_GOLD]={3,2,.7f,1,.85f,1.1f,.6f};S8[H_STEIN]={7,6,.1f,.6f,.9f,1.2f,1};S8[H_TUCH]={7,6,.3f,1,.75f,1.05f,0};
+    Figur B;B.pal=R5b;B.st=S8;B.deko=[](Probe&q,V p,V n,int ges,float k,float sp){if(q.m==H_WAMS||q.m==H_TUCH){float w=atan2f(p.x,p.z);ueber(q,2,1,.2f,1,.8f*naht(p.y-1.75f-.28f*sinf(w*14)));}if(q.m==H_BAHN)ueber(q,7,6,.3f,1,.9f*std::max(std::max(ei(p.x,p.y,0,2.9f,.3f,.3f),ei(p.x,p.y,0,1.9f,.42f,.42f)),ei(p.x,p.y,0,3.7f,.22f,.22f)));};
+    BP P;P.art=2;P.extra=1;P.schw=.35f;P.hl={-3.7f,4.1f,2.2f};P.hr={3.7f,4.1f,2.0f};teilB(B,"MB2",P,1);BP a=P;a.yaw=H;a.extra=2;teilB(B,"MB3",a,1);a=P;a.yaw=Q;a.hl={-3.6f,4.1f,2.6f};a.hr={3.6f,4.2f,.8f};a.schw=.5f;teilB(B,"MB0",a,1);a.schw=-.4f;a.hl={-3.6f,4.2f,1.0f};a.hr={3.6f,4.1f,2.6f};teilB(B,"MB1",a,1);alle(B,A);}
+  // ---- Alter Mann ----
+  if(will("alt")){GP g;g.auge=1;g.iris=3;g.dick=0;g.falten=1;g.mund=0;Figur F;F.pal=R4;F.st=S1;F.deko=dK({g},5,5,0,0,1,1,0,0);auto dk=F.deko;F.deko=[=](Probe&q,V p,V n,int ges,float k,float sp){dk(q,p,n,ges,k,sp);if(q.m==H_HAUT&&p.y>2)ueber(q,1,4,.25f,1.05f,.8f*ei(p.x,p.y,p.z>0?1.4f:-1.4f,3.7f,1.1f,.7f,.6f));};KP K;K.haar=5;K.bart=2;K.nase=1.0f;K.ohr=2.8f;K.pitch=.12f;K.ohr=2.2f;teilK(F,"AK0",K,0,0,.0f,1,.98f);teilK(F,"AK1",K,H,0,-.1f,1,.98f);teilK(F,"AK2",K,-.95f,.2f,.0f,1,.98f);alle(F,A);
+    static Stoff S9[H_ANZ];grund(S9);S9[H_WAMS]={7,6,.0f,.22f,.5f,1.08f,0};S9[H_SAUM]={6,1,.0f,.2f,.7f,1.0f,0};S9[H_AERM]={7,6,.0f,.42f,.55f,1.08f,0};S9[H_BAND]={6,1,.0f,.3f,.7f,1.05f,0};S9[H_KRAGEN]={6,1,.0f,.45f,.65f,1.02f,0};S9[H_GURT]={2,4,.0f,.2f,.6f,1.05f,0};S9[H_STEIN]={3,4,.3f,1,.8f,1.2f,.8f};
+    Figur B;B.pal=R4;B.st=S9;B.deko=[](Probe&q,V p,V n,int ges,float k,float sp){if(q.m==H_WAMS){float w=fabsf(p.x-2.3f)+fabsf(p.y-3.2f);if(p.z>0){float m=ss(.95f,.8f,std::max(fabsf(p.x-2.2f),fabsf(p.y-3.1f)));ueber(q,6,7,.4f,.95f*mixf(.7f,1,k),m);ueber(q,1,6,.5f,1,.8f*ss(.14f,.05f,fabsf(std::max(fabsf(p.x-2.2f),fabsf(p.y-3.1f))-.72f))*ss(-.2f,.4f,sinf((p.x+p.y)*9)));}}};
+    BP P;P.art=1;P.extra=4;P.saum=1.5f;P.hl={-5.4f,6.6f,2.0f};P.hr={5.4f,6.6f,2.0f};P.fl={-1.7f,0,.6f};P.fr={1.7f,.3f,-.4f};teilB(B,"AB2",P,.98f,0,-5.6f);BP a=P;a.yaw=H;a.hl={-1.0f,4.9f,-3.7f};a.hr={1.0f,4.7f,-3.7f};a.fl={-1.7f,.0f,-.6f};a.fr={1.7f,.5f,.8f};teilB(B,"AB3",a,.98f,0,-5.6f);
+    a=P;a.yaw=Q;a.hl={-3.8f,4.7f,3.0f};a.hr={3.8f,5.2f,-2.6f};a.fl={-1.5f,.4f,-1.7f};a.fr={1.5f,0,1.9f};teilB(B,"AB0",a,.98f,0,-5.6f);a.hl={-3.8f,4.6f,2.2f};a.hr={3.8f,5.0f,-1.6f};a.fl={-1.5f,0,.2f};a.fr={1.5f,0,.3f};teilB(B,"AB1",a,.98f,0,-5.6f);alle(B,A);}
+  // ---- Schwarzbart in Latzhose ----
+  if(will("schwarz")){static Stoff SA[H_ANZ],SB[H_ANZ];grund(SA);SA[H_HAAR]={5,1,.0f,.08f,.8f,1.05f,0};SA[H_BART]={5,3,.05f,.3f,.9f,1,0};GP g;g.auge=1;g.iris=5;g.brau=-.30f;g.dick=.45f;g.falten=0;g.mund=0;Figur F;F.pal=R4;F.st=SA;F.deko=dK({g},5,1,0,.07f,.75f,1.08f,1,.38f);KP K;K.haar=7;K.bart=1;K.nase=.6f;K.backe=.2f;K.ohr=1.9f;teilK(F,"SK0",K,0,0,-.45f,1,1.0f);teilK(F,"SK1",K,H,0,-.45f,1,1.0f);teilK(F,"SK2",K,Q,.0f,-.55f,1,.98f);alle(F,A);
+    grund(SB);SB[H_WAMS]={2,1,0,.12f,.6f,1.05f,0};SB[H_SAUM]={7,6,.1f,.5f,.6f,1.04f,0};SB[H_AERM]={3,4,.55f,1,.82f,1.06f,0};SB[H_KRAGEN]={6,1,.4f,1,.8f,1.04f,0};SB[H_HEMD]={3,4,.5f,1,.8f,1.05f,0};SB[H_HOSE]={7,6,0,.3f,.55f,1.08f,0};SB[H_BAHN]={7,6,.0f,.4f,.6f,1.1f,0};
+    Figur B;B.pal=R4;B.st=SB;B.deko=[](Probe&q,V p,V n,int ges,float k,float sp){if(q.m==H_WAMS)ueber(q,1,2,.15f,mixf(.8f,1.03f,k),.9f*std::max(ss(.26f,.12f,fabsf(p.y-6.9f-.35f*asinf(sinf(p.x*3.f+p.z*3.f)))),0.f));if(q.m==H_BAHN&&p.z>0){float m=ss(.85f,.75f,std::max(fabsf(p.x),fabsf(p.y-6.1f)*1.4f));ueber(q,6,7,.2f,mixf(.75f,1.05f,k),m*.8f);}};
+    BP P;P.breit=1.12f;P.extra=1;P.saum=4.4f;P.hl={-5.4f,6.2f,2.0f};P.hr={5.5f,8.2f,1.8f};P.fl={-1.9f,.8f,-1.0f};P.fr={1.9f,0,1.0f};teilB(B,"SB2",P,1.0f,0,-5.9f);BP a=P;a.yaw=H;a.hl={-5.0f,5.2f,1.2f};a.hr={5.0f,4.4f,1.5f};a.fl={-1.9f,0,.9f};a.fr={1.9f,.8f,-1.1f};teilB(B,"SB3",a,1.0f,0,-5.9f);
+    a=P;a.yaw=Q;a.breit=1.05f;a.hl={-3.9f,4.7f,3.1f};a.hr={3.9f,4.9f,-1.6f};a.fl={-1.5f,.5f,-1.8f};a.fr={1.5f,0,2.0f};teilB(B,"SB0",a,1.0f,0,-5.9f);a.hl={-3.9f,4.5f,1.8f};a.hr={3.9f,4.6f,.9f};a.fl={-1.5f,0,.2f};a.fr={1.5f,0,.4f};teilB(B,"SB1",a,1.0f,0,-5.9f);alle(B,A);}
+}
