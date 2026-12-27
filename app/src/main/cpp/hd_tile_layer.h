@@ -123,9 +123,19 @@ typedef struct HdTileFrameState {
   uint8_t dark_room;
   uint8_t lit_torches;
   uint8_t anim_frame;
+  uint8_t fade_step;    // submodule step of the whirlpool
+  uint8_t fade_dir;     // 2: towards white, 0: back
+  uint16_t fade_count;  // steps of 1/31 done
   float link_u;
   float link_v;
 } HdTileFrameState;
+
+// The game turns its palette white (mirror) or blue (whirlpool) for a moment.
+// Drawn tiles do the same: colour + add, at least lo, at most hi.
+typedef struct HdTilePaletteEffect {
+  bool active;
+  float add[3], lo[3], hi[3];
+} HdTilePaletteEffect;
 
 typedef struct HdTileEntry {
   char id[kHdTileMaxIdLen];
@@ -266,6 +276,12 @@ bool HdTile_RegistryLoadManifestFile(HdTileRegistry *reg, const char *path,
 bool HdTile_LoadManifestGroups(HdTileRegistry regs[kHdTileGroupCount], const char *path,
                                char *err_buf, size_t err_size);
 
+void HdTile_GetPaletteEffect(const HdTileFrameState *state, const uint16_t *cgram,
+                             HdTilePaletteEffect *out);
+void HdTile_MatchMountainColours(int overworld_screen, const HdTilePaletteEffect *effect,
+                                 const uint16_t *cgram, uint8_t *rgba);
+// Longest wait for the graphics of a new scene, 1500 ms from the start.
+void HdTile_SetMaxWait(int ms);
 HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state);
 
 HdTileGroup HdTile_GroupOfScene(HdTileSceneGroup scene);

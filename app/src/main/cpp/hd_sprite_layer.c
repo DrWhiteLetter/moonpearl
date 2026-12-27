@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "hd_tile_layer.h"
 
@@ -193,11 +194,20 @@ static void SyncCalc(const HdSpriteFrameState *st) {
 
 void HdSprite_SyncFrame(const HdSpriteFrameState *st) {
   g_active = false;
-  if (!g_enabled || !g_store || !st || !HdShapeStore_Step(g_store)) return;
+  if (!g_enabled || !g_store || !st) return;
+  // The first visible picture waits for the library instead of showing stock figures.
+  static bool waited;
+  const bool first = !waited && !(st->inidisp & 0x80) && (st->inidisp & 15);
+  for (int i = 0; first && i < 1000 && !HdShapeStore_Step(g_store) && !HdShapeStore_Failed(g_store); i++) {
+    const struct timespec pause = {0, 1000000};
+    nanosleep(&pause, NULL);
+  }
+  if (first) waited = true;
+  if (!HdShapeStore_Step(g_store)) return;
   if (!st->vram || !st->cgram || st->tile_adr1 > 0x6000 || st->tile_adr2 != st->tile_adr1 + 0x1000) return;
   // Also while the screen is dark: new graphics are ready before they show up.
   const bool dark = (st->inidisp & 0x80) || !(st->inidisp & 15);
-  HdShapeStore_Sync(g_store, st->vram + st->tile_adr1, st->vram + st->tile_adr2, NULL, dark);
+  HdShapeStore_Sync(g_store, st->vram + st->tile_adr1, st->vram + st->tile_adr2, NULL, dark || first);
   SyncCalc(st);
   if (!st->drawable || (st->inidisp & 0x80) || !(st->inidisp & 15) || st->snes_w <= 0 || st->snes_h <= 0 ||
       st->snes_w > kHdSpriteLineBufSize) return;

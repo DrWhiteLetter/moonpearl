@@ -24,8 +24,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef HD_TILE_NO_GL
 #include <time.h>
+#ifndef HD_TILE_NO_GL
 #include "third_party/gl_core/gl_core_3_1.h"
 #include "third_party/stb/stb_image.h"
 #endif
@@ -166,8 +166,24 @@ HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
     }
   }
 
-  // The circle that closes and opens on the way through a door shows the same place.
-  if (eff_mod == 15 || eff_mod == 16) eff_mod = state->is_indoors ? 7 : 9;
+  switch (eff_mod) {
+    case 15: case 16:   // the circle on the way through a door shows the same place
+    case 17:            // falling into a dungeon
+    case 18:            // game over
+    case 19: case 22:   // victory over a boss
+    case 21: case 24:   // Agahnim's mirror, Ganon flees
+    case 23:            // save and quit
+      eff_mod = state->is_indoors ? 7 : 9;
+      break;
+    case 11: eff_mod = 9; break;  // the grove, the bridge, Zora's waterfall: outside of both maps
+    case 26:            // the ending visits places first, then the names follow
+      if (state->sub_mod >= 32) return kHdScene_Other;
+      eff_mod = state->is_indoors ? 7 : 9;
+      break;
+    case 0: case 1: case 2: case 3: case 4:  // title and file selection
+    case 20: case 25:   // the story, the room of the Triforce
+      return kHdScene_Other;
+  }
 
   if (eff_mod == 9 && !state->is_indoors) {
     if (state->overworld_screen < 0x40 && state->main_tile_theme == 0x20)
@@ -205,7 +221,7 @@ HdTileGroup HdTile_WantedGroup(const HdTileFrameState *state, HdTileSceneGroup s
   // Screens from 0x80 belong to neither world.
   if (state && !state->is_indoors && state->overworld_screen < 0x80) {
     switch (state->main_mod) {
-      case 8: case 9: case 10: case 11: case 16:
+      case 8: case 9: case 10: case 11: case 16: case 26:
         return state->overworld_screen >= 0x40 ? kHdTileGroup_Dark : kHdTileGroup_Light;
     }
   }
@@ -2532,6 +2548,7 @@ typedef struct HdRooms {
 
 static HdRooms g_rooms;
 static bool g_ground_shapes;
+static bool g_first_picture;  // of this scene, it must not show stock tiles
 static char g_sprite_shapes_path[kHdTileMaxPathLen + 64];
 
 void HdTile_ResetFrameComposite(void) {
@@ -2577,6 +2594,7 @@ typedef struct HdTileGl {
   GLint u_tile_size;
   GLint u_cell_stride;
   GLint u_brightness;
+  GLint u_fade_add, u_fade_lo, u_fade_hi;
   GLint u_flip_y;
   GLint u_harmonize;
   GLint u_contact_shadow;
@@ -2595,6 +2613,7 @@ static HdTileGl g_tile_gl;
 
 static void StepGroups(HdTileGroup wanted);
 static void StepRooms(void);
+static void WaitForGraphics(HdTileGroup wanted);
 
 static void EnsureProvBuffer(int w, int h) {
   if (w <= 0 || h <= 0) return;
@@ -2630,7 +2649,16 @@ bool HdTile_IsEnabled(void) {
 // their colours. Shapes follow the video memory and the palette by themselves.
 // The inventory, with the place it was opened in behind it, and the dungeon map.
 static bool TextLayerHasShapes(void) {
+  // Title, file selection and story, and the lettering over every scene of the ending.
+  if (g_frame.main_mod == 26) return true;
+  if (g_active_scene == kHdScene_Other) return g_frame.main_mod <= 4 || g_frame.main_mod == 20;
   return g_frame.main_mod == 14 && (g_frame.sub_mod == 1 || g_frame.sub_mod == 3);
+}
+
+// The floor number next to the status display when Link changes the floor. It is
+// the only lettering in a room that neither the display nor the dialogue draws.
+static bool IsFloorNumber(int tile) {
+  return g_frame.is_indoors && ((tile >= 0x108 && tile <= 0x10f) || (tile >= 0x118 && tile <= 0x120));
 }
 
 // The dungeon map draws its rooms and digits with background tiles 0x300-0x37f.
@@ -2641,11 +2669,19 @@ static bool MapTilesFrom(uint16_t tile_adr) {
   return g_active_scene == kHdScene_DungeonMap && tile_adr <= 0x8000 - (kMapTile + kMapTiles) * 16;
 }
 
+// The pictures of the story use text tiles 0x180-0x1ff, its text is drawn by hd_dialogue_font.c.
+enum { kStoryTile = 0x180, kStoryTiles = 128 };
+
+static bool IsStory(void) {
+  return g_active_scene == kHdScene_Other && g_frame.main_mod == 20;
+}
+
 static bool SceneShowsShapes(void) {
   const int screen = g_frame.overworld_screen & 0x3f;
   switch (g_active_scene) {
     case kHdScene_IndoorLinksHouse:
     case kHdScene_DungeonMap:
+    case kHdScene_Other:
     case kHdScene_Dungeon: return true;
     case kHdScene_OverworldLightWorld:
     case kHdScene_OverworldDarkWorld: return screen == 0x03 || screen == 0x05 || screen == 0x07;
@@ -2656,6 +2692,8 @@ static bool SceneShowsShapes(void) {
 static bool SceneUsesShapes(void) {
   return SceneShowsShapes() || (g_active_scene != kHdScene_None && TextLayerHasShapes());
 }
+
+static HdTilePaletteEffect g_effect = {.hi = {1, 1, 1}};
 
 void HdTile_SyncFrame(const HdTileFrameState *state) {
   if (!state) return;
@@ -2677,9 +2715,11 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
 
   // Change groups only here: the picture and its atlas belong together.
   HdTileGroup current = g_switch.target != kHdTileGroup_None ? g_switch.target : g_switch.resident;
-  StepGroups(g_tile_enabled ? HdTile_WantedGroup(&g_frame, g_active_scene, current)
-                            : kHdTileGroup_None);
+  const HdTileGroup wanted = g_tile_enabled ? HdTile_WantedGroup(&g_frame, g_active_scene, current)
+                                            : kHdTileGroup_None;
+  StepGroups(wanted);
   StepRooms();
+  WaitForGraphics(wanted);
 
 #ifndef HD_TILE_NO_GL
   bool gl_ok = g_tile_gl.ready;
@@ -2706,8 +2746,94 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   g_math_dirty = false;
 }
 
+// Follows PaletteFilter_BlindingWhite and PaletteFilter_Whirlpool*. The live
+// palette has to agree, because the counters keep old values between effects.
+void HdTile_GetPaletteEffect(const HdTileFrameState *state, const uint16_t *cgram,
+                             HdTilePaletteEffect *out) {
+  *out = (HdTilePaletteEffect){.hi = {1, 1, 1}};
+  const float n = state->fade_count / 31.0f;
+  if ((state->main_mod == 9 && (state->sub_mod == 35 || state->sub_mod == 44)) ||
+      state->main_mod == 21) {
+    int darkest = 31;
+    for (int i = 0x20; i < kHdRoomPaletteColors; i++) {
+      if (!(i & 15)) continue;
+      for (int c = 0; c < 3; c++) {
+        int v = (cgram[i] >> (5 * c)) & 31;
+        if (v < darkest) darkest = v;
+      }
+    }
+    const bool rising = state->fade_dir == 2;
+    if (state->fade_dir != 0 && !rising) return;
+    int step = rising ? state->fade_count : 62 - state->fade_count;
+    if (step <= 0 || step > 31 || darkest + 2 < step) return;
+    // On the way back the darkest colour is the exact step of this picture.
+    if (!rising && darkest <= step + 2) step = darkest;
+    for (int c = 0; c < 3; c++) (rising ? out->add : out->lo)[c] = step / 31.0f;
+    out->active = true;
+  } else if (state->main_mod == 9 && (state->sub_mod == 46 || state->sub_mod == 45) &&
+             state->fade_step >= 1 && state->fade_step <= 11 && state->fade_count <= 31) {
+    switch (state->fade_step) {
+      case 1: out->add[2] = n; break;
+      case 2: out->add[0] = out->add[1] = -n; out->lo[2] = 1; break;
+      case 10: out->hi[0] = out->hi[1] = n; out->lo[2] = 1; break;
+      case 11: out->lo[2] = 1 - n; break;
+      default: out->hi[0] = out->hi[1] = 0; out->lo[2] = 1; break;
+    }
+    out->active = true;
+  }
+}
+
+static uint8_t ApplyPaletteEffect(const HdTilePaletteEffect *e, int c, uint8_t v) {
+  float x = v / 255.0f + e->add[c];
+  if (x < e->lo[c]) x = e->lo[c];
+  if (x > e->hi[c]) x = e->hi[c];
+  return (uint8_t)(ClampF(x, 0, 1) * 255 + 0.5f);
+}
+
+// The drawn cliffs of the light Death Mountain are brighter than the game's. The
+// animated edges between cliff and clouds come from the library and take the
+// average colours of the drawn ones. Row 3 holds the cliffs above the chasm.
+void HdTile_MatchMountainColours(int overworld_screen, const HdTilePaletteEffect *effect,
+                                 const uint16_t *cgram, uint8_t *rgba) {
+  static const struct { bool chasm; uint16_t game; uint8_t drawn[3]; } kColours[] = {
+    {false, 0x0c87, {89, 67, 39}},
+    {false, 0x10ca, {117, 87, 46}},
+    {false, 0x112d, {155, 121, 67}},
+    {false, 0x1d90, {197, 167, 107}},
+    {false, 0x158d, {109, 146, 67}},
+    {false, 0x19cf, {138, 179, 85}},
+    {false, 0x0c63, {57, 50, 31}},
+    {true, 0x0c87, {66, 42, 29}},
+    {true, 0x10ca, {97, 60, 38}},
+    {true, 0x112d, {130, 95, 53}},
+    {true, 0x1d90, {179, 144, 88}},
+  };
+  if (overworld_screen != 0x03 && overworld_screen != 0x05 && overworld_screen != 0x07) return;
+  for (int i = 0; i < kHdRoomPaletteColors; i++)
+    for (size_t k = 0; k < sizeof(kColours) / sizeof(kColours[0]); k++)
+      if ((i >> 4 == 3) == kColours[k].chasm) {
+        bool same = true;
+        uint8_t drawn[3];
+        for (int c = 0; c < 3; c++) {
+          uint8_t game = Expand5To8((kColours[k].game >> (5 * c)) & 31);
+          uint8_t live = Expand5To8((cgram[i] >> (5 * c)) & 31);
+          drawn[c] = kColours[k].drawn[c];
+          if (effect->active) {  // the live palette may be a step behind
+            game = ApplyPaletteEffect(effect, c, game);
+            drawn[c] = ApplyPaletteEffect(effect, c, drawn[c]);
+          }
+          same &= abs(game - live) <= (effect->active ? 12 : 0);
+        }
+        if (same) {
+          memcpy(rgba + i * 4, drawn, 3);
+          break;
+        }
+      }
+}
+
 void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_adr,
                          const uint16_t *cgram) {
+  if (cgram) HdTile_GetPaletteEffect(&g_frame, cgram, &g_effect);
   if (!vram || !cgram || tile_adr > 0x8000 - kHdShapeTiles * 16) return;
   HdRooms *r = &g_rooms;
   const uint16_t *lo = vram + tile_adr, *hi = lo + kHdShapeTiles / 2 * 16;
@@ -2719,13 +2845,19 @@ void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_
   }
   // The text layer has 2 bits per pixel. The upper two are empty for the library.
   static uint16_t text[kHdShapeTextTiles * 16];
-  const bool has_text = TextLayerHasShapes() && text_adr <= 0x8000 - kHdShapeTextTiles * 8;
+  const bool has_text = (TextLayerHasShapes() || g_frame.is_indoors) &&
+                        text_adr <= 0x8000 - kHdShapeTextTiles * 8;
   if (has_text)
     for (int i = 0; i < kHdShapeTextTiles; i++) memcpy(text + i * 16, vram + text_adr + i * 8, 16);
+  if (has_text && IsStory() && text_adr <= 0x8000 - (kStoryTile + kStoryTiles) * 8)
+    for (int i = 0; i < kStoryTiles; i++)
+      memcpy(text + i * 16, vram + text_adr + (kStoryTile + i) * 8, 16);
   if (has_text && MapTilesFrom(tile_adr)) memcpy(text, vram + tile_adr + kMapTile * 16, kMapTiles * 32);
-  HdShapeStore_Sync(r->store, lo, hi, has_text ? text : NULL, false);
+  HdShapeStore_Sync(r->store, lo, hi, has_text ? text : NULL, g_first_picture);
   uint8_t palette[sizeof(r->palette)];
   HdRoom_PaletteRgba(cgram, palette);
+  if (g_active_scene == kHdScene_OverworldLightWorld)
+    HdTile_MatchMountainColours(g_frame.overworld_screen, &g_effect, cgram, palette);
   uint8_t *out = palette + kHdRoomPaletteColors * 4;
   memset(out, 0, kHdTextPalettes * 16 * 4);
   for (int i = 0; i < kHdTextPalettes; i++) memcpy(out + i * 64, palette + i * 16, 16);
@@ -2766,8 +2898,13 @@ static bool LookupRoomShape(uint16_t tile_word, HdTileMatch *out_match) {
 }
 
 bool HdTile_LookupTextCell(uint16_t tile_word, HdTileMatch *out_match) {
-  const int tile = tile_word & 0x3ff;
-  if (!g_tile_active || !TextLayerHasShapes() || tile >= kHdShapeTextTiles) return false;
+  int tile = tile_word & 0x3ff;
+  if (!g_tile_active || !(TextLayerHasShapes() || IsFloorNumber(tile))) return false;
+  if (IsStory()) {
+    if (tile < kStoryTile || tile >= kStoryTile + kStoryTiles) return false;
+    tile -= kStoryTile;
+  }
+  if (tile >= kHdShapeTextTiles) return false;
   if (g_active_scene == kHdScene_DungeonMap && tile < kMapTiles) return false;
   return LookupShape(tile_word, kHdShapeTiles + tile, 8 + ((tile_word >> 10) & 7), out_match);
 }
@@ -3070,6 +3207,9 @@ static const char kTileFsEs[] =
     "uniform int uTileSize;\n"
     "uniform int uCellStride;\n"
     "uniform float uBrightness;\n"
+    "uniform vec3 uFadeAdd;\n"
+    "uniform vec3 uFadeLo;\n"
+    "uniform vec3 uFadeHi;\n"
     "uniform float uHarmonize;\n"
     "uniform float uContactShadow;\n"
     "uniform float uMaterialRelief;\n"
@@ -3348,7 +3488,8 @@ static const char kTileFsEs[] =
     "    rgb += vec3(0.15, 0.08, 0.01) * flick * flameMask;\n"
     "  }\n"
     "\n"
-    "  // 7) SNES color math.\n"
+    "  // 7) Palette effect of the game, then SNES color math.\n"
+    "  rgb = min(max(clamp(rgb, 0.0, 1.0) + uFadeAdd, uFadeLo), uFadeHi);\n"
     "  if (uHasMathTex != 0 && (flags & 8) != 0) rgb = applyMath(rgb, p, sub);\n"
     "\n"
     "  rgb = clamp(rgb, 0.0, 1.0) * uBrightness;\n"
@@ -3364,6 +3505,7 @@ static const char kTileFsEs[] =
 // ---------------------------------------------------------------------------
 
 enum { kHdTileUploadBytes = 2 * 1024 * 1024 };  // per frame
+static int g_max_wait_ms = 1500;  // for the first picture of a scene
 
 // The decoder thread owns `atlas` and `meta` until `state` is set.
 typedef struct HdTileDecoder {
@@ -3386,13 +3528,9 @@ static const HdTileAtlasOps *g_atlas_ops;
 static int g_gl_max;
 
 static double NowMs(void) {
-#ifndef HD_TILE_NO_GL
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return (double)ts.tv_sec * 1e3 + (double)ts.tv_nsec / 1e6;
-#else
-  return 0;
-#endif
 }
 
 static uint8_t *LoadCompanionTile(const HdTileDecoder *d, int target, int source) {
@@ -3648,6 +3786,35 @@ static void StepRooms(void) {
   if (HdShapeStore_Failed(r->store)) FreeRooms();
 }
 
+// The first picture of the app and of the other world waits for its graphics,
+// instead of showing the stock ones first. Later frames never wait.
+static void WaitForGraphics(HdTileGroup wanted) {
+  static HdTileSceneGroup waited = kHdScene_None;
+  g_first_picture = false;
+  if (!g_tile_enabled || !g_atlas_ops || g_active_scene == kHdScene_None || g_active_scene == waited) return;
+  if (g_force_blank || g_brightness <= 0.001f) return;
+  const bool atlas = g_active_scene == kHdScene_OverworldLightWorld ||
+                     g_active_scene == kHdScene_OverworldDarkWorld ||
+                     g_active_scene == kHdScene_IndoorLinksHouse;
+  const double start = NowMs();
+  while (NowMs() - start < g_max_wait_ms) {
+    const bool atlas_ready = !atlas || g_switch.resident == wanted || wanted == kHdTileGroup_None ||
+                             (g_switch.failed & (1u << wanted));
+    if (atlas_ready && (!g_rooms.store || g_rooms.ready)) break;
+    const struct timespec pause = {0, 1000000};
+    if (g_switch.stage == kHdSwitch_Decode || atlas_ready) nanosleep(&pause, NULL);
+    StepGroups(wanted);
+    StepRooms();
+  }
+  waited = g_active_scene;
+  g_first_picture = true;
+  if (NowMs() - start > 1.0) HD_TILE_LOGI("HD graphics: waited %.0f ms", NowMs() - start);
+}
+
+void HdTile_SetMaxWait(int ms) {
+  g_max_wait_ms = ms;
+}
+
 bool HdTile_GroupsInit(const char *root, int gl_max_texture_size,
                        HdTileImageLoader loader, const HdTileAtlasOps *ops) {
   HdTile_GroupsDestroy();
@@ -3828,6 +3995,9 @@ void HdTile_GlInit(bool opengl_es) {
   g_tile_gl.u_tile_size = glGetUniformLocation(g_tile_gl.prog, "uTileSize");
   g_tile_gl.u_cell_stride = glGetUniformLocation(g_tile_gl.prog, "uCellStride");
   g_tile_gl.u_brightness = glGetUniformLocation(g_tile_gl.prog, "uBrightness");
+  g_tile_gl.u_fade_add = glGetUniformLocation(g_tile_gl.prog, "uFadeAdd");
+  g_tile_gl.u_fade_lo = glGetUniformLocation(g_tile_gl.prog, "uFadeLo");
+  g_tile_gl.u_fade_hi = glGetUniformLocation(g_tile_gl.prog, "uFadeHi");
   g_tile_gl.u_flip_y = glGetUniformLocation(g_tile_gl.prog, "uFlipY");
   g_tile_gl.u_harmonize = glGetUniformLocation(g_tile_gl.prog, "uHarmonize");
   g_tile_gl.u_contact_shadow = glGetUniformLocation(g_tile_gl.prog, "uContactShadow");
@@ -4010,6 +4180,9 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   glUniform1i(g_tile_gl.u_tile_size, kHdTileSize);
   glUniform1i(g_tile_gl.u_cell_stride, kHdTileAtlasStride);
   glUniform1f(g_tile_gl.u_brightness, g_brightness);
+  glUniform3fv(g_tile_gl.u_fade_add, 1, g_effect.add);
+  glUniform3fv(g_tile_gl.u_fade_lo, 1, g_effect.lo);
+  glUniform3fv(g_tile_gl.u_fade_hi, 1, g_effect.hi);
   glUniform1f(g_tile_gl.u_flip_y, post_xbr_mode ? 1.0f : 0.0f);
   glUniform1f(g_tile_gl.u_harmonize, lp.harmonize_strength);
   glUniform1f(g_tile_gl.u_contact_shadow, lp.contact_shadow);

@@ -313,7 +313,7 @@ def check_shape(packed: bytes, raised: bool, hard_edges: bool) -> str | None:
     """A tile is 4 planes: A | B << 4, mix, shade, coverage. Covered texels use palette indices 1..15.
 
     raised: some key adds 8 to the indices. hard_edges: whether a texel of a room is visible is decided
-    per SNES pixel, so its 4x4 blocks are covered completely or not at all.
+    without blending, so its coverage is all or nothing.
     """
     inflate = zlib.decompressobj(-15)
     try:
@@ -331,10 +331,6 @@ def check_shape(packed: bytes, raised: bool, hard_edges: bool) -> str | None:
     if hard_edges:
         if coverage.count(0) + coverage.count(255) != 1024:
             return "coverage must be 0 or 255"
-        for y in range(0, 32, 4):
-            row = coverage[y * 32:y * 32 + 32]
-            if coverage[y * 32:y * 32 + 128] != row * 4 or any(row[x::4] != row[::4] for x in (1, 2, 3)):
-                return "coverage is not uniform in 4x4 blocks"
     return None
 
 

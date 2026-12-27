@@ -82,7 +82,7 @@ Verwende beim Wechsel denselben Prompt aus [Start und Fortschritt](#start-und-fo
 
 Räume (Modul 7) und alle Figuren brauchen keine Einträge je Kachel. `tiles/rooms/shapes.bin` und `sprites/shapes.bin` enthalten jede 8x8-Kachel des Spiels einmal als 32x32 Palettenindizes; im Manifest stehen sie unter `room_shapes` und `sprite_shapes` (jeweils nur `file`).
 
-- Texel: R = Farbe A + 16 * Farbe B (je 1..15), G = Mischung, B = Helligkeit (128 = unverändert), A = Deckung. Räume: Deckung nur 0 oder 255, immer in ganzen 4x4-Blöcken. Figuren: weiche Deckung.
+- Texel: R = Farbe A + 16 * Farbe B (je 1..15), G = Mischung, B = Helligkeit (128 = unverändert), A = Deckung. Räume: Deckung nur 0 oder 255. Eine glatte Kontur darf die Ecke eines sichtbaren Pixels aussparen (darunter liegt das Spielbild); durchsichtige Pixel bleiben leer. Figuren: weiche Deckung.
 - Schlüssel: FNV-1a-64 über die 64 Farbindizes. Räume nehmen die kleinste der vier Spiegelungen, Figuren die Kachel, wie sie im VRAM steht.
 - Packen: `python3 scripts/hd_pack_shapes.py --out sprites/shapes.bin basis/hd.bin link/hd.bin`. Spätere Dateien ersetzen Kacheln früherer. Gleiche Kacheln und Kacheln, deren Indizes alle um 8 höher liegen, werden einmal gespeichert. Aufbau der Datei: `hd_shape_store.h`.
 - Erkannt wird der Inhalt im VRAM, gefärbt mit der aktuellen Palette. Animationen, Türen, Schalter und andere Paletten funktionieren daher von selbst.

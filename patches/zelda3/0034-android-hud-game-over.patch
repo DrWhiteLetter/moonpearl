@@ -1,0 +1,60 @@
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -223,7 +223,9 @@
+     hs.inidisp = INIDISP_copy;
+     bool top_dialogue = (messaging_module != 0) &&
+                         (((text_msgbox_topleft - 0x6000) & 0x3ff) < 8 * 32);
+-    hs.hud_shown = (HudIsShown() && !top_dialogue) ? 1 : 0;
++    // The game over scene and the fade after saving keep the status display.
++    bool hud_kept = main_module_index == 18 || main_module_index == 23;
++    hs.hud_shown = ((HudIsShown() || hud_kept) && !top_dialogue) ? 1 : 0;
+     hs.hud_shift = g_zenv.ppu->hudShift;
+     hs.snes_w = snes_w;
+     hs.snes_h = snes_h;
+@@ -277,6 +279,9 @@
+     ts.dark_room = hdr_dungeon_dark_with_lantern ? 1 : 0;
+     ts.lit_torches = dung_num_lit_torches;
+     ts.anim_frame = frame_counter;
++    ts.fade_step = subsubmodule_index;
++    ts.fade_dir = BYTE(darkening_or_lightening_screen);
++    ts.fade_count = palette_filter_countdown;
+     {
+       int16 lx = (int16)(link_x_coord - BG2HOFS_copy2) + 8 + g_zenv.ppu->extraLeftRight;
+       int16 ly = (int16)(link_y_coord - BG2VOFS_copy2) + 12;
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -32,6 +32,8 @@
+ #define IS_SCREEN_WINDOWED(ppu, sub, layer) (ppu->screenWindowed[sub] & (1 << layer))
+ #define IS_MOSAIC_ENABLED(ppu, layer) ((ppu->mosaicEnabled & (1 << layer)))
+ #define GET_WINDOW_FLAGS(ppu, layer) (ppu->windowsel >> (layer * 4))
++// A layer can be marked as windowed while none of its two windows is switched on.
++#define HAS_ACTIVE_WINDOW(ppu, sub, layer) (IS_SCREEN_WINDOWED(ppu, sub, layer) && (GET_WINDOW_FLAGS(ppu, layer) & 0xa))
+ enum {
+   kWindow1Inversed = 1,
+   kWindow1Enabled = 2,
+@@ -524,14 +526,14 @@
+   // Widescreen HUD: the left part shifted out left, the right part out right; the gap between
+   // them stays empty.
+   int span_lo[2], span_hi[2], span_shift[2], nspans = 0;
+-  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) && PpuIsHudLine(ppu, line)) {
++  if (layer == 2 && !HAS_ACTIVE_WINDOW(ppu, sub, layer) && PpuIsHudLine(ppu, line)) {
+     int d = ppu->hudShift;
+     span_lo[0] = -d, span_hi[0] = kHudSplit - d, span_shift[0] = d;
+     span_lo[1] = kHudSplit + d, span_hi[1] = 256 + d, span_shift[1] = -d;
+     nspans = 2;
+   }
+ #ifdef __ANDROID__
+-  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) &&
++  if (layer == 2 && !HAS_ACTIVE_WINDOW(ppu, sub, layer) &&
+       bglayer->hScroll == 0 && bglayer->vScroll == 0) {
+     bool sup_l = false, sup_r = false;
+     if (HdHud_ShouldSuppressGameplayLine((int)line, &sup_l, &sup_r)) {
+@@ -548,7 +550,7 @@
+   }
+ #endif
+ #ifdef __ANDROID__
+-  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) && nspans == 0 && bglayer->hScroll == 0) {
++  if (layer == 2 && !HAS_ACTIVE_WINDOW(ppu, sub, layer) && nspans == 0 && bglayer->hScroll == 0) {
+     int sx0, sy0, sx1, sy1;
+     if (HdDialogue_ShouldSuppressSnesBox(&sx0, &sy0, &sx1, &sy1) &&
+         (int)line >= sy0 && (int)line < sy1) {

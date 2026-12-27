@@ -88,7 +88,7 @@ static void TestViewportProjectionAndScissor(void) {
 static void TestSuppressionLifecycleAndFallback(void) {
   int x0, y0, x1, y1;
   HdDialogue_OnFinish();
-  HdDialogue_SyncFrame(14, 2, 1, 0x0f, 396, 224);
+  HdDialogue_SyncFrame(14, 2, 1, 0x0f, 0, 396, 224);
   assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
 
   // Start a German dialogue at bottom position 0x6244 (tile x=4, y=18 -> px 32, 144)
@@ -110,13 +110,34 @@ static void TestSuppressionLifecycleAndFallback(void) {
   assert(HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
 
   // Force blank hides suppression
-  HdDialogue_SyncFrame(14, 2, 1, 0x80, 396, 224);
+  HdDialogue_SyncFrame(14, 2, 1, 0x80, 0, 396, 224);
   assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
-  HdDialogue_SyncFrame(14, 2, 1, 0x0f, 396, 224);
+  HdDialogue_SyncFrame(14, 2, 1, 0x0f, 0, 396, 224);
   assert(HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
+
+  // The story in the title sequence scrolls the text layer.
+  HdDialogue_SyncFrame(20, 5, 1, 0x0f, 20, 396, 224);
+  assert(HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1) && y0 == 124 && y1 == 188);
+  HdDialogue_SyncFrame(14, 2, 1, 0x0f, 0, 396, 224);
 
   // Item choice box falls back to stock SNES cleanly
   HdDialogue_OnChooseItem();
+  assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
+
+  // Leaving the story for the file selection drops the text.
+  HdDialogue_OnInit(0x6244, 0x3980, true);
+  HdDialogue_OnBorder(8);
+  assert(HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
+  HdDialogue_SyncFrame(1, 0, 1, 0x0f, 0, 396, 224);
+  assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
+
+  // Writing over a line replaces what was there, spaces included.
+  HdDialogue_OnInit(0x6244, 0x3980, true);
+  HdDialogue_OnGlyph(0, 0, 6, 1);
+  HdDialogue_OnGlyph(0, 6, 6, 2);
+  HdDialogue_OnGlyph(0, 0, 4, 89);
+  assert(HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
+  HdDialogue_OnGlyph(0, 4, 4, 89);
   assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
 
   // Finish resets cleanly

@@ -47,9 +47,9 @@ Zusammenführen und packen: `python3 build/hd-batches/figuren/werkzeug/zusammen.
 
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
-| Kapitel 7 im Emulator | Die Datei `saves/ref/Chapter 7` ist dort seit dem 15.12. abgeschnitten (196.608 Byte), auch preview.65 startet damit nicht | Kein Fehler dieser Charge. Datei bei Gelegenheit neu aufspielen |
+| Kapitel 7 im Emulator | Die Datei `saves/ref/Chapter 7` war seit dem 15.12. abgeschnitten | Behoben in `restgrafik`: Die App kopiert solche Dateien neu |
 | Mode 7, eigene Link-Grafik (ZSPR), Figuren auf dem Subscreen | Bleiben klassisch | Vom Spiel berechnet oder nicht in der Bibliothek |
 | Raumwechsel | Erledigt in `restgrafik.md` | Bei dunklem Bild wird alles auf einmal geladen |
 | Geteilte Kacheln | Rand passt nur bei der häufigsten Figur genau, zum Beispiel am rechten Skelettarm | In den Spielbildern nicht aufgefallen |
-| Gespiegelte Figuren | Licht kommt von rechts | Bleibt so |
+| Gespiegelte Figuren | Licht kam von rechts | Behoben in `restgrafik`: Licht von oben |
 | Nicht geprüft | Echtes Gerät, Bosskämpfe im Emulator, Zeichenzeit der Grafikkarte auf einem Handy | Bosse liefen nur im Vergleich am Rechner, soweit die Spielstände sie enthalten |

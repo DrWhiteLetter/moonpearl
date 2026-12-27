@@ -51,6 +51,6 @@
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
 | Wiese in 23, 30, 60, 63 | Nur als PNG-Vorschau geprüft. Wiesenkacheln außerhalb dieser Charge weichen dort noch leicht im Ton ab. | Im Spiel geprüft in `restgebiete-qa`, dort stehen die offenen Punkte. |
-| Gebiete 23 und 30 | Exporter kennt ihre Zusatzblätter (Themen 41 und 37) nicht. | Vor einer Charge `K_AUX_TILESETS` in `scripts/hd_export_assets.py` ergänzen. |
+| Gebiete 23 und 30 | Exporter kannte ihre Zusatzblätter (Themen 41 und 37) nicht. | In `restgrafik` ergänzt. |
 | Speichergrenze des Pakets | War mit 32 MiB fast erreicht, dazu höchstens 2.048 Einträge. | Auf 48 MiB und 3.072 Einträge angehoben, Belege unter `build/hd-limits/`. Es ist Platz für 1.266 weitere Kachelbilder. |
 | Echtes Gerät | Nicht getestet. | Offen, kein bekannter Fehler. |

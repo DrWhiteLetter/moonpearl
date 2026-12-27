@@ -318,6 +318,29 @@ static void TestSceneClassification(void) {
   fs.overworld_screen = 0x80;
   fs.main_tile_theme = 0x20;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_Other);
+  fs.main_mod = 11;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_Other);
+  fs.main_mod = 9;
+  fs.overworld_screen = 0x88;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_Other);
+
+  // Title, file selection, story, the Triforce and the names of the ending use the library.
+  static const uint8_t screens[] = {0, 1, 2, 3, 4, 20, 25};
+  for (int i = 0; i < 7; i++) {
+    fs.main_mod = screens[i];
+    assert(HdTile_ClassifyScene(&fs) == kHdScene_Other);
+  }
+  fs.main_mod = 26;
+  fs.sub_mod = 34;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_Other);
+  fs.sub_mod = 1;
+  fs.overworld_screen = 0x1b;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+  fs.is_indoors = 1;
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_Dungeon);
+  fs.sub_mod = 0;
+  fs.main_mod = 5;  // a saved game loads behind a dark screen
+  assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
 
   // Indoors Link's House (0x104) vs Dungeon (0x002).
   fs.main_mod = 7;
@@ -340,8 +363,9 @@ static void TestSceneClassification(void) {
   assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
   fs.sub_mod = 2;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
-  // The circle at a door keeps the place, too.
-  for (int mod = 15; mod <= 16; mod++) {
+  // The circle at a door, a victory and the end of the game keep the place, too.
+  for (int mod = 15; mod <= 24; mod++) {
+    if (mod == 20) continue;
     fs.main_mod = (uint8_t)mod;
     fs.is_indoors = 0;
     assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
@@ -1527,6 +1551,42 @@ static HdTileGroup Wanted(int mod, int indoors, int screen, HdTileGroup current)
   return HdTile_WantedGroup(&fs, HdTile_ClassifyScene(&fs), current);
 }
 
+static void TestMountainColours(void) {
+  uint16_t cgram[256] = {0};
+  uint8_t rgba[128 * 4] = {0};
+  cgram[2 * 16 + 3] = cgram[3 * 16 + 11] = 0x10ca;
+  HdTilePaletteEffect e = {.hi = {1, 1, 1}};
+  HdTile_MatchMountainColours(0x04, &e, cgram, rgba);
+  assert(rgba[(2 * 16 + 3) * 4] == 0);
+  HdTile_MatchMountainColours(0x05, &e, cgram, rgba);
+  assert(rgba[(2 * 16 + 3) * 4] == 117 && rgba[(3 * 16 + 11) * 4] == 97 && rgba[4] == 0);
+}
+
+static void TestPaletteEffect(void) {
+  uint16_t cgram[256];
+  HdTilePaletteEffect e;
+  HdTileFrameState s = {.main_mod = 9, .sub_mod = 35, .fade_dir = 2, .fade_count = 10};
+  for (int i = 0; i < 256; i++) cgram[i] = 0x7fff;
+  HdTile_GetPaletteEffect(&s, cgram, &e);
+  assert(e.active && e.add[1] > 0.32f && e.add[1] < 0.33f && e.lo[0] == 0 && e.hi[2] == 1);
+  s.fade_dir = 0, s.fade_count = 31;
+  HdTile_GetPaletteEffect(&s, cgram, &e);
+  assert(e.active && e.lo[0] == 1 && e.add[0] == 0);
+  s.fade_count = 62;
+  HdTile_GetPaletteEffect(&s, cgram, &e);
+  assert(!e.active && e.lo[0] == 0);
+  // Counters left over from an earlier effect: the palette is still normal.
+  s.fade_count = 31, cgram[0x23] = 0;
+  HdTile_GetPaletteEffect(&s, cgram, &e);
+  assert(!e.active);
+  s.sub_mod = 0;
+  HdTile_GetPaletteEffect(&s, cgram, &e);
+  assert(!e.active);
+  s.sub_mod = 46, s.fade_step = 5, s.fade_count = 0;
+  HdTile_GetPaletteEffect(&s, cgram, &e);
+  assert(e.active && e.hi[0] == 0 && e.lo[2] == 1);
+}
+
 static void TestWantedGroup(void) {
   const HdTileGroup L = kHdTileGroup_Light, D = kHdTileGroup_Dark, N = kHdTileGroup_None;
   for (int cur = N; cur <= D; cur++) {
@@ -1542,6 +1602,8 @@ static void TestWantedGroup(void) {
     assert(Wanted(0, 0, 0, cur) == keep);
     assert(Wanted(14, 0, 0x58, cur) == keep);
     assert(Wanted(9, 0, 0x80, cur) == keep);
+    assert(Wanted(9, 0, 0x88, cur) == keep);
+    assert(Wanted(26, 0, 0x5b, cur) == D);
     assert(Wanted(7, 1, 0x58, cur) == keep);
     assert(Wanted(7, 1, 0x2c, cur) == keep);
   }
@@ -1736,6 +1798,7 @@ static void TestGroupLoading(void) {
   assert(HdTile_LookupByMap8Block(&regs[1], kHdScene_OverworldDarkWorld, grass[0], grass[1], grass[2], grass[3], &m));
   PutBlock(grass);
 
+  HdTile_SetMaxWait(0);
   // Loading a game in the dark world interrupts the light tiles of the title.
   atomic_store(&g_gate_closed, true);
   assert(HdTile_GroupsInit(PACK, 4096, FakeImage, &kFakeOps));
@@ -1755,6 +1818,11 @@ static void TestGroupLoading(void) {
   atomic_store(&g_gate_closed, false);
   RunUntil(regs, 9, 0x18, 0, kHdTileGroup_Light);
   assert(Frame(regs, 9, 0x18, 0) && g_gpu.allocs == 2);
+
+  // With a wait the first picture of the other world is complete.
+  HdTile_SetMaxWait(60000);
+  assert(Frame(regs, 9, 0x58, 0) && Frame(regs, 9, 0x18, 0));
+  HdTile_SetMaxWait(0);
 
   // A cave of the dark world keeps the dark tiles for the way out.
   RunUntil(regs, 9, 0x58, 0, kHdTileGroup_Dark);
@@ -2032,6 +2100,7 @@ static void TestRoomShapesInRooms(void) {
   for (int i = 8; i < 16; i++) two_bits = two_bits && !planes[i];
   assert(two_bits);
   memcpy(vram + 0x7000 + 9 * 8, planes, 16);
+  memcpy(vram + 0x7000 + 0x119 * 8, planes, 16);  // the floor number, shown in the room itself
   memcpy(vram + 0x7000 + 0x150 * 8, planes, 16);  // the letters are behind the first 256 tiles
   PackTile(b, vram + adr + 0x305 * 16);           // the dungeon map uses these on the background
   for (int sub = 1; sub <= 3; sub++) {
@@ -2045,8 +2114,13 @@ static void TestRoomShapesInRooms(void) {
     assert(HdTile_LookupTextCell(0x150 | 5 << 10 | 0x4000, &m) == (sub != 2));  // 2 is the dialogue
     if (sub != 2) assert(CELL_IS(shape_b) && m.slot >> 12 == 13 && (m.flags & kHdTileFlag_Shape));
     assert(!HdTile_LookupTextCell(300, &m));
+    assert(HdTile_LookupTextCell(0x119, &m) && CELL_IS(shape_b));
     assert(HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 1, &m));
   }
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
+  assert(HdTile_LookupTextCell(0xa119, &m) && CELL_IS(shape_b));
+  assert(!HdTile_LookupTextCell(9, &m) && !HdTile_LookupTextCell(0x150, &m));
   // A room that loads behind a dark screen has all its cells before it shows up.
   PackTile(b, vram + adr + 77 * 16);
   HdTileFrameState dark = {.main_mod = 6, .is_indoors = 1, .inidisp = 0x80, .snes_w = 256, .snes_h = 224};
@@ -2173,6 +2247,8 @@ int main(void) {
   TestPackLimits();
   TestGroupSplit();
   TestWantedGroup();
+  TestMountainColours();
+  TestPaletteEffect();
   TestSwitchSteps();
   TestGroupLoading();
   TestRoomShapeKeys();

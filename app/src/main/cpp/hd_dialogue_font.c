@@ -50,6 +50,8 @@ typedef struct HdDialogueState {
   int scroll_y;
   float brightness;
   bool force_blank;
+  int bg3_vofs;     // the box moves up by this
+  bool box_hidden;  // the PPU left the original box out of this frame
   int snes_w;
   int snes_h;
   HdDialogueLine lines[kHdDialogueMaxLines];
@@ -229,6 +231,14 @@ void HdDialogue_OnGlyph(int line_idx, int x_px, int width_px, int glyph_idx) {
     return;
   if (line_idx < 0 || line_idx >= kHdDialogueMaxLines)
     return;
+  // Some messages write over a line without clearing it, with spaces at its end.
+  HdDialogueLine *line = &g_state.lines[line_idx];
+  int kept = 0;
+  for (int i = 0; i < line->count; i++) {
+    const HdGlyphInstance *old = &line->glyphs[i];
+    if (old->x_px + old->width_px <= x_px || old->x_px >= x_px + width_px) line->glyphs[kept++] = *old;
+  }
+  line->count = kept;
   int cell = HdDialogue_MapGlyphCell(glyph_idx, g_state.is_eu);
   if (cell < 0) {
     g_state.has_unmapped_glyph = true;
@@ -237,7 +247,6 @@ void HdDialogue_OnGlyph(int line_idx, int x_px, int width_px, int glyph_idx) {
   // Space (89) still advances layout on SNES; skip emitting empty quad.
   if (glyph_idx == 89)
     return;
-  HdDialogueLine *line = &g_state.lines[line_idx];
   if (line->count >= kHdDialogueMaxGlyphsPerLine)
     return;
   HdGlyphInstance *inst = &line->glyphs[line->count++];
@@ -277,8 +286,10 @@ void HdDialogue_OnStateJump(void) {
 }
 
 void HdDialogue_SyncFrame(uint8_t main_mod, uint8_t sub_mod,
-                          uint8_t msg_mod, uint8_t inidisp,
+                          uint8_t msg_mod, uint8_t inidisp, int bg3_vofs,
                           int snes_w, int snes_h) {
+  g_state.bg3_vofs = bg3_vofs;
+  g_state.box_hidden = false;
   g_state.snes_w = snes_w > 0 ? snes_w : 256;
   g_state.snes_h = snes_h > 0 ? snes_h : 224;
   g_state.force_blank = (inidisp & 0x80) != 0;
@@ -286,7 +297,8 @@ void HdDialogue_SyncFrame(uint8_t main_mod, uint8_t sub_mod,
 
   // Game Over post-death save options keep text visible while main_module==18, sub_module==9.
   bool game_over_options = (main_mod == 18 && sub_mod == 9);
-  if (msg_mod == 0 && !game_over_options) {
+  // The title, the file selection (0-4) and the ending (26) have no text box, but msg_mod may stay set.
+  if ((msg_mod == 0 && !game_over_options) || main_mod <= 4 || main_mod == 26) {
     if (g_state.active)
       HdDialogue_OnFinish();
   }
@@ -314,16 +326,17 @@ bool HdDialogue_ShouldSuppressSnesBox(int *out_x0, int *out_y0,
                                       int *out_x1, int *out_y1) {
   if (!IsHdDialogueDrawable())
     return false;
+  g_state.box_hidden = true;
   if (g_state.has_border) {
     *out_x0 = g_state.box_tile_x * 8;
-    *out_y0 = g_state.box_tile_y * 8;
+    *out_y0 = g_state.box_tile_y * 8 - g_state.bg3_vofs;
     *out_x1 = (g_state.box_tile_x + 24) * 8;
-    *out_y1 = (g_state.box_tile_y + 8) * 8;
+    *out_y1 = (g_state.box_tile_y + 8) * 8 - g_state.bg3_vofs;
   } else {
     *out_x0 = (g_state.box_tile_x + 1) * 8;
-    *out_y0 = (g_state.box_tile_y + 1) * 8;
+    *out_y0 = (g_state.box_tile_y + 1) * 8 - g_state.bg3_vofs;
     *out_x1 = (g_state.box_tile_x + 22) * 8;
-    *out_y1 = (g_state.box_tile_y + 7) * 8;
+    *out_y1 = (g_state.box_tile_y + 7) * 8 - g_state.bg3_vofs;
   }
   return true;
 }
@@ -558,7 +571,8 @@ static void EmitGlyphQuad(float *dst, const HdDialogueRectF *ndc,
 
 void HdDialogue_GlRender(int drawable_w, int drawable_h,
                          int vp_x, int vp_y, int vp_w, int vp_h) {
-  if (!IsHdDialogueDrawable() || vp_w <= 0 || vp_h <= 0)
+  // Never on top of the original text: the PPU has to leave it out first.
+  if (!IsHdDialogueDrawable() || !g_state.box_hidden || vp_w <= 0 || vp_h <= 0)
     return;
 
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -575,9 +589,9 @@ void HdDialogue_GlRender(int drawable_w, int drawable_h,
   // 1. Draw crisp resolution-independent RPG dialogue frame if bordered.
   if (g_state.has_border && g_state.border_rows > 0) {
     float bx0 = (float)(g_state.box_tile_x * 8) - 1.5f;
-    float by0 = (float)(g_state.box_tile_y * 8) - 2.0f;
+    float by0 = (float)(g_state.box_tile_y * 8 - g_state.bg3_vofs) - 2.0f;
     float bx1 = (float)((g_state.box_tile_x + 24) * 8) + 1.5f;
-    float by1 = (float)((g_state.box_tile_y + g_state.border_rows) * 8) + 0.5f;
+    float by1 = (float)((g_state.box_tile_y + g_state.border_rows) * 8 - g_state.bg3_vofs) + 0.5f;
 
     // Expand quad slightly for outer drop shadow.
     float pad = 4.0f;
@@ -614,9 +628,9 @@ void HdDialogue_GlRender(int drawable_w, int drawable_h,
   int quad_count = 0;
 
   const float text_x0 = (float)((g_state.box_tile_x + 1) * 8) + 2.0f;
-  const float text_y0 = (float)((g_state.box_tile_y + 1) * 8) - 1.0f;
+  const float text_y0 = (float)((g_state.box_tile_y + 1) * 8 - g_state.bg3_vofs) - 1.0f;
   const float text_x1 = (float)((g_state.box_tile_x + 23) * 8);
-  const float text_y1 = (float)((g_state.box_tile_y + 7) * 8) - 1.0f;
+  const float text_y1 = (float)((g_state.box_tile_y + 7) * 8 - g_state.bg3_vofs) - 1.0f;
 
   const float atlas_w = (float)(kHdDialogueAtlasCols * kHdDialogueAtlasCellW);
   const float atlas_h = (float)(kHdDialogueAtlasRows * kHdDialogueAtlasCellH);

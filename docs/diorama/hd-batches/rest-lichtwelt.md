@@ -74,7 +74,7 @@ Die Baumkacheln 869–876, 879–882 und 886–889 haben im Original in 19 eine 
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
 | Krater in 37, Sandrechtecke | Sand von 485, 542, 1921, 1919, 199, 204, 599 und 2796 war dunkler als 198 | Behoben in rev-02. 489 und 383 enthalten keinen Sand und sind unverändert |
-| Rote und olivgrüne Bäume | Leichte Helligkeitsstufen in der Krone an Kachelgrenzen | Aus den grünen HD-Bäumen übernommen |
+| Rote und olivgrüne Bäume | Leichte Helligkeitsstufen in der Krone an Kachelgrenzen | Behoben in `restgrafik` mit `kronen.py` |
 | Gebiet 39 | Kronen halb rot, halb oliv | Behoben in rev-02, im Original sind dort alle Bäume olivgrün |
 | Gebiet 38, 1573–1598 | Steintor war noch klassisch | In `todesberg` gezeichnet |
 | `hd_tile_layer.h` | Kommentar zu `HdTile_DesertVariant` nannte nur die Wüste | Ergänzt |

@@ -48,7 +48,7 @@ void HdDialogue_OnChooseItem(void);
 void HdDialogue_OnFinish(void);
 void HdDialogue_OnStateJump(void);
 void HdDialogue_SyncFrame(uint8_t main_mod, uint8_t sub_mod,
-                          uint8_t msg_mod, uint8_t inidisp,
+                          uint8_t msg_mod, uint8_t inidisp, int bg3_vofs,
                           int snes_w, int snes_h);
 
 // Returns true when HD dialogue is active & ready so PPU can suppress the

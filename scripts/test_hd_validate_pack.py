@@ -103,7 +103,7 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertTrue(res.ok, f"Bundled pilot pack failed: {res.errors}")
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
-        self.assertEqual(res.terrain_tile_count, 4352)
+        self.assertEqual(res.terrain_tile_count, 4488)
         self.assertGreater(res.shape_keys["room_shapes"], 2000)
         self.assertGreater(res.shape_keys["sprite_shapes"], 5000)
         self.assertLessEqual(res.total_decoded_bytes, 48 * 1024 * 1024)
@@ -321,7 +321,7 @@ class TestHdValidatePack(unittest.TestCase):
             (root / "s/rooms.bin").write_bytes(packer.pack({3: soft}))
             self.assertTrue(any("0 or 255" in e for e in errors()))
             (root / "s/rooms.bin").write_bytes(packer.pack({3: b"\0" * 4 + full[4:]}))
-            self.assertTrue(any("4x4 blocks" in e for e in errors()))
+            self.assertEqual(errors(), [])  # a smooth outline may cut the corner of a pixel
             del manifest["room_shapes"]
 
             def library(keys: list[int], refs: list[int], tiles: list[bytes]) -> bytes:

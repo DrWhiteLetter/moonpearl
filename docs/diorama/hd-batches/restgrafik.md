@@ -1,6 +1,6 @@
 # HD-Kachelcharge Restgrafik
 
-- **Ziel und Umfang** – Schrift und Rahmen im Inventar, Dungeonkarte, Kreisblende, Triforce und gedrehter Kristall, dazu Raumwechsel und Licht gespiegelter Figuren
+- **Ziel und Umfang** – Schrift und Rahmen im Inventar, Dungeonkarte, Kreisblende, Triforce und gedrehter Kristall, dazu Raumwechsel und Licht gespiegelter Figuren. Zweiter Teil: Titel, Dateiauswahl, Vorgeschichte, Abspann, Sondergebiete, Sterbeszene, Spiegel, Strudel und alle Kacheln, die erst nach einem Ereignis erscheinen
 - **Revision** – Belege unter `build/hd-batches/restgrafik/`
 - **Status** – abgenommen
 - **Nächster Schritt** – keiner
@@ -31,12 +31,47 @@ Figuren neu bauen: `zusammen.py`, dann `licht.py`, beide in `build/hd-batches/fi
 
 Kapitel 7 stürzte zuerst ab: Der Spielstand im Emulator war seit dem 15.12. nur halb kopiert. Die App kopiert solche Dateien jetzt neu.
 
+## Zweiter Teil (preview.71, Code 395)
+
+| Teil | Änderung |
+|---|---|
+| Titel, Dateiauswahl, Vorgeschichte, Abspann, Sondergebiete, Triforce-Raum | Fehlende Formen aus `formen_front.py`, mit `mische.py` übernommen. Jetzt 5.212 Raum- und 13.417 Figurenformen. Menüschrift, Schild „MAP“ und Anhänger haben glatte Außenränder |
+| Textfeld | Folgt dem Bildlauf der Textebene und überschreibt Zeilen an Ort und Stelle. Patch 0033 |
+| App-Start mitten im Spiel | Das erste Bild wartet, bis die Grafiken geladen sind |
+| Statusanzeige | Bleibt in der Sterbeszene und bei „Sichern und beenden“ in HD und erscheint nicht mehr doppelt. Patch 0034 |
+| Stockwerksanzeige („2F“) | War klassisch, nutzt jetzt die Formen der Textebene |
+| Spiegel und Strudel | Das Aufblenden in Weiß und Blau wirkt auch auf HD-Kacheln (`HdTile_GetPaletteEffect`) |
+| Todesberg | Klippenränder aus der Formenbibliothek haben die Farben der gezeichneten Klippen, die Wolken sind reinweiß. Eigene Bilder für 596 und 924, 1648 neu, Sand in 540 angeglichen |
+| Ereigniskacheln | 136 neue Einträge aus `ereigniskacheln.py`, siehe unten |
+| Einzelne Kanten | `stufen.py`: Stamm 94/95, Schatten 1914, weiße Blume 225/226, Wurzeln 967/968. `blume.py`: violette Blume 54 der Dunkelwelt |
+| Rote und olivgrüne Bäume | `kronen.py` gleicht Kronen und Wurzeln an den Kachelgrenzen an, 16 rote und 16 olivgrüne Kacheln |
+| Exporter | `K_AUX_TILESETS` kennt jetzt die Themen 37 und 41 |
+
+### Ereigniskacheln
+
+Bisher waren nur Kacheln erfasst, die auf der unveränderten Karte liegen. Es fehlten der gesprengte Wetterhahn, sich öffnende Türen, Grabsteine, das abgelassene Wasser am Damm, die geöffneten Eingänge von Dunkelpalast, Skelettwald, Sumpf und Ganons Turm sowie Löcher unter Felsen, Büschen und Pflöcken.
+
+`ereignisdump.c` baut alle Gebiete mit gesetzten Ereignissen auf, `ereignis.py` vergleicht sie mit dem Paket. Dazu kommen die Nummern, die der Spielcode direkt setzt. `ereigniskacheln.py` übernimmt Viertel, die im selben Gebiet schon gezeichnet sind. Den Rest zeichnet es glatt nach dem Original, in den mittleren HD-Farben des Gebiets.
+
+Der Speicher ist damit fast ausgeschöpft: 50.289.168 von 50.331.648 Byte. Beide Gruppen belegen einen Atlas von 49 × 49 Plätzen. Weitere Kacheln passen nur noch, solange dieser reicht.
+
+### Prüfstand zweiter Teil
+
+| Prüfung | Status | Beleg und Befund |
+|---|---|---|
+| Paketvalidator | bestanden | 4.488 Geländeeinträge, 50.289.168 Byte |
+| 24 Validatortests, 7 Exportertests, fünf native Tests, Unit-Tests, App-Bau | bestanden | Endfassung |
+| Ereigniskacheln im Vergleich | bestanden | `ereignis-hell.png`, `ereignis-dunkel.png`: links Original, rechts HD. Die Blätter zeigen für 2328 und 2330 noch einen verworfenen Entwurf, im Paket liegen die bisherigen Bilder |
+| Ereigniskacheln im Spiel | bestanden | `spiel/wetterhahn.png`, `ganons-turm.png`, `schildkroetenfels.png`, `sumpf.png`, `palast-dunkel.png`, dazu Skelettwald und Damm. Türen, Grabsteine und Löcher nur im Vergleichsblatt |
+| Spiegel, Strudel, Sterbeszene, Sichern, Siegespose, Sturz zu Ganon | bestanden | `spiel/ganon.png` |
+| Rote und olivgrüne Bäume | bestanden | `kronen.png`, je links vorher, rechts nachher. `spiel/baum.png`: olivgrün im Spiel, dafür in die Karte gesetzt |
+| Bildrate | bestanden | 59 bis 60 Bilder je Sekunde draußen, im Raum, im Inventar und auf der Karte |
+
+Die Spielprüfung lief auf dem Emulator. Nach den Aufnahmen der Ereigniskacheln wurden 2328 und 2330 auf den alten Stand zurückgesetzt.
+
 ## Restpunkte
 
 | Fall | Beobachtung |
 |---|---|
-| Schild „MAP“, graue Anhänger und Kristalle | Innen glatt, der Außenrand folgt weiter den Originalpunkten |
-| Violette Blumen der Dunkelwelt | Dunkler, kantiger Grund, zum Beispiel in Kapitel 7. Stammt aus der Charge `dunkelwelt` |
-| Titelbild | Schriftzug, Schwert und Hintergrund bleiben klassisch |
-| App-Start mitten im Spiel | Etwa eine Sekunde klassisch, bis die Grafiken geladen sind |
-| Nicht geprüft | Echtes Gerät, gedrehter Kristall im Spiel (nutzt denselben Weg wie das Triforce), Gegner mit neuem Licht in Bewegung |
+| Spiegel | Beim Weltwechsel steht das Bild am hellsten Punkt etwa 0,3 Sekunden, bis die Kacheln der anderen Welt geladen sind |
+| Nicht geprüft | Echtes Gerät, gedrehter Kristall im Spiel (nutzt denselben Weg wie das Triforce), Klippen in 31, 32, 39 und 40 nur in der zusammengesetzten Vorschau |

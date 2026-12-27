@@ -1,0 +1,23 @@
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -212,7 +212,7 @@
+   int snes_w = 256 + g_zenv.ppu->extraLeftRight * 2;
+   int snes_h = (render_flags & kPpuRenderFlags_Height240) ? 240 : 224;
+   HdDialogue_SyncFrame(main_module_index, submodule_index, messaging_module, INIDISP_copy,
+-                       snes_w, snes_h);
++                       (int16)BG3VOFS_copy2, snes_w, snes_h);
+   {
+     HdHudFrameState hs;
+     memset(&hs, 0, sizeof(hs));
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -548,8 +548,7 @@
+   }
+ #endif
+ #ifdef __ANDROID__
+-  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) && nspans == 0 &&
+-      bglayer->hScroll == 0 && bglayer->vScroll == 0) {
++  if (layer == 2 && !IS_SCREEN_WINDOWED(ppu, sub, layer) && nspans == 0 && bglayer->hScroll == 0) {
+     int sx0, sy0, sx1, sy1;
+     if (HdDialogue_ShouldSuppressSnesBox(&sx0, &sy0, &sx1, &sy1) &&
+         (int)line >= sy0 && (int)line < sy1) {

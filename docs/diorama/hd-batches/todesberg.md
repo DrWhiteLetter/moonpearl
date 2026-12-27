@@ -34,11 +34,11 @@
 | Fall oder Bildkoordinate | Beobachtung | Auswirkung und nächste Aktion |
 |---|---|---|
 | Himmel in 3, 5, 6, 7 | Die HD-Kacheln 272–277, 282, 287–291, 298–300, 328, 433, 434 waren starr gezeichnet, das Spiel animiert sie aber. Sie standen als weiße Blöcke und beige Reste zwischen bewegten Originalkacheln | Mit `himmel.py` aus dem Paket entfernt, ebenso die neuen 327 und 333. `HdTile_FillsBackdrop` füllt in 0x03, 0x05 und 0x07 nichts, damit die Himmelsebene sichtbar bleibt |
-| 281, 283, 297, 306, 307, 326, 329, 330, 332, 340, 341, 343, 345, 346, 548 | Animierte Wolken- und Klippenränder | Bleiben klassisch wie der ganze Himmel. HD-Wolken brauchen eigene Animationsbilder, das wäre eine eigene Charge |
-| 618–621, 623 | Animierte Sterne im Abgrund. Im Original liegt um sie ein dunkler Kasten, weil dort zwei Schwarztöne aneinanderstoßen | Sterne bleiben klassisch. `abgrund.py` gleicht den Abgrund in 35 neuen Kacheln an, der Kasten ist weg |
+| 281, 283, 297, 306, 307, 326, 329, 330, 332, 340, 341, 343, 345, 346, 548 | Animierte Wolken- und Klippenränder | Seit `himmel` geglättet über die Formenbibliothek, Farben in `restgrafik` angeglichen |
+| 618–621, 623 | Animierte Sterne im Abgrund. Im Original liegt um sie ein dunkler Kasten, weil dort zwei Schwarztöne aneinanderstoßen | Seit `himmel` geglättet. `abgrund.py` gleicht den Abgrund in 35 neuen Kacheln an, der Kasten ist weg |
 | Weiße Blumen 302, 303, 308 | Vorhandene HD-Kacheln, kantig gezeichnet und unbewegt | Nicht geändert |
 | Prüfweg auf den Berg | Wer mit dem Cheat zu Fuß hineinläuft, behält die Wassergrafik im Speicher und sieht blaue Schnipsel im Himmel und statt der Sterne | Kein Fehler im normalen Spiel. Zum Prüfen erst eine Höhle betreten und verlassen, siehe `spiel/tour35.py` |
 | Brücke in 13 | Um die Pflöcke liegt im Original ein grüner Rand | Bewusst dunkel gezeichnet. An fertigen Brückenkacheln daneben sind noch schmale grüne Fugen |
-| Gebiet 40, Klippe bei (210/2780) | Fertige Kachel über 1648 endet links gerade | Vorhandene Kachel, nicht geändert |
-| Übrige Lichtwelt | 40 animierte Kacheln (Himmel und Sterne) sind klassisch | Siehe oben |
+| Gebiet 40, Klippe bei (210/2780) | Fertige Kachel über 1648 endete links gerade | Behoben in `restgrafik` |
+| Übrige Lichtwelt | 40 animierte Kacheln (Himmel und Sterne) waren klassisch | Seit `himmel` geglättet |
 | Nicht geprüft | Echtes Gerät, Dunkelwelt | |
