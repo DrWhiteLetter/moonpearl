@@ -43,5 +43,5 @@ Kholdstares Eispanzer und der Lichtkegel der Lampe sind Hintergrundkacheln auf d
 - Nur in zusammengesetzten Posen geprüft: Feenköniginnen, Masterschwert im Sockel, Goriya mit offenem Maul, Wassergeist in allen Phasen, Vitreous-Blitz, Blinds Laser.
 - Nicht neu gezeichnet, weil keine Verwendung gefunden wurde: 015.10.0–15.3, 029.4.0–9.1, 042.7.0, Teile von 053, 054, 060 und 082, 084.8.0, 084.10.0, 085 ab Spalte 12.
 - Bewusst unverändert: Schrift, Karten und Rubinbeträge.
-- Kleine Kanten bleiben an schrägen Bebenblitzen und beim Platzen des Octoballons.
+- Bebenblitze: Das Spiel setzt dieselben Teile mit bis zu 2 Punkten Versatz aneinander. Die Enden laufen deshalb schlank aus, ein leichter Knick bleibt an einzelnen Stößen wie im Original. `effekte1_ketten.py` zeigt alle Stöße.
 - Der Eispanzer verschwindet beim Schmelzen ohne Ausblenden. Das ist das Verhalten des Originalspiels.

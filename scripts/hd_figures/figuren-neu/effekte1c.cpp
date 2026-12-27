@@ -84,7 +84,10 @@ int main(int c,char**v){
   // 012: Eisenkugel, Platzen, kleine Kugeln, Laubkugel
   auto ku=[](Bild&q,float x,float y,float r){q.e(x,y,r,r,.62f,.08f);q.kontur(5,std::min(.8f,r*.4f));q.leg(METALL,0);q.e(x-r*.12f,y-r*.14f,r*.78f,r*.76f,.70f,.40f);q.leg(METALL,0,.55f);q.e(x-r*.33f,y-r*.36f,r*.32f,r*.28f,1,.75f);q.leg(METALL,0);};
   ding("m4",16,16,EISEN,[=](Bild&q){q.e(7.5f,12.5f,4.1f,2.05f,0,0);q.leg(SCHATT,0);ku(q,7.5f,5.4f,3.35f);});
-  ding("p6",16,16,EISEN,[=](Bild&q){for(int i=0;i<6;i++){float a=.06f+i*.29f,r=(i&1?11.4f:9.6f)+1.6f*sinf(2*a);q.l(15.5f-6*cosf(a),15.5f-6*sinf(a),15.5f-r*cosf(a),15.5f-r*sinf(a),1.9f,.35f,.5f,.05f);}q.form([](float x,float y,float&d,float&t){float X=15.5f-x,Y=15.5f-y,r=8.7f+1.5f*sinf(2*atan2f(Y,X))-hypotf(X,Y);d=r;t=cl(.1f+r/2.4f,0,1);});q.kontur(5,.7f);q.leg(METALL,.2f);ku(q,2.4f,3.2f,1.7f);ku(q,1.6f,10.2f,1.35f);ku(q,11.4f,1.2f,.95f);q.st(5.2f,4.2f,1.0f,.5f,4,0,1,.7f);q.leg(METALL,0);});
+  // Viertel, 4-fach gespiegelt mit 16 und mit 8 Punkten Abstand: Kreis um den Punkt 4,4 vom Innenrand, bei 8 Punkten Abstand decken sich alle vier
+  ding("p6",16,16,EISEN,[=](Bild&q){const float M=11.5f;for(int i=0;i<12;i++){float a=(15+30*i)*.0174533f,r=i%3==1?10.4f:8.5f;q.l(M+5*cosf(a),M+5*sinf(a),M+r*cosf(a),M+r*sinf(a),1.7f,.3f,.5f,.05f);}
+    q.form([=](float x,float y,float&d,float&t){float a=atan2f(y-M,x-M);d=7.0f+.35f*cosf(12*a+3.14159f)*-1-hypotf(x-M,y-M);t=cl(.1f+d/1.35f,0,1);});
+    q.kontur(5,.7f);q.leg(METALL,.2f);ku(q,2.4f,3.2f,1.7f);ku(q,1.6f,10.2f,1.35f);ku(q,11.4f,1.2f,.95f);q.st(5.2f,1.4f,1.0f,.5f,4,0,1,.7f);q.leg(METALL,0);});
   ding("p12",8,8,EISEN,[=](Bild&q){ku(q,1.9f,2.0f,1.65f);ku(q,5,5,.85f);});
   ding("p83",8,8,FROT,[](Bild&q){q.e(3.5f,3.5f,3.3f,3.3f,.75f,.12f);q.kontur(5,.65f);q.leg(GRUEN,0);q.e(2.4f,2.3f,1.3f,.9f,1,.5f,-.6f);q.leg(GRUEN,0,.9f);for(V p:VV{{5,3,.4f},{3.4f,4.8f,.45f},{5,5.2f,.3f}}){q.l(p.x-.6f,p.y+.4f,p.x+.6f,p.y-.4f,p.z*.5f,p.z*.4f,0,0);q.leg({1,{{0,5,1}}},0,.7f);}});
   // 037: Plasmakugeln
