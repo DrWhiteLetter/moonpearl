@@ -77,8 +77,10 @@ class GameData(private val context: Context) {
         val refs = context.assets.list("saves/ref").orEmpty()
         for (name in refs) {
             val target = File(dir, "saves/ref/$name")
-            if (!target.exists())
-                context.assets.open("saves/ref/$name").use { input -> target.outputStream().use { input.copyTo(it) } }
+            // A copy that was interrupted is shorter, and the game stops on it. Copy it again.
+            context.assets.open("saves/ref/$name").use { input ->
+                if (target.length() != input.available().toLong()) target.outputStream().use { input.copyTo(it) }
+            }
         }
     }
 
