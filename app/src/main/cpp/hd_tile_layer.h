@@ -47,6 +47,9 @@ enum {
   // Only with a shape of the subscreen: the SNES pixel is empty there, but the
   // redrawn outline reaches into it (translucent ice, the light of the lantern).
   kHdTileFlag_Overhang = 16,
+  // Only with kHdTileFlag_Shape: bits 2 and 3 of the ground under it (HdTile_Grounds).
+  kHdTileFlag_Ground4 = 32,
+  kHdTileFlag_Ground8 = 128,
 };
 
 // Color-math operand flags packed into the alpha byte of the per-pixel RGBA8 math buffer.
@@ -336,6 +339,17 @@ bool HdTile_LookupByMap8Block(const HdTileRegistry *reg,
 // While the screen scrolls to a new area, both areas are visible, but the game
 // has already switched its area number.
 int HdTile_AreaAtTile(uint16_t cam_x, uint16_t cam_y, int tx, int ty);
+
+// Finds the ground that goes on under the furniture at (tx, ty). `word` returns
+// false outside of the room, `kind` the HdShape_Ground of a tilemap word. `border`:
+// the tile is the border of a carpet, which lies on the ground outside of it.
+enum { kHdRoomGrounds = 15 };
+typedef bool (*HdRoomWordFn)(void *ctx, int tx, int ty, uint16_t *out_word);
+typedef int (*HdRoomKindFn)(void *ctx, uint16_t word);
+bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, bool border,
+                       uint16_t *out_word);
+// Slot and flips of the grounds used so far in this frame.
+int HdTile_Grounds(uint16_t out[kHdRoomGrounds][2]);
 
 // In the desert (areas 0x30, 0x31, 0x38, 0x39) returns the slot with orange
 // sand for a block that shows dry grass elsewhere. In areas 0x16 and 0x27

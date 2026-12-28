@@ -128,6 +128,7 @@ struct HdShapeStore {
   uint64_t cell_any[kHdShapeMaxCells];
   uint64_t cell_solid[kHdShapeMaxCells];
   uint64_t cell_own[kHdShapeMaxCells];
+  uint8_t cell_ground[kHdShapeMaxCells];
   uint16_t ref_cell[65536];            // 1-based
 };
 
@@ -255,6 +256,16 @@ uint64_t HdShape_OwnMask(const uint8_t *rgba) {
   return own;
 }
 
+int HdShape_Ground(const uint8_t *rgba) {
+  int kind = 0;
+  while (kind < kHdShapeGround_Carpet && rgba[kind * 4 + 3] == 254) kind++;
+  for (int i = 0; i < kHdShapeSize * kHdShapeSize; i++) {
+    const uint8_t c = rgba[i * 4 + 3];
+    if (c > 128 && c < 254) return kind | kHdShapeGround_SeeThrough;
+  }
+  return kind;
+}
+
 static int TakeCell(HdShapeStore *s) {
   int best = -1;
   for (int i = 0; i < s->cells; i++) {
@@ -321,6 +332,7 @@ void HdShapeStore_Sync(HdShapeStore *s, const uint16_t *lo, const uint16_t *hi,
       s->ops->upload(cell % kHdShapeCols * kHdShapeSize, cell / kHdShapeCols * kHdShapeSize, rgba);
       HdShape_CoverageMasks(rgba, &s->cell_any[cell], &s->cell_solid[cell]);
       s->cell_own[cell] = HdShape_OwnMask(rgba);
+      s->cell_ground[cell] = (uint8_t)HdShape_Ground(rgba);
       s->cell_ref[cell] = ref;
       s->cell_used[cell] = s->frame;
       s->ref_cell[ref] = (uint16_t)(cell + 1);
@@ -347,4 +359,8 @@ uint64_t HdShapeStore_SolidMask(const HdShapeStore *s, int cell) {
 
 uint64_t HdShapeStore_OwnMask(const HdShapeStore *s, int cell) {
   return s->cell_own[cell - 1];
+}
+
+int HdShapeStore_Ground(const HdShapeStore *s, int cell) {
+  return s->cell_ground[cell - 1];
 }

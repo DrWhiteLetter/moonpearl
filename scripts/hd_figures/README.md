@@ -22,6 +22,7 @@ Eine einzelne Figur ändern: `NAME.cpp` bearbeiten, `./bau.sh NAME`, danach `./z
 |---|---|
 | `figuren-neu/` | Modelle und Einbau aller Figuren außer Link |
 | `eispanzer/` | Kholdstares Eispanzer und der Lichtkegel der Lampe (Hintergrundkacheln, braucht `HD_BUILD`) |
+| `haus/` | Einrichtung der Häuser (`tiles/rooms/shapes.bin`), eigene `ANLEITUNG.md`; die Vorschau braucht den Raumauszug aus `HD_BUILD` |
 | `link-neu/` | Links Modell, dazu die Liste seiner Kachelschlüssel |
 | `figuren/`, `figuren-glatt/`, `figuren-fein/` | ältere Filterstufen; liefern den Ausgangsstand und Hilfsfunktionen |
 | `figuren-uebersicht/`, `restgrafik/` | Übersicht aller Figuren, Mischen der Formenbibliothek |

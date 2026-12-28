@@ -314,12 +314,14 @@ class TestHdValidatePack(unittest.TestCase):
             self.assertTrue(any("max_total_decoded_bytes" in e for e in errors()))
             manifest["max_total_decoded_bytes"] = 8 << 20
 
-            # Rooms need hard edges.
+            # Rooms need hard edges. Above 128 the ground shows through furniture.
             manifest["room_shapes"] = {"file": "s/rooms.bin"}
             (root / "s/rooms.bin").write_bytes(packer.pack({3: full}))
             self.assertEqual(errors(), [])
             (root / "s/rooms.bin").write_bytes(packer.pack({3: soft}))
-            self.assertTrue(any("0 or 255" in e for e in errors()))
+            self.assertTrue(any("0 or above 128" in e for e in errors()))
+            (root / "s/rooms.bin").write_bytes(packer.pack({3: tile(b"\x21\x40\x80\x81"), 4: tile(b"\x21\x40\x80\xfe")}))
+            self.assertEqual(errors(), [])
             (root / "s/rooms.bin").write_bytes(packer.pack({3: b"\0" * 4 + full[4:]}))
             self.assertEqual(errors(), [])  # a smooth outline may cut the corner of a pixel
             del manifest["room_shapes"]

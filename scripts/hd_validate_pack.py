@@ -313,7 +313,7 @@ def check_shape(packed: bytes, raised: bool, hard_edges: bool) -> str | None:
     """A tile is 4 planes: A | B << 4, mix, shade, coverage. Covered texels use palette indices 1..15.
 
     raised: some key adds 8 to the indices. hard_edges: whether a texel of a room is visible is decided
-    without blending, so its coverage is all or nothing.
+    without blending, so its coverage is 0 or above 128 (129..253: the ground shows through).
     """
     inflate = zlib.decompressobj(-15)
     try:
@@ -329,8 +329,8 @@ def check_shape(packed: bytes, raised: bool, hard_edges: bool) -> str | None:
     if raised and covered & int.from_bytes(colors.translate(_ABOVE_SEVEN), "big"):
         return "palette index above 15"
     if hard_edges:
-        if coverage.count(0) + coverage.count(255) != 1024:
-            return "coverage must be 0 or 255"
+        if any(0 < c <= 128 for c in set(coverage)):
+            return "coverage must be 0 or above 128"
     return None
 
 

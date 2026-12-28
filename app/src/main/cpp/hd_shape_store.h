@@ -40,6 +40,9 @@ enum {
 //   u32 offset[tiles + 1]     into the data, the first is 0
 //   data                      per tile a raw deflate stream of 4 planes of 1024 bytes:
 //                             A | B << 4, mix, shade, coverage
+// Coverage in rooms: 0 = the pixel is empty, 255 = opaque, 129..253 = the ground
+// under the furniture shows through with a share of (255 - coverage) / 127. 254 in
+// the first texels of a tile marks it as ground (see HdShapeGround).
 //   4 zero bytes              stb_image looks ahead at the end of a stream
 typedef struct HdShapeLib {
   uint8_t *file;
@@ -96,6 +99,20 @@ uint64_t HdShapeStore_SolidMask(const HdShapeStore *s, int cell);
 // Bit y * 8 + x: this eighth of the tile has a covered texel of its own.
 uint64_t HdShape_OwnMask(const uint8_t *rgba);
 uint64_t HdShapeStore_OwnMask(const HdShapeStore *s, int cell);
+
+typedef enum HdShapeGround {
+  kHdShapeGround_None = 0,
+  kHdShapeGround_Floor,   // continues in every direction
+  kHdShapeGround_AlongX,  // edge of the floor along a wall, continues sideways
+  kHdShapeGround_AlongY,
+  kHdShapeGround_Border,  // of a carpet: neither ground nor furniture
+  kHdShapeGround_Carpet,  // a floor, but not under the fringes of its own border
+  kHdShapeGround_Mask = 7,
+  kHdShapeGround_SeeThrough = 8,  // a part of the tile shows the ground
+} HdShapeGround;
+
+int HdShape_Ground(const uint8_t *rgba);
+int HdShapeStore_Ground(const HdShapeStore *s, int cell);
 
 #ifdef __cplusplus
 }

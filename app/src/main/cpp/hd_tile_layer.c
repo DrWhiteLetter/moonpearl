@@ -2556,6 +2556,13 @@ typedef struct HdRooms {
 
 static HdRooms g_rooms;
 static bool g_ground_shapes;
+
+// Ground that shows through the furniture of this frame. A pixel only has four
+// free bits for it, so it names an entry (1-based) instead of a tile.
+static uint16_t g_grounds[kHdRoomGrounds][2];  // slot, flips
+static int g_ground_count;
+enum { kNoGround = 255 };
+static uint8_t g_ground_of[2][64][64];  // entry per layer and position, 0 = not searched yet
 static bool g_first_picture;  // of this scene, it must not show stock tiles
 static char g_sprite_shapes_path[kHdTileMaxPathLen + 64];
 
@@ -2615,6 +2622,7 @@ typedef struct HdTileGl {
   GLint u_scene_group;
   GLint u_shape_tex;
   GLint u_palette_tex;
+  GLint u_grounds;
 } HdTileGl;
 
 static HdTileGl g_tile_gl;
@@ -2744,6 +2752,8 @@ void HdTile_SyncFrame(const HdTileFrameState *state) {
   g_rooms_active = g_rooms.ready && SceneUsesShapes();
   g_ground_shapes = SceneShowsShapes();
   g_rooms.synced = false;
+  g_ground_count = 0;
+  memset(g_ground_of, 0, sizeof(g_ground_of));
   g_tile_active = g_tile_enabled && gl_ok && (g_atlas_active || g_rooms_active) &&
                   !g_force_blank && g_brightness > 0.001f;
   if (g_tile_active) {
@@ -2896,6 +2906,146 @@ static bool LookupShape(uint16_t tile_word, int tile, int palette_row, HdTileMat
   return true;
 }
 
+static int GroundKind(uint16_t tile_word) {
+  const int tile = tile_word & 0x3ff;
+  const int cell = tile < kHdShapeTiles ? HdShapeStore_Cell(g_rooms.store, tile) : 0;
+  return cell ? HdShapeStore_Ground(g_rooms.store, cell) : 0;
+}
+
+// Over ground and furniture, not across a curb or the border of a carpet.
+static bool FindGroundStraight(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, bool border,
+                               uint16_t *out_word) {
+  bool clear[4] = {true, true, true, true};
+  for (int n = 1; n < 17; n++)
+    for (int s = 0; s < 4; s++) {
+      uint16_t w;
+      if (!clear[s]) continue;
+      const int d = s & 1 ? -n : n;
+      const int any = word(ctx, tx + (s & 2 ? 0 : d), ty + (s & 2 ? d : 0), &w) ? kind(ctx, w) : 0;
+      const int k = any & kHdShapeGround_Mask;
+      if (!any || k == kHdShapeGround_Border) {
+        clear[s] = any && border;
+      } else if (!(n & 1) && (k == kHdShapeGround_Floor || (k == kHdShapeGround_Carpet && !border))) {
+        *out_word = w;
+        return true;
+      }
+    }
+  return false;
+}
+
+bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, bool border,
+                       uint16_t *out_word) {
+  // Beside a wall: the edge of the floor goes on behind a row of furniture.
+  for (int along_y = 0; along_y < 2; along_y++) {
+    bool open[2] = {true, true};
+    for (int n = 1; n < 32 && (open[0] || open[1]); n++) {
+      for (int side = 0; side < 2; side++) {
+        if (!open[side]) continue;
+        const int d = side ? -n : n;
+        uint16_t w;
+        const bool inside = word(ctx, tx + (along_y ? 0 : d), ty + (along_y ? d : 0), &w);
+        const int k = inside ? kind(ctx, w) & kHdShapeGround_Mask : 0;
+        if (inside && k == (along_y ? kHdShapeGround_AlongY : kHdShapeGround_AlongX)) {
+          *out_word = w;
+          return true;
+        }
+        if (!inside || k == kHdShapeGround_Floor || k == kHdShapeGround_Carpet ||
+            (k == kHdShapeGround_Border && !border))
+          open[side] = false;
+      }
+    }
+  }
+  // Floors repeat every 16 pixels, so only every other tile fits. First straight
+  // on from here, then from the rest of the same piece of furniture.
+  for (int i = 0; i < 3; i++) {
+    const int y = ty + (i == 1 ? 2 : i == 2 ? -2 : 0);
+    uint16_t w;
+    if (i && !(word(ctx, tx, y, &w) && (kind(ctx, w) & kHdShapeGround_SeeThrough))) continue;
+    if (FindGroundStraight(word, kind, ctx, tx, y, border, out_word)) return true;
+  }
+  // Then the floor in front, whatever lies between: furniture stands at the wall.
+  for (int n = 2; n < 17; n += 2) {
+    uint16_t w;
+    if (word(ctx, tx, ty + n, &w) && (kind(ctx, w) & kHdShapeGround_Mask) == kHdShapeGround_Floor) {
+      *out_word = w;
+      return true;
+    }
+  }
+  // Then the nearest one, carpets last: the shape of the plain felt is also that of
+  // still water.
+  for (int want = kHdShapeGround_Floor;; want = kHdShapeGround_Carpet) {
+    for (int n = 1; n < 9; n++)
+      for (int i = 0; i <= n; i++)
+        for (int s = 0; s < 4; s++) {
+          uint16_t w;
+          if (word(ctx, tx + (s & 2 ? -2 : 2) * i, ty + (s & 1 ? -2 : 2) * (n - i), &w) &&
+              (kind(ctx, w) & kHdShapeGround_Mask) == want) {
+            *out_word = w;
+            return true;
+          }
+        }
+    if (border || want == kHdShapeGround_Carpet) break;
+  }
+  return false;
+}
+
+typedef struct HdRoomMap {
+  const uint16_t *vram;
+  uint16_t adr;
+  bool wider, higher;
+} HdRoomMap;
+
+static bool RoomMapWord(void *ctx, int tx, int ty, uint16_t *out_word) {
+  const HdRoomMap *m = (const HdRoomMap *)ctx;
+  const int w = m->wider ? 64 : 32, h = m->higher ? 64 : 32;
+  if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
+  *out_word = ReadTilemapWord(m->vram, m->adr, m->wider, m->higher, tx, ty);
+  return true;
+}
+
+static int RoomMapKind(void *ctx, uint16_t w) {
+  (void)ctx;
+  return GroundKind(w);
+}
+
+// Adds the ground under a piece of furniture to the match.
+static void AddGround(const uint16_t *vram, uint16_t adr, bool wider, bool higher, int tx, int ty, int layer,
+                      HdTileMatch *m) {
+  const int own = HdShapeStore_Ground(g_rooms.store, m->slot & 0xfff);
+  if (!(own & kHdShapeGround_SeeThrough)) return;
+  if ((unsigned)tx > 63 || (unsigned)ty > 63 || layer > 1) return;
+  uint8_t *known = &g_ground_of[layer][ty][tx];
+  if (!*known) {
+    HdRoomMap map = {vram, adr, wider, higher};
+    HdTileMatch g;
+    uint16_t w;
+    *known = kNoGround;
+    if (HdRoom_FindGround(RoomMapWord, RoomMapKind, &map, tx, ty,
+                          (own & kHdShapeGround_Mask) == kHdShapeGround_Border, &w) &&
+        LookupShape(w, w & 0x3ff, (w >> 10) & 7, &g)) {
+      const uint16_t flips = g.flags & (kHdTileFlag_HFlip | kHdTileFlag_VFlip);
+      int i = 0;
+      while (i < g_ground_count && (g_grounds[i][0] != g.slot || g_grounds[i][1] != flips)) i++;
+      if (i < kHdRoomGrounds) {
+        g_grounds[i][0] = g.slot;
+        g_grounds[i][1] = flips;
+        if (i == g_ground_count) g_ground_count++;
+        *known = (uint8_t)(i + 1);
+      }
+    }
+  }
+  if (*known == kNoGround) return;
+  // The low bits become bit 3 of the position, see HdTile_PackProvenance.
+  m->origin_x = *known & 1;
+  m->origin_y = *known >> 1 & 1;
+  m->flags |= (*known & 4 ? kHdTileFlag_Ground4 : 0) | (*known & 8 ? kHdTileFlag_Ground8 : 0);
+}
+
+int HdTile_Grounds(uint16_t out[kHdRoomGrounds][2]) {
+  memcpy(out, g_grounds, sizeof(g_grounds));
+  return g_ground_count;
+}
+
 bool HdTile_ShapeReaches(uint16_t slot, int x, int y, uint8_t flags) {
   if (!(flags & kHdTileFlag_Shape)) return false;
   if (flags & kHdTileFlag_HFlip) x = 7 - x;
@@ -3026,10 +3176,13 @@ bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
                                      bool sub, uint8_t layer,
                                      HdTileMatch *out_match) {
   if (!g_tile_active) return false;
-  return (g_atlas_active && HdTile_LayerHasTiles(g_active_scene, layer) &&
-          LookupAtlasTile(vram, tilemap_adr, wider, higher, tx, ty, tile_word,
-                          sub, layer, out_match)) ||
-         LookupRoomShape(tile_word, out_match);
+  if (g_atlas_active && HdTile_LayerHasTiles(g_active_scene, layer) &&
+      LookupAtlasTile(vram, tilemap_adr, wider, higher, tx, ty, tile_word, sub, layer, out_match))
+    return true;
+  if (!LookupRoomShape(tile_word, out_match)) return false;
+  if (out_match && !sub && vram && g_frame.is_indoors)
+    AddGround(vram, tilemap_adr, wider, higher, tx, ty, layer, out_match);
+  return true;
 }
 
 bool HdTile_LookupActiveCell(const uint16_t *vram, uint16_t tilemap_adr,
@@ -3248,6 +3401,7 @@ static const char kTileFsEs[] =
     "uniform int uSceneGroup;\n"
     "uniform highp sampler2D uShapeTex;\n"
     "uniform highp sampler2D uPaletteTex;\n"
+    "uniform ivec2 uGrounds[15];\n"
     "out vec4 FragColor;\n"
     "int unpackSlot(vec4 pr) {\n"
     "  return int(floor(pr.r * 255.0 + 0.5)) + int(floor(pr.b * 255.0 + 0.5)) * 256;\n"
@@ -3261,13 +3415,17 @@ static const char kTileFsEs[] =
     "  return int(floor(v * 255.0 + 0.5));\n"
     "}\n"
     "// Colour of one texel of the shape library: two palette colours, mixed and shaded.\n"
-    "vec4 shapeTexel(ivec2 origin, int pal, ivec2 t) {\n"
+    "// `groundShare` adds up how much of the ground shows through a piece of furniture.\n"
+    "float groundShare = 0.0;\n"
+    "vec4 shapeTexel(ivec2 origin, int pal, ivec2 t, float w) {\n"
     "  vec4 s = texelFetch(uShapeTex, origin + clamp(t, ivec2(0), ivec2(31)), 0);\n"
     "  if (s.a < 0.5) return vec4(0.0);\n"
+    "  int cover = toByte(s.a);\n"
+    "  if (cover < 254) groundShare += w * float(255 - cover) / 127.0;\n"
     "  int ab = toByte(s.r);\n"
     "  vec3 a = texelFetch(uPaletteTex, ivec2(ab & 15, pal), 0).rgb;\n"
     "  vec3 b = texelFetch(uPaletteTex, ivec2(ab >> 4, pal), 0).rgb;\n"
-    "  return vec4(min(mix(a, b, s.g) * (s.b * (255.0 / 128.0)), vec3(1.0)), 1.0);\n"
+    "  return vec4(min(mix(a, b, s.g) * (s.b * (255.0 / 128.0)), vec3(1.0)), 1.0) * w;\n"
     "}\n"
     "// The texture holds palette indices, so it is filtered here, after colouring.\n"
     "// Transparent texels do not count: the SNES pixel already decided what is visible.\n"
@@ -3285,10 +3443,10 @@ static const char kTileFsEs[] =
     "  q -= 0.5;\n"
     "  vec2 f = fract(q);\n"
     "  ivec2 t = ivec2(floor(q));\n"
-    "  vec4 c = shapeTexel(origin, pal, t) * ((1.0 - f.x) * (1.0 - f.y));\n"
-    "  c += shapeTexel(origin, pal, t + ivec2(1, 0)) * (f.x * (1.0 - f.y));\n"
-    "  c += shapeTexel(origin, pal, t + ivec2(0, 1)) * ((1.0 - f.x) * f.y);\n"
-    "  c += shapeTexel(origin, pal, t + ivec2(1, 1)) * (f.x * f.y);\n"
+    "  vec4 c = shapeTexel(origin, pal, t, (1.0 - f.x) * (1.0 - f.y));\n"
+    "  c += shapeTexel(origin, pal, t + ivec2(1, 0), f.x * (1.0 - f.y));\n"
+    "  c += shapeTexel(origin, pal, t + ivec2(0, 1), (1.0 - f.x) * f.y);\n"
+    "  c += shapeTexel(origin, pal, t + ivec2(1, 1), f.x * f.y);\n"
     "  return c;\n"
     "}\n"
     "vec4 shapeColor(vec3 id, ivec2 flip, vec2 sub) {\n"
@@ -3327,6 +3485,14 @@ static const char kTileFsEs[] =
     "    vec4 shape = shapeColor(prov.rgb, ivec2(provFlags & 1, provFlags & 2), sub);\n"
     "    if (shape.a < 0.5) discard;\n"
     "    vec3 c = shape.rgb;\n"
+    "    int place = toByte(prov.g);\n"
+    "    int ground = (place >> 3 & 1) | (place >> 6 & 2) | (provFlags >> 3 & 4) | (provFlags >> 4 & 8);\n"
+    "    if (ground > 0 && groundShare > 0.0) {\n"
+    "      float share = clamp(groundShare, 0.0, 1.0);\n"
+    "      ivec2 g = uGrounds[ground - 1];\n"
+    "      vec3 id = vec3(float(g.x & 255), float(place), float(g.x >> 8)) / 255.0;\n"
+    "      c = mix(c, shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb, share);\n"
+    "    }\n"
     "    if (uHasMathTex != 0 && (provFlags & 8) != 0) c = applyMath(c, p, sub);\n"
     "    FragColor = vec4(clamp(c, 0.0, 1.0) * uBrightness, 1.0);\n"
     "    return;\n"
@@ -4045,6 +4211,7 @@ void HdTile_GlInit(bool opengl_es) {
   g_tile_gl.u_scene_group = glGetUniformLocation(g_tile_gl.prog, "uSceneGroup");
   g_tile_gl.u_shape_tex = glGetUniformLocation(g_tile_gl.prog, "uShapeTex");
   g_tile_gl.u_palette_tex = glGetUniformLocation(g_tile_gl.prog, "uPaletteTex");
+  g_tile_gl.u_grounds = glGetUniformLocation(g_tile_gl.prog, "uGrounds");
 
   static const float kQuadVerts[] = {
     -1.0f,  1.0f,  0.0f, 0.0f,
@@ -4209,6 +4376,9 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
     g_rooms.palette_dirty = false;
   }
   glUniform1i(g_tile_gl.u_palette_tex, 6);
+  GLint grounds[kHdRoomGrounds * 2] = {0};
+  for (int i = 0; i < g_ground_count * 2; i++) grounds[i] = g_grounds[i / 2][i & 1];
+  glUniform2iv(g_tile_gl.u_grounds, kHdRoomGrounds, grounds);
 
   glUniform2f(g_tile_gl.u_snes_size, (float)g_prov_w, (float)g_prov_h);
   glUniform2i(g_tile_gl.u_atlas_size, g_tile_gl.atlas_w, g_tile_gl.atlas_h);

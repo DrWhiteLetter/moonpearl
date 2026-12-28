@@ -3,7 +3,7 @@
 - **Ziel und Umfang** – Böden, Wände und Einrichtung aller Höhlen, Häuser und Dungeons
 - **Revision** – Belege unter `build/hd-batches/innenraeume/`
 - **Status** – abgenommen
-- **Nächster Schritt** – keiner, vom Nutzer am 26.12.2026 abgenommen
+- **Nächster Schritt** – keiner, vom Nutzer am 26.12.2026 abgenommen. Die Häuser sind seitdem neu gezeichnet, siehe `haeuser-neu.md`
 
 ## Eingaben und Ausgabe
 

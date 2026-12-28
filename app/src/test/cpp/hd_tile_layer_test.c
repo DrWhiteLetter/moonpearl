@@ -2044,6 +2044,8 @@ static void TestRoomShapesInRooms(void) {
   memset(shapes, 0, sizeof(shapes));
   shape_a[4] = 1;
   shape_b[4] = 2;
+  shape_a[3] = 254;       // a floor
+  shape_b[40 + 3] = 150;  // furniture with a shadow
   size_t file_size;
   uint8_t *file = BuildShapes(keys, refs, 2, (const uint8_t (*)[kHdShapeBytes])shapes, 2, &file_size);
   WriteFile("s.bin", file, file_size);
@@ -2096,6 +2098,22 @@ static void TestRoomShapesInRooms(void) {
   SyncRoom(7, 0x12);
   HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
+
+  // Furniture (b) names the floor (a) that shows through it, the subscreen does not.
+  PackTile(a, vram + adr + 6 * 16);
+  PackTile(b, vram + adr + 7 * 16);
+  for (int i = 0; i < 32 * 32; i++) vram[i] = 9;
+  vram[4 * 32 + 6] = 6 | 3 << 10 | 0x4000;
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 4, 4, 7, false, 1, &m));
+  assert(m.origin_x == 1 && m.origin_y == 0 && !(m.flags & (kHdTileFlag_Ground4 | kHdTileFlag_Ground8)));
+  uint16_t grounds[kHdRoomGrounds][2];
+  assert(HdTile_Grounds(grounds) == 1 && grounds[0][0] >> 12 == 3 && grounds[0][1] == (fa ^ 1));
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 5, 4, 7, false, 1, &m) && !m.origin_x);
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 4, 4, 7, true, 1, &m) && !m.origin_x);
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 4, 4, 6, false, 1, &m) && !m.origin_x);
+  memset(vram, 0, 32 * 32 * sizeof(uint16_t));
 
   // Tiles made for Link's house win there, shapes fill the rest.
   vram[0] = 1; vram[1] = 2; vram[32] = 3; vram[33] = 4;
@@ -2222,6 +2240,81 @@ static void TestRoomShapesInRooms(void) {
   rmdir(g_room_root);
 }
 
+// A room of characters: '#' wall, '.' floor, '-' and '|' edges of the floor, 'o' furniture.
+static bool TextWord(void *ctx, int tx, int ty, uint16_t *out_word) {
+  const char *const *rows = (const char *const *)ctx;
+  if (tx < 0 || ty < 0 || tx >= 12 || ty >= 8) return false;
+  *out_word = (uint16_t)(rows[ty][tx] | tx << 8 | ty << 12);
+  return true;
+}
+
+static int TextKind(void *ctx, uint16_t word) {
+  (void)ctx;
+  switch (word & 0xff) {
+    case '.': return kHdShapeGround_Floor;
+    case '-': return kHdShapeGround_AlongX;
+    case '|': return kHdShapeGround_AlongY;
+    case '=': return kHdShapeGround_Border;
+    case ':': return kHdShapeGround_Carpet;
+    case 'o': return kHdShapeGround_SeeThrough;
+    default: return kHdShapeGround_None;
+  }
+}
+
+static void TestGroundUnderFurniture(void) {
+  static const char *const kRoom[8] = {"############", "#+--oo----+#", "#|..oo....|#", "#o........|#",
+                                       "#o..ooooo.|#", "#|..ooooo.|#", "#+-o=-----+#", "############"};
+  uint16_t w;
+#define GROUND(x, y) (HdRoom_FindGround(TextWord, TextKind, (void *)kRoom, x, y, false, &w))
+#define AT(x, y) (w == (uint16_t)(kRoom[y][x] | (x) << 8 | (y) << 12))
+  assert(GROUND(4, 1) && AT(3, 1));  // the edge goes on behind the furniture
+  assert(GROUND(5, 1) && AT(6, 1));
+  assert(GROUND(1, 3) && AT(1, 2));
+  assert(GROUND(1, 4) && AT(1, 5));
+  assert(GROUND(3, 6) && AT(2, 6));
+  // In the room: the floor two tiles on, never the edge behind it.
+  assert(GROUND(4, 2) && (w & 0xff) == '.' && !((w >> 8 & 15) & 1) && !(w >> 12 & 1));
+  assert(GROUND(5, 2) && (w & 0xff) == '.' && (w >> 8 & 1) && !(w >> 12 & 1));
+  assert(GROUND(6, 5) && (w & 0xff) == '.' && !(w >> 8 & 1) && (w >> 12 & 1));
+  static const char *const kBare[8] = {"############", "############", "############", "############",
+                                       "####o#######", "############", "############", "############"};
+  assert(!HdRoom_FindGround(TextWord, TextKind, (void *)kBare, 4, 4, false, &w));
+  // A carpet: furniture stands on it, its fringes lie on the floor.
+  static const char *const kPool[8] = {"            ", "            ", "    :       ", "            ",
+                                       "    o       ", "            ", "    .       ", "            "};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kPool, 4, 4, false, &w) && (w & 0xff) == '.');
+  // A curb between: the ground on this side of it, whichever it is.
+  static const char *const kStage[8] = {"############", "############", "############", "############",
+                                        "..#oo:::####", "############", "############", "############"};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kStage, 3, 4, false, &w) && w == (uint16_t)(':' | 5 << 8 | 4 << 12));
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kStage, 4, 4, false, &w) && w == (uint16_t)(':' | 6 << 8 | 4 << 12));
+  // Shut in at the top only: the same ground as the lower half.
+  static const char *const kTorch[8] = {"############", "############", "####oo######", "####oo::::##",
+                                        "####oo::::##", "############", "....##......", "............"};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kTorch, 4, 2, false, &w) && w == (uint16_t)(':' | 6 << 8 | 4 << 12));
+  // At the wall, shut in: the floor in front, not the nearest one.
+  static const char *const kShut[8] = {"############", "####o#.#####", "############", "############",
+                                       "############", "####.#######", "############", "############"};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kShut, 4, 1, false, &w) && w == (uint16_t)('.' | 4 << 8 | 5 << 12));
+  static const char *const kRug[8] = {"############", "#+=======-+#", "#|=:::::=.|#", "#|=:::::=.|#",
+                                      "#|=::o::=.|#", "#|=:::::=.|#", "#|=======.|#", "############"};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kRug, 5, 4, false, &w) && (w & 0xff) == ':');
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kRug, 7, 4, true, &w) && w == (uint16_t)('.' | 9 << 8 | 4 << 12));
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kRug, 5, 1, true, &w) && w == (uint16_t)('-' | 9 << 8 | 1 << 12));
+#undef GROUND
+#undef AT
+
+  static uint8_t rgba[kHdShapeBytes];
+  memset(rgba, 255, sizeof(rgba));
+  assert(HdShape_Ground(rgba) == kHdShapeGround_None);
+  for (int i = 0; i < 5; i++) {
+    rgba[i * 4 + 3] = 254;
+    assert(HdShape_Ground(rgba) == kHdShapeGround_Floor + i);
+  }
+  rgba[900 * 4 + 3] = 129;
+  assert(HdShape_Ground(rgba) == (kHdShapeGround_Carpet | kHdShapeGround_SeeThrough));
+}
+
 static void TestPackLimits(void) {
   // An atlas or metadata row beyond the GPU limit keeps the stock graphics.
   assert(HdTile_FitsTextureLimit(2640, 2574, 1482, 4096));
@@ -2261,6 +2354,7 @@ static void TestPackLimits(void) {
 }
 
 int main(void) {
+  TestGroundUnderFurniture();
   TestPackLimits();
   TestGroupSplit();
   TestWantedGroup();
