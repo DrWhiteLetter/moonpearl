@@ -3,7 +3,7 @@
 - **Ziel und Umfang** – alle Häuser und Läden (Räume f2–f5, 100–103, 106–111, 118, 11c, 11f, 121, 122) neu gezeichnet statt geglättet. Links Haus (104) hatte schon gemalte Kacheln
 - **Revision** – Bilder unter `build/hd-batches/haeuser-neu/`
 - **Status** – abgenommen
-- **Nächster Schritt** – keiner. Höhlen und Dungeons sind weiterhin geglättet
+- **Nächster Schritt** – keiner. Höhlen und Dungeons folgten in `dungeons-neu.md`
 
 ## Umsetzung
 
@@ -25,4 +25,3 @@ Töpfe, Truhen, Feuerschalen, Türpfosten, Gruben und Treppen kommen auch in Dun
 
 - Die Buchrücken wiederholen sich alle 8 Punkte, der Steinboden auf großen Flächen sichtbar
 - Der Amboss ist symmetrisch, weil das Spiel seine Kacheln spiegelt
-- Die große Truhe und die erloschenen Feuerschalen der Dungeons sind noch geglättet

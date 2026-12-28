@@ -1811,9 +1811,11 @@ uint32_t HdTile_PackShapeOperand(uint32_t sub_prov, bool subtract, bool half) {
   uint32_t flags = sub_prov >> 24;
   uint32_t a = kHdMathFlag_Shape | (subtract ? kHdMathFlag_Subtract : 0u) |
                (half ? kHdMathFlag_Half : 0u);
+  const uint32_t ground = (sub_prov >> 11 & 1) | (sub_prov >> 14 & 2) | (flags & kHdTileFlag_Ground4 ? 4 : 0) |
+                          (flags & kHdTileFlag_Ground8 ? 8 : 0);
   return (sub_prov & 0x00ff77ffu) |
          (flags & kHdTileFlag_HFlip ? 0x0800u : 0u) |
-         (flags & kHdTileFlag_VFlip ? 0x8000u : 0u) | (a << 24);
+         (flags & kHdTileFlag_VFlip ? 0x8000u : 0u) | ((a | ground << kHdMathGroundShift) << 24);
 }
 
 void HdTile_UnpackMath(uint32_t packed, uint8_t *out_r2_8, uint8_t *out_g2_8,
@@ -2971,20 +2973,20 @@ bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, 
       return true;
     }
   }
-  // Then the nearest one, carpets last: the shape of the plain felt is also that of
+  // Then the nearest one, carpets later: the shape of the plain felt is also that of
   // still water.
-  for (int want = kHdShapeGround_Floor;; want = kHdShapeGround_Carpet) {
+  static const int kWant[3] = {kHdShapeGround_Floor, kHdShapeGround_Carpet, kHdShapeGround_Last};
+  for (int pass = 0; pass < (border ? 1 : 3); pass++) {
     for (int n = 1; n < 9; n++)
       for (int i = 0; i <= n; i++)
         for (int s = 0; s < 4; s++) {
           uint16_t w;
           if (word(ctx, tx + (s & 2 ? -2 : 2) * i, ty + (s & 1 ? -2 : 2) * (n - i), &w) &&
-              (kind(ctx, w) & kHdShapeGround_Mask) == want) {
+              (kind(ctx, w) & kHdShapeGround_Mask) == kWant[pass]) {
             *out_word = w;
             return true;
           }
         }
-    if (border || want == kHdShapeGround_Carpet) break;
   }
   return false;
 }
@@ -3009,6 +3011,9 @@ static int RoomMapKind(void *ctx, uint16_t w) {
 }
 
 // Adds the ground under a piece of furniture to the match.
+// Indoors the two maps lie at 0x0000 and 0x1000 of the video memory.
+enum { kRoomOtherLayer = 0x1000 };
+
 static void AddGround(const uint16_t *vram, uint16_t adr, bool wider, bool higher, int tx, int ty, int layer,
                       HdTileMatch *m) {
   const int own = HdShapeStore_Ground(g_rooms.store, m->slot & 0xfff);
@@ -3020,9 +3025,14 @@ static void AddGround(const uint16_t *vram, uint16_t adr, bool wider, bool highe
     HdTileMatch g;
     uint16_t w;
     *known = kNoGround;
-    if (HdRoom_FindGround(RoomMapWord, RoomMapKind, &map, tx, ty,
-                          (own & kHdShapeGround_Mask) == kHdShapeGround_Border, &w) &&
-        LookupShape(w, w & 0x3ff, (w >> 10) & 7, &g)) {
+    const bool border = (own & kHdShapeGround_Mask) == kHdShapeGround_Border;
+    bool found = HdRoom_FindGround(RoomMapWord, RoomMapKind, &map, tx, ty, border, &w);
+    if (!found) {
+      // A wall can stand on a layer without any floor, over the one that has it.
+      map.adr ^= kRoomOtherLayer;
+      found = HdRoom_FindGround(RoomMapWord, RoomMapKind, &map, tx, ty, border, &w);
+    }
+    if (found && LookupShape(w, w & 0x3ff, (w >> 10) & 7, &g)) {
       const uint16_t flips = g.flags & (kHdTileFlag_HFlip | kHdTileFlag_VFlip);
       int i = 0;
       while (i < g_ground_count && (g_grounds[i][0] != g.slot || g_grounds[i][1] != flips)) i++;
@@ -3180,7 +3190,7 @@ bool HdTile_LookupActiveCellForLayer(const uint16_t *vram, uint16_t tilemap_adr,
       LookupAtlasTile(vram, tilemap_adr, wider, higher, tx, ty, tile_word, sub, layer, out_match))
     return true;
   if (!LookupRoomShape(tile_word, out_match)) return false;
-  if (out_match && !sub && vram && g_frame.is_indoors)
+  if (out_match && vram && g_frame.is_indoors)
     AddGround(vram, tilemap_adr, wider, higher, tx, ty, layer, out_match);
   return true;
 }
@@ -3453,6 +3463,12 @@ static const char kTileFsEs[] =
     "  vec4 c = shapeSample(id, flip, sub);\n"
     "  return c.a < 0.01 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);\n"
     "}\n"
+    "// What shows through the shape sampled last. `place` is the position in the tile.\n"
+    "vec3 groundColor(int ground, int place, vec2 sub) {\n"
+    "  ivec2 g = uGrounds[ground - 1];\n"
+    "  vec3 id = vec3(float(g.x & 255), float(place), float(g.x >> 8)) / 255.0;\n"
+    "  return shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb;\n"
+    "}\n"
     "// Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
     "vec3 applyMath(vec3 rgb, ivec2 p, vec2 sub) {\n"
     "  vec4 m = texelFetch(uMathTex, p, 0);\n"
@@ -3461,7 +3477,13 @@ static const char kTileFsEs[] =
     "  if ((mFlags & 4) != 0) {\n"
     "    int g = toByte(m.g);\n"
     "    // The outline fades into what the empty subscreen gives.\n"
+    "    groundShare = 0.0;\n"
     "    vec4 s = shapeSample(m.rgb, ivec2(g & 8, g & 128), sub);\n"
+    "    int ground = mFlags >> 3 & 15;\n"
+    "    if (ground > 0 && groundShare > 0.0) {\n"
+    "      float share = clamp(groundShare, 0.0, 1.0);\n"
+    "      s.rgb = mix(s.rgb, groundColor(ground, g, sub) * s.a, share);\n"
+    "    }\n"
     "    operand = (mFlags & 2) != 0 ? s.rgb / max(s.a, 0.01) : s.rgb + uMathBackdrop * (1.0 - s.a);\n"
     "  }\n"
     "  vec3 base = clamp(rgb, 0.0, 1.0);\n"
@@ -3489,9 +3511,7 @@ static const char kTileFsEs[] =
     "    int ground = (place >> 3 & 1) | (place >> 6 & 2) | (provFlags >> 3 & 4) | (provFlags >> 4 & 8);\n"
     "    if (ground > 0 && groundShare > 0.0) {\n"
     "      float share = clamp(groundShare, 0.0, 1.0);\n"
-    "      ivec2 g = uGrounds[ground - 1];\n"
-    "      vec3 id = vec3(float(g.x & 255), float(place), float(g.x >> 8)) / 255.0;\n"
-    "      c = mix(c, shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb, share);\n"
+    "      c = mix(c, groundColor(ground, place, sub), share);\n"
     "    }\n"
     "    if (uHasMathTex != 0 && (provFlags & 8) != 0) c = applyMath(c, p, sub);\n"
     "    FragColor = vec4(clamp(c, 0.0, 1.0) * uBrightness, 1.0);\n"

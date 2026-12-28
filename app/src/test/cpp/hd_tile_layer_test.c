@@ -1997,6 +1997,13 @@ static void TestRoomShapeOperand(void) {
   assert((math >> 8 & 0xff) == (6 | 7 << 4 | 0x80));
   assert((HdTile_PackShapeOperand(HdTile_PackProvenance(1, 0, 0, kHdTileFlag_Shape | kHdTileFlag_HFlip),
                                   false, false) >> 8 & 0xff) == 8);
+  // The ground under it comes along (entry 13 = 1 | 4 | 8, entry 2), and leaves position and flips alone.
+  uint32_t under = HdTile_PackShapeOperand(
+      HdTile_PackProvenance(1, 8 | 6, 7, kHdTileFlag_Shape | kHdTileFlag_Ground4 | kHdTileFlag_Ground8), false, true);
+  assert(under >> 24 == (kHdMathFlag_Shape | kHdMathFlag_Half | 13 << kHdMathGroundShift));
+  assert((under >> 8 & 0xff) == (6 | 7 << 4));
+  under = HdTile_PackShapeOperand(HdTile_PackProvenance(1, 0, 8, kHdTileFlag_Shape), false, false);
+  assert(under >> 24 == (kHdMathFlag_Shape | 2 << kHdMathGroundShift) && (under >> 8 & 0xff) == 0);
   // The fixed colour or a subscreen pixel without a shape stays a plain colour.
   assert(HdTile_ResolveMathPixel(main_prov, sub_prov, 1, false, true, false, false, false, false,
                                  0x1111, 0x2222, &prov, &math));
@@ -2099,7 +2106,7 @@ static void TestRoomShapesInRooms(void) {
   HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
   assert(!HdTile_LookupActiveCell(vram, 0, false, false, 0, 0, 5, &m));
 
-  // Furniture (b) names the floor (a) that shows through it, the subscreen does not.
+  // Furniture (b) names the floor (a) that shows through it, on both screens.
   PackTile(a, vram + adr + 6 * 16);
   PackTile(b, vram + adr + 7 * 16);
   for (int i = 0; i < 32 * 32; i++) vram[i] = 9;
@@ -2111,8 +2118,11 @@ static void TestRoomShapesInRooms(void) {
   uint16_t grounds[kHdRoomGrounds][2];
   assert(HdTile_Grounds(grounds) == 1 && grounds[0][0] >> 12 == 3 && grounds[0][1] == (fa ^ 1));
   assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 5, 4, 7, false, 1, &m) && !m.origin_x);
-  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 4, 4, 7, true, 1, &m) && !m.origin_x);
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 4, 4, 7, true, 1, &m) && m.origin_x == 1);
   assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 4, 4, 6, false, 1, &m) && !m.origin_x);
+  // No floor on its own map: the one on the other map.
+  assert(HdTile_LookupActiveCellForLayer(vram, 0x1000, false, false, 4, 4, 7, false, 0, &m) && m.origin_x == 1);
+  assert(HdTile_LookupActiveCellForLayer(vram, 0x1000, false, false, 5, 4, 7, false, 0, &m) && !m.origin_x);
   memset(vram, 0, 32 * 32 * sizeof(uint16_t));
 
   // Tiles made for Link's house win there, shapes fill the rest.
@@ -2256,6 +2266,7 @@ static int TextKind(void *ctx, uint16_t word) {
     case '|': return kHdShapeGround_AlongY;
     case '=': return kHdShapeGround_Border;
     case ':': return kHdShapeGround_Carpet;
+    case '~': return kHdShapeGround_Last;
     case 'o': return kHdShapeGround_SeeThrough;
     default: return kHdShapeGround_None;
   }
@@ -2283,6 +2294,13 @@ static void TestGroundUnderFurniture(void) {
   static const char *const kPool[8] = {"            ", "            ", "    :       ", "            ",
                                        "    o       ", "            ", "    .       ", "            "};
   assert(HdRoom_FindGround(TextWord, TextKind, (void *)kPool, 4, 4, false, &w) && (w & 0xff) == '.');
+  // Moving ground only where there is no other, however near it is.
+  static const char *const kBelt[8] = {"            ", "            ", "            ", "            ",
+                                       "    oo~~    ", "            ", "    ~       ", "            "};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kBelt, 4, 4, false, &w) && w == (uint16_t)('~' | 4 << 8 | 6 << 12));
+  static const char *const kBank[8] = {"            ", "            ", "            ", "            ",
+                                       "    oo~~    ", "            ", "    ~     . ", "            "};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kBank, 4, 4, false, &w) && (w & 0xff) == '.');
   // A curb between: the ground on this side of it, whichever it is.
   static const char *const kStage[8] = {"############", "############", "############", "############",
                                         "..#oo:::####", "############", "############", "############"};
@@ -2307,12 +2325,12 @@ static void TestGroundUnderFurniture(void) {
   static uint8_t rgba[kHdShapeBytes];
   memset(rgba, 255, sizeof(rgba));
   assert(HdShape_Ground(rgba) == kHdShapeGround_None);
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 6; i++) {
     rgba[i * 4 + 3] = 254;
     assert(HdShape_Ground(rgba) == kHdShapeGround_Floor + i);
   }
   rgba[900 * 4 + 3] = 129;
-  assert(HdShape_Ground(rgba) == (kHdShapeGround_Carpet | kHdShapeGround_SeeThrough));
+  assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_SeeThrough));
 }
 
 static void TestPackLimits(void) {

@@ -34,9 +34,20 @@ def flaechig(k):
                 x,y=i%64,i//64; f=lambda X,Y: 0<=X<64 and 0<=Y<64 and key(R,L[Y*64+X])[0]==k
                 a+=1; b+=(f(x+2,y) or f(x-2,y)) and (f(x,y+2) or f(x,y-2))
     return b/max(a,1)
+def bewegt(gut):
+    "alle Phasen bewegter Boeden (Wasser, Laufbaender): Art 6, nur wenn es keinen anderen Boden gibt, sonst flackert er unter Moebeln"
+    G=set(gut); B=set()
+    for r,R in RAEUME.items():
+        A=Counter(w&1023 for L in(R.bg1,R.bg2) for w in L)
+        P=[phase(r,p) for p in range(3)]
+        for n in range(0x1b0,0x1d0):
+            T={fnv(kanon(p.kachel(n))[0]) for p in P if any(p.kachel(n))}
+            if len(T)>1 and (T&G or A[n]>=24 and all(all(p.kachel(n)) for p in P)): B|=T
+    return B
 if __name__=='__main__':
     Z=[(k,n,flaechig(k)) for k,n in N.most_common()]; gut=[k for k,n,f in Z if (f>=.8 or k in EIN and f>=.4) and k not in FACKEL]
-    print(len(N),len(gut)); print([(f'{k:016x}',n,round(f,2),hex(min(RR[k]))) for k,n,f in Z if .4<f<.93]); open(H/'boeden.txt','w').write('\n'.join(f'{k:016x}' +(' 5' if k in EIN else '') for k in gut)+'\n')
+    print(len(N),len(gut)); print([(f'{k:016x}',n,round(f,2),hex(min(RR[k]))) for k,n,f in Z if .4<f<.93]); LETZTE=bewegt(gut)|{0x8919e914cceea0c6}  # Gewebekante neben den Laufbaendern
+    open(H/'boeden.txt','w').write('\n'.join(f'{k:016x}' +(' 6' if k in LETZTE else ' 5' if k in EIN else '') for k in dict.fromkeys(gut+sorted(LETZTE)))+'\n')
     # Objekte ohne Boden in Reichweite (gleiche Suche wie das Spiel)
     G=set(gut); o=0; m=Counter()
     for r,R in RAEUME.items():

@@ -59,6 +59,8 @@ enum {
   // R, G, B are not a colour but the provenance bytes of a shape on the
   // subscreen. Its H/V flips are in bits 3 and 7 of G.
   kHdMathFlag_Shape    = 4,
+  // From this bit on: entry of HdTile_Grounds under that shape, 0 = none.
+  kHdMathGroundShift   = 3,
 };
 
 typedef enum HdTileSceneGroup {

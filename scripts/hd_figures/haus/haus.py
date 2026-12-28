@@ -7,7 +7,8 @@ os.environ.setdefault('DUMP',str(BAU/'innenraeume/dump')); sys.path[:0]=[str(H),
 from raeume import lade
 from formen import kanon,fnv
 import mische
-RAEUME=lade(); LIB=ctypes.CDLL(str(H/'aus/fit.dylib'))
+RAEUME=lade(); LIB=ctypes.CDLL(str(H/'aus/fitn.dylib'))
+import json; FARBEN=json.load(open(H/'aus/farben.json')) if (H/'aus/farben.json').exists() else {}  # siehe farben.py
 def bild(name):
     d=(H/'aus'/f'{name}.f32').read_bytes(); w,h=struct.unpack_from('<2i',d); return w,h,d[8:]
 def phase(raum,n):
@@ -25,8 +26,9 @@ def kacheln(plan,melde=True):
                 u=L[(y0+ty)*64+x0+tx]; k=r.kachel(u&1023)
                 if not any(k): continue
                 q=b''.join(d[((ty*32+y)*w*32+tx*32)*68:][:32*68] for y in range(32)); p=u>>10&7
-                pal=(ctypes.c_float*48)(*[v for c in range(16) for v in r.farbe(p,c)]); o=ctypes.create_string_buffer(4096); LIB.fit(q,1024,pal,o)
-                c,f=kanon(k); f^=u>>14&3; e=bytearray(4096); o=o.raw
+                c,f=kanon(k); eig=[v for c_ in range(16) for v in r.farbe(p,c_)]; T=[eig]+[x for x in FARBEN.get(f'{fnv(c):x}',[]) if x!=eig]
+                pal=(ctypes.c_float*(48*len(T)))(*[v for x in T for v in x]); o=ctypes.create_string_buffer(4096); LIB.fitn(q,1024,pal,len(T),o)
+                f^=u>>14&3; e=bytearray(4096); o=o.raw
                 for y in range(32):
                     for x in range(32):
                         X=31-x if f&1 else x; Y=31-y if f&2 else y

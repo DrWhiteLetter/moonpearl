@@ -107,6 +107,7 @@ typedef enum HdShapeGround {
   kHdShapeGround_AlongY,
   kHdShapeGround_Border,  // of a carpet: neither ground nor furniture
   kHdShapeGround_Carpet,  // a floor, but not under the fringes of its own border
+  kHdShapeGround_Last,    // only if there is no other: moving water, conveyor belts, trims
   kHdShapeGround_Mask = 7,
   kHdShapeGround_SeeThrough = 8,  // a part of the tile shows the ground
 } HdShapeGround;

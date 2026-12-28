@@ -258,7 +258,7 @@ uint64_t HdShape_OwnMask(const uint8_t *rgba) {
 
 int HdShape_Ground(const uint8_t *rgba) {
   int kind = 0;
-  while (kind < kHdShapeGround_Carpet && rgba[kind * 4 + 3] == 254) kind++;
+  while (kind < kHdShapeGround_Last && rgba[kind * 4 + 3] == 254) kind++;
   for (int i = 0; i < kHdShapeSize * kHdShapeSize; i++) {
     const uint8_t c = rgba[i * 4 + 3];
     if (c > 128 && c < 254) return kind | kHdShapeGround_SeeThrough;

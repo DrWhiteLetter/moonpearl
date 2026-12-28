@@ -2,7 +2,7 @@
 import sys; from haus import *; from vorschau import png
 def art(D,k):
     v=D.get(k); n=0
-    while v and n<5 and v[n*4+3]==254: n+=1
+    while v and n<6 and v[n*4+3]==254: n+=1
     return n
 _G={}
 def glas(D,k):
@@ -18,6 +18,9 @@ def gerade(r,D,w,tx,ty,rand):
             elif n%2==0 and (a==1 or a==5 and not rand): return u
     return None
 def boden(r,L,D,tx,ty):
+    u=_boden(r,L,D,tx,ty)
+    return u if u is not None else _boden(r,r.bg2 if L is r.bg1 else r.bg1,D,tx,ty)
+def _boden(r,L,D,tx,ty):
     rand=art(D,key(r,L[ty*64+tx]))==4
     "wie HdRoom_FindGround in hd_tile_layer.c"
     w=lambda x,y: L[y*64+x] if 0<=x<64 and 0<=y<64 else None
@@ -39,13 +42,13 @@ def boden(r,L,D,tx,ty):
     for n in range(2,17,2):
         u=w(tx,ty+n)
         if u is not None and art(D,key(r,u))==1: return u
-    for g in (1,5):
+    for g in (1,5,6):
       for n in range(1,9):
         for i in range(n+1):
             for sx in (1,-1):
                 for sy in (1,-1):
                     u=w(tx+2*i*sx,ty+2*(n-i)*sy)
-                    if u is not None and art(D,key(r,u)) ==g and not(rand and g==5): return u
+                    if u is not None and art(D,key(r,u)) ==g and not(rand and g>1): return u
     return None
 offen={}
 _K={}
