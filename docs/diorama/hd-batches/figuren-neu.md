@@ -45,3 +45,10 @@ Kholdstares Eispanzer und der Lichtkegel der Lampe sind Hintergrundkacheln auf d
 - Bewusst unverändert: Schrift, Karten und Rubinbeträge.
 - Bebenblitze: Das Spiel setzt dieselben Teile mit bis zu 2 Punkten Versatz aneinander. Die Enden laufen deshalb schlank aus, ein leichter Knick bleibt an einzelnen Stößen wie im Original. `effekte1_ketten.py` zeigt alle Stöße.
 - Der Eispanzer verschwindet beim Schmelzen ohne Ausblenden. Das ist das Verhalten des Originalspiels.
+
+## Altarschrank im Sanktuarium neu gezeichnet
+
+Der verschiebbare Schrein (spr071, `SageMantle`, 32×32) hatte in der ersten Fassung viele Beschläge der Vorlage verloren. Er ist jetzt
+ein eigenes gemaltes Relief in `altar.cpp` / `plan_altar.py` statt eines 3D-Modells: Kartusche mit Krone und Edelstein, doppelte Schwingen
+mit Blattstein, Kelch in der Mitte, Pfeiler mit Gurt, Sims, gefasste Jadefelder, Rosenstein und Sockel mit Füßen folgen Zug für Zug der Vorlage;
+feine Ranken im Holz sind ergänzt. `zusammen.sh` setzt `altar` vor `rest1a–d` ein; die übrigen Bilder aus `rest1c` sind unverändert.

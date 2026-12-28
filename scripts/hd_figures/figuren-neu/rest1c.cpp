@@ -1,10 +1,9 @@
-// Fallender Zauberer (041), Eisenkugeln (046), Glasflasche (055), Sessel und Altarschrank (071), Goriya-Maul (044), Kolben des Druckschalters (082)
+// Fallender Zauberer (041), Eisenkugeln (046), Glasflasche (055), Sessel (071), Goriya-Maul (044), Kolben des Druckschalters (082)
 #include "rest1.h"
 enum{N_,W_ROBE,W_HUT,W_BAND,W_BART,W_HAUT,W_SAUM,W_SCHUH,W_INNEN,K_EISEN,F_GLAS,F_LIPPE,T_ROT,T_POLSTER,A_GOLD,A_FELD,A_JADE,A_ROSA,G_FELL,G_HELL,G_MAUL,G_NASE,G_ZAHN,D_STAB};
 static const float PW[16][3]={{0},{255,255,255},{164,164,164},{57,49,139},{115,106,197},{41,41,41},{222,139,49},{172,90,32}};
 static const float P4[16][3]={{0},{255,255,255},{222,98,98},{180,98,41},{246,164,106},{41,41,41},{180,148,255},{82,115,205}};
 static const float P3[16][3]={{0},{255,255,255},{180,189,49},{180,98,41},{246,164,106},{41,41,41},{246,123,131},{189,65,74}};
-static const float PA[16][3]={{0},{49,49,32},{164,131,32},{238,205,115},{246,180,205},{205,131,164},{106,189,131},{74,139,74}};
 static const float PG[16][3]={{0},{255,255,255},{49,90,49},{230,98,24},{222,172,0},{41,41,41},{82,197,148},{65,139,90}};
 static const float PD[16][3]={{0},{255,255,255},{205,90,49},{180,41,41},{230,115,115},{41,41,41},{189,189,205},{123,123,139}};
 static const Stoff ST[]={{5,5,0,0,1,1,0},{3,4,.1f,1,.7f,1.08f,.15f},{7,6,.0f,1,.7f,1.1f,.1f},{3,4,.2f,.9f,.8f,1,.2f},{2,1,.25f,1,.85f,1.03f,.1f},{7,6,.35f,1,.9f,1.15f,.1f},{7,6,.4f,1,.85f,1.12f,.2f},{7,5,.55f,.1f,.7f,1.05f,.3f},{5,7,.2f,.5f,.8f,1,0},{5,7,0,.4f,1,1,0},{7,6,.35f,1,.8f,1.06f,1},{6,1,.4f,1,.85f,1.04f,1},{7,6,.0f,.8f,.65f,1.05f,.2f},{6,1,.45f,1,.85f,1.03f,.1f},{2,3,.0f,.62f,.62f,1.04f,1},{1,2,.0f,.16f,.8f,1.1f,.1f},{7,6,.0f,1,.7f,1.1f,1},{5,4,.0f,1,.75f,1.08f,1},{7,6,.0f,.72f,.55f,1.08f,.25f},{6,1,.05f,.35f,.7f,1.06f,.3f},{5,3,.0f,.45f,.7f,1,.2f},{5,7,.0f,.3f,.8f,1,.8f},{1,1,0,0,.8f,1.03f,.3f},{5,5,0,0,1,1,0}};
@@ -24,23 +23,6 @@ static Tr sessel(V b){Tr t=leer();V p=ry(rx(b,-.30f)-V{0,-.6f,0},.62f); // Vorde
   for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2)u(t,kiste(p-V{x*3.0f,-4.3f,z*2.5f},{.6f,1.4f,.6f},.2f),T_ROT);
   u(t,kiste(p-V{0,-2.2f,0},{3.9f,1.2f,3.3f},.4f),T_ROT);u(t,kiste(p-V{.4f,-.6f,.0f},{3.4f,.75f,3.0f},.6f),T_POLSTER);
   u(t,kiste(p-V{-3.3f,1.6f,0},{.75f,3.9f,3.3f},.5f),T_ROT);u(t,kiste(p-V{-2.6f,2.0f,0},{.6f,2.6f,2.4f},.5f),T_POLSTER);return t;}
-// ---- Altarschrank 32x32, Bildraum
-static float band(V p,std::initializer_list<V>P,float r,float z,float h){float d=1e9f;const V*a=0;for(const V&e:P){if(a)d=std::min(d,kap({p.x,p.y,0},*a,e,r));a=&e;}V q{std::max(d,0.f),std::max(fabsf(p.z-z)-h,0.f),0};return hypotf(q.x,q.y)+std::min(std::max(d,fabsf(p.z-z)-h),0.f)-.25f;}
-static Tr altar(V b){Tr t=leer();V s=sy(b);float x=s.x,y=b.y;auto K=[&](float X,float Y,float hx,float hy,float z,float hz,float r,int m){u(t,kiste(s-V{X,Y,z},{hx,hy,hz},r),m);};
-  {float o=std::max(std::max(x-15.0f,(x*.62f+y*.78f)-20.0f),std::max(y-15.0f,-15.2f-y));float un=std::max(std::max(x-14.2f,y+8.8f),-15.2f-y);u(t,std::max(o,fabsf(b.z)-1.6f),A_FELD);(void)un;}
-  // Aussenrahmen, Deckel oben, Sockel unten
-  u(t,band(s,{{0,13.9f,0},{11.4f,13.9f,0},{13.9f,11.4f,0},{13.9f,8.6f,0}},.75f,1.6f,1.0f),A_GOLD);
-  u(t,band(s,{{13.9f,3.2f,0},{12.3f,.6f,0},{12.6f,-7.0f,0},{11.4f,-9.0f,0},{0,-9.0f,0}},.8f,1.6f,1.2f),A_GOLD);
-  u(t,band(s,{{13.8f,-9.4f,0},{13.8f,-14.1f,0},{0,-14.1f,0}},.65f,1.4f,.9f),A_GOLD);
-  // Schwingen, die sich unten in der Mitte treffen
-  u(t,band(s,{{14.2f,8.3f,0},{9.6f,8.0f,0},{5.6f,2.6f,0},{2.2f,-3.6f,0},{0,-5.6f,0}},.75f,2.0f,1.3f),A_GOLD);u(t,band(s,{{13.9f,6.0f,0},{11.0f,5.4f,0},{7.4f,.4f,0},{3.4f,-5.6f,0},{0,-7.6f,0}},.45f,1.6f,1.0f),A_GOLD);
-  u(t,band(s,{{10.6f,1.2f,0},{8.6f,-1.6f,0},{12.0f,-1.6f,0}},.42f,1.5f,.7f),A_GOLD);
-  for(int i=0;i<3;i++)u(t,ell(b-V{0,2.2f-i*2.2f,2.6f},{1.7f-.35f*i,.8f,1.0f}),A_GOLD);
-  // Mittelstein in Fassung, Fenster, Seitensteine
-  {V q=b-V{0,9.0f,2};float r=kiste(q,{2.5f,4.6f,1.7f},.9f);u(t,r,A_GOLD);u(t,kiste(q-V{0,.2f,1.5f},{1.35f,3.0f,.8f},.7f),A_JADE);}
-  u(t,ell(rz(s-V{9.3f,5.0f,2.4f},.95f),{1.6f,.85f,1.0f}),A_JADE);
-  K(8.2f,-4.9f,3.0f,2.2f,1.9f,.9f,.4f,A_JADE);u(t,std::max(std::max(fabsf(x-8.2f)-3.5f,fabsf(y+4.9f)-2.7f),std::max(-std::max(fabsf(x-8.2f)-2.8f,fabsf(y+4.9f)-2.0f),fabsf(b.z-2)-.8f)),A_GOLD);
-  {V q=b-V{0,-11.4f,2.6f};float d=std::max(std::max(q.y-1.4f,(fabsf(q.x)*.62f-q.y*.78f)-1.75f),fabsf(q.z)-.6f)-.25f;u(t,d,A_ROSA);u(t,std::max(d-.7f,q.z+.4f),A_GOLD);}return t;}
 // ---- Goriya mit offenem Maul: 0 von vorn, 1 Seite nach links
 static Tr maul(V b,int f){Tr t=leer(); // nur Rachen und Unterkiefer: die Schnauze zeigt schon der Kopf darueber
   b.y-=f?1.5f:.8f;
@@ -64,7 +46,6 @@ int main(int c,char**v){
     if(q.m==F_GLAS){ueber(q,1,6,.45f,1.03f,.85f*ss(.55f,.2f,n.z));ueber(q,7,6,.35f,.95f,.55f*ei(b.x,b.y,.3f,-2.0f,2.6f,2.6f,1.2f));ueber(q,1,1,0,1.05f,.95f*ei(b.x,b.y,-2.3f,-.6f,.62f,1.5f,.2f));ueber(q,1,1,0,1.05f,.9f*ei(b.x,b.y,-2.0f,-3.4f,.45f,.45f,.2f));ueber(q,1,6,.3f,1.03f,.8f*ei(b.x,b.y,2.2f,-3.9f,1.3f,.55f,.3f));}};
   neu(F,"FL",flasche,0,16,16,false,1,0,.1f);alle(F,v[1]);
   Figur S;S.pal=P3;S.st=ST;S.deko=[](Probe&q,V b,V n,int g,float k,float sp){};neu(S,"SE",sessel,0,16,16,false,.98f,.3f,-.2f);alle(S,v[1]);
-  Figur A;A.pal=PA;A.st=ST;A.kont=1;A.glanz=3;A.deko=[](Probe&q,V b,V n,int g,float k,float sp){float x=fabsf(b.x);if(q.m==A_JADE)ueber(q,6,4,.35f,1.1f,.6f*ss(.75f,.95f,sinf((x*.8f+b.y)*1.1f)));if(q.m==A_FELD)ueber(q,2,1,.5f,.8f,.5f*lin(sinf(x*1.3f)+.8f*sinf(b.y*1.1f+x*.4f),.16f));};neu(A,"AL",altar,0,32,32,true);alle(A,v[1]);
   Figur G;G.pal=PG;G.st=ST;G.deko=[](Probe&q,V b,V n,int g,float k,float sp){if(q.m==G_FELL)misch(q,3,4,.3f*k,.8f+.25f*k);};neu(G,"M0",[](V b){return maul(b,0);},0,8,8);neu(G,"M1",[](V b){return maul(b,1);},1,8,8);alle(G,v[1]);
   Figur D;D.pal=PD;D.st=ST;D.kst=.5f;D.deko=[](Probe&q,V b,V n,int g,float k,float sp){float x=fabsf(b.x),r=x;if(g&&b.y<0)r=hypotf(b.x,b.y);misch(q,5,5,0,1);ueber(q,3,4,.75f*ss(2.2f,1.2f,r)*(b.x<0?1:.35f),1.05f,ss(.55f,.8f,r)*ss(2.35f,2.1f,r));ueber(q,6,1,b.x<0?.95f:.45f,1,ss(2.75f,3.0f,r));};
   neu(D,"D0",[](V b){return stab(b,0);},0,8,8);neu(D,"D1",[](V b){return stab(b,1);},1,8,8);alle(D,v[1]);}
