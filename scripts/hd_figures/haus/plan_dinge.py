@@ -17,3 +17,5 @@ PLAN+=[("di_truhe",0x44,truhe((0x120,0x121),(0x130,0x131),(0x126,0x127)),0,0),("
 PLAN+=[("di_pflockein",0xb,[[0x19d8,0x59d8],[0x19d9,0x59d9]],0,0)]  # eingeschlagen (setzt das Spiel)
 
 BODEN={"di_eis":1}
+TIEF={n:1.1 for n in("di_ko","di_ku","di_ks","di_koe","di_kue","di_kui")}
+TIEF["di_ks"]=(1.1,0x58,5,44); TIEF["di_kui"]=(1.1,0x58,5,46)

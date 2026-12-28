@@ -2625,6 +2625,7 @@ typedef struct HdTileGl {
   GLint u_shape_tex;
   GLint u_palette_tex;
   GLint u_grounds;
+  GLint u_camera;
 } HdTileGl;
 
 static HdTileGl g_tile_gl;
@@ -3412,6 +3413,7 @@ static const char kTileFsEs[] =
     "uniform highp sampler2D uShapeTex;\n"
     "uniform highp sampler2D uPaletteTex;\n"
     "uniform ivec2 uGrounds[15];\n"
+    "uniform ivec2 uCamera;\n"
     "out vec4 FragColor;\n"
     "int unpackSlot(vec4 pr) {\n"
     "  return int(floor(pr.r * 255.0 + 0.5)) + int(floor(pr.b * 255.0 + 0.5)) * 256;\n"
@@ -3463,11 +3465,34 @@ static const char kTileFsEs[] =
     "  vec4 c = shapeSample(id, flip, sub);\n"
     "  return c.a < 0.01 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);\n"
     "}\n"
+    "// A floor repeats every 16 pixels. Soft lighter and darker areas, fixed to the room, hide that.\n"
+    "// Only for tiles marked as kHdShapeGround_Floor: everything else keeps its exact colours.\n"
+    "float areaHash(ivec2 c) {\n"
+    "  uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u;\n"
+    "  h = (h ^ (h >> 13)) * 1274126177u;\n"
+    "  return float((h ^ (h >> 16)) & 1023u) / 1023.0;\n"
+    "}\n"
+    "float areaNoise(vec2 w) {\n"
+    "  ivec2 c = ivec2(floor(w));\n"
+    "  vec2 f = smoothstep(0.0, 1.0, fract(w));\n"
+    "  return mix(mix(areaHash(c), areaHash(c + ivec2(1, 0)), f.x),\n"
+    "             mix(areaHash(c + ivec2(0, 1)), areaHash(c + ivec2(1, 1)), f.x), f.y);\n"
+    "}\n"
+    "float floorLight(vec3 id, ivec2 p, vec2 sub) {\n"
+    "  int shape = toByte(id.r) + (toByte(id.b) & 15) * 256 - 1;\n"
+    "  int cols = max(textureSize(uShapeTex, 0).x / 32, 1);\n"
+    "  ivec2 origin = ivec2(shape % cols, shape / cols) * 32;\n"
+    "  if (toByte(texelFetch(uShapeTex, origin, 0).a) != 254) return 1.0;\n"
+    "  if (toByte(texelFetch(uShapeTex, origin + ivec2(1, 0), 0).a) == 254) return 1.0;\n"
+    "  vec2 w = vec2(uCamera + p) + sub;\n"
+    "  w = vec2(w.x * 0.8 - w.y * 0.6, w.x * 0.6 + w.y * 0.8);\n"  // not in line with the tiles
+    "  return 0.89 + 0.13 * areaNoise(w / 41.0) + 0.09 * areaNoise(w / 15.0 + 7.3);\n"
+    "}\n"
     "// What shows through the shape sampled last. `place` is the position in the tile.\n"
-    "vec3 groundColor(int ground, int place, vec2 sub) {\n"
+    "vec3 groundColor(int ground, int place, ivec2 p, vec2 sub) {\n"
     "  ivec2 g = uGrounds[ground - 1];\n"
     "  vec3 id = vec3(float(g.x & 255), float(place), float(g.x >> 8)) / 255.0;\n"
-    "  return shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb;\n"
+    "  return shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb * floorLight(id, p, sub);\n"
     "}\n"
     "// Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
     "vec3 applyMath(vec3 rgb, ivec2 p, vec2 sub) {\n"
@@ -3482,7 +3507,7 @@ static const char kTileFsEs[] =
     "    int ground = mFlags >> 3 & 15;\n"
     "    if (ground > 0 && groundShare > 0.0) {\n"
     "      float share = clamp(groundShare, 0.0, 1.0);\n"
-    "      s.rgb = mix(s.rgb, groundColor(ground, g, sub) * s.a, share);\n"
+    "      s.rgb = mix(s.rgb, groundColor(ground, g, p, sub) * s.a, share);\n"
     "    }\n"
     "    operand = (mFlags & 2) != 0 ? s.rgb / max(s.a, 0.01) : s.rgb + uMathBackdrop * (1.0 - s.a);\n"
     "  }\n"
@@ -3506,12 +3531,12 @@ static const char kTileFsEs[] =
     "    // Room shape: colours of the game, no extra lighting.\n"
     "    vec4 shape = shapeColor(prov.rgb, ivec2(provFlags & 1, provFlags & 2), sub);\n"
     "    if (shape.a < 0.5) discard;\n"
-    "    vec3 c = shape.rgb;\n"
+    "    vec3 c = shape.rgb * floorLight(prov.rgb, p, sub);\n"
     "    int place = toByte(prov.g);\n"
     "    int ground = (place >> 3 & 1) | (place >> 6 & 2) | (provFlags >> 3 & 4) | (provFlags >> 4 & 8);\n"
     "    if (ground > 0 && groundShare > 0.0) {\n"
     "      float share = clamp(groundShare, 0.0, 1.0);\n"
-    "      c = mix(c, groundColor(ground, place, sub), share);\n"
+    "      c = mix(c, groundColor(ground, place, p, sub), share);\n"
     "    }\n"
     "    if (uHasMathTex != 0 && (provFlags & 8) != 0) c = applyMath(c, p, sub);\n"
     "    FragColor = vec4(clamp(c, 0.0, 1.0) * uBrightness, 1.0);\n"
@@ -4232,6 +4257,7 @@ void HdTile_GlInit(bool opengl_es) {
   g_tile_gl.u_shape_tex = glGetUniformLocation(g_tile_gl.prog, "uShapeTex");
   g_tile_gl.u_palette_tex = glGetUniformLocation(g_tile_gl.prog, "uPaletteTex");
   g_tile_gl.u_grounds = glGetUniformLocation(g_tile_gl.prog, "uGrounds");
+  g_tile_gl.u_camera = glGetUniformLocation(g_tile_gl.prog, "uCamera");
 
   static const float kQuadVerts[] = {
     -1.0f,  1.0f,  0.0f, 0.0f,
@@ -4399,6 +4425,7 @@ static void RenderTilePass(int vp_x, int vp_y, int vp_w, int vp_h,
   GLint grounds[kHdRoomGrounds * 2] = {0};
   for (int i = 0; i < g_ground_count * 2; i++) grounds[i] = g_grounds[i / 2][i & 1];
   glUniform2iv(g_tile_gl.u_grounds, kHdRoomGrounds, grounds);
+  glUniform2i(g_tile_gl.u_camera, g_frame.cam_x, g_frame.cam_y);
 
   glUniform2f(g_tile_gl.u_snes_size, (float)g_prov_w, (float)g_prov_h);
   glUniform2i(g_tile_gl.u_atlas_size, g_tile_gl.atlas_w, g_tile_gl.atlas_h);

@@ -10,3 +10,4 @@ PLAN+=[("d18_ruineh",0x1a,2,38,36),("d18_ruinev",0xa,2,11,12),("d18_sandh",0x83,
  ("d18_schnitt",0x43,1,18,4),("d18_schnitts",0x1b,1,37,5),("d18_torfuss",0x77,1,14,9),("d18_zyklop",0x27,2,30,33)]
 AUS|={(n,x,y) for n in("d18_schnitt","d18_schnitts") for x in range(3) for y in range(3) if (x if n=="d18_schnitt" else 2-x)!=y}
 AUS|={("d18_nischeh",1,1),("d18_nischev",1,1),("d18_nischev",1,2)}  # einfarbig dunkel, in 195 Raeumen benutzt: bleibt wie im Ausgangsstand
+TIEF={"d18_eisloch":1.1}

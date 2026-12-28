@@ -52,7 +52,7 @@ static Pkt ziegel(float u,float v,int s=0){static const float G[]={0,3.5f,6.5f,9
   float g=fbm(v*.75f,u*1.4f,6,0,131+s)-.5f,t=.90f+.26f*g+.10f*ss(.75f,.3f,f)-.24f*ss(h-.9f,h-.15f,f);Pkt p=ramp({9,10,11},.46f*t+.02f*ss(8,2,u));
   auf(p,ton(9,.85f),.92f*ss(.36f,.12f,std::min(i?f:9.f,h-f)));if(!i)auf(p,ton(9,.85f),.95f*ss(.62f,.35f,u));
   static const float J[]={.5f,4.5f,.5f,4.5f,7.5f,.5f,4.5f,.5f,4.5f,7.5f,.5f};auf(p,ton(9,.85f),.85f*ss(.34f,.12f,fabsf(remainderf(v-J[i],i<3?16:8))));return p;}
-static Pkt zschraeg(float x,float y){float u=x+y-8;if(u<0)return ziegel(3.4f+fabsf(remainderf(u,6.f)),x-y+64); /* Ecke hinter dem Mauerkranz: Ziegel laufen weiter, sonst scheint der Boden durch */ if(u>=24)return ton(9,.95f);return ziegel(u,x-y+64);}
+static Pkt zschraeg(float x,float y){float u=x+y-8;if(u<0)return mauer(u+24,x-y+8); /* Ecke: das untere Ziegelband der hellen Mauer laeuft bis zur Kante */ if(u>=24)return ton(9,.95f);return ziegel(u,x-y+64);}
 // ================= Tueren. u von aussen 0..32, v quer 0..32, s = Abstand vom Rand der Tuer, a = von der Mitte =================
 static const float PB=5.6f;
 static void pfosten(Pkt&p,float u,float s){ // wie die offenen Tueren in wandteile.cpp

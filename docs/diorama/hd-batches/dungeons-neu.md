@@ -34,10 +34,17 @@ Dinge, die nur die Kachel wechseln, haben in beiden Zuständen dieselbe Bauform:
 - Im Emulator Stichproben in 43 Räumen aller Dungeons und Höhlen
 - Im Emulator gehoben: Krug, Totenkopfkrug, Krug in Links Haus, grauer Stein, Büsche, Steine, Felsen und Schilder in beiden Welten. Geschoben: Block und Königsgrab
 
+## Nachbesserung
+
+| Punkt | Ergebnis |
+|---|---|
+| Wiederholung auf Bodenflächen | Der Shader hellt Böden (Bodenart 1) in weichen, am Raum festen Flecken auf und ab (`floorLight` in `hd_tile_layer.c`). Gegenstände behalten ihre Farbe |
+| Stufen an Gruben und Eislöchern | `TIEF` in den Plänen dunkelt den Rand zum Loch hin ab, die Stufen verschwinden im Schwarz |
+| Schräge Mauer in Raum 113 | das untere Ziegelband läuft bis zur Kante |
+| Risse in aufgebrochenen Platten | laufen am Kachelrand schmal aus |
+| Olivbraune Wüstenbüsche | bleiben: so sind sie im Original, die frühere Orangefärbung war falsch |
+
 ## Bekannte Grenzen
 
-- Große Bodenflächen wiederholen sich sichtbar alle 16 Punkte
-- Wo die Vorlage durchsichtige Pixel hat, bleiben Kanten leicht gestuft (Felsschale in a4, Schleier in 54, Grubenränder, Eisloch)
-- Raum 113: an der schrägen Außenmauer sind die Ziegel leicht gestuft
-- Aufgebrochene Bodenplatten enden gerade
-- Die hellen Büsche der Wüste sind jetzt so olivbraun wie beim Tragen
+- Das 16-Punkte-Muster der Böden ist abgeschwächt, aber bei genauem Hinsehen noch erkennbar
+- Die Risskacheln wiederholen sich in einer Platte, deshalb können sie nicht nur an deren Außenrand auslaufen

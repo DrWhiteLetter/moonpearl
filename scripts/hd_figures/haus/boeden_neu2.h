@@ -69,10 +69,10 @@ static Pkt bruchboden(float x,float y){
   int tx=(int)(x/8),ty=(int)(y/8);float u=x-tx*8,v=y-ty*8;bool gx=tx&1,gy=ty&1;int art=!tx&&!ty?0:(gx&&!gy)?1:(!gx&&gy)?2:3;
   float f=fbm(u*.75f,v*.75f,6,6,460)-.5f,g=korn(u,v,8,461);
   // Rand rechts/unten (P) quert bei y 5,3 / x 2,8, Rand links/oben (Q) bei y 2,5 / x 5,6; B.links = C.links = P, B.oben = C.oben = P
-  static const Zg A[]={{8,5.3f,5.6f,5.8f,.50f,.60f},{5.6f,5.8f,2.8f,8,.60f,.50f},{5.6f,5.8f,3.6f,3.4f,.55f,.35f},{3.6f,3.4f,1.f,3.8f,.32f,.06f},{3.6f,3.4f,4.4f,1.0f,.32f,.06f}};
-  static const Zg Bb[]={{0,5.3f,2.2f,4.4f,.50f,.66f},{2.2f,4.4f,2.8f,0,.40f,.50f},{2.2f,4.4f,5.2f,5.4f,.70f,.60f},{5.2f,5.4f,5.6f,8,.55f,.34f},{5.2f,5.4f,6.4f,3.2f,.45f,.36f},{6.4f,3.2f,8,2.5f,.36f,.34f},{6.4f,3.2f,5.4f,1.2f,.3f,.06f}};
-  static const Zg C[]={{2.8f,0,3.8f,2.8f,.50f,.62f},{3.8f,2.8f,0,5.3f,.42f,.50f},{3.8f,2.8f,6.2f,2.2f,.45f,.38f},{6.2f,2.2f,8,2.5f,.38f,.34f},{3.8f,2.8f,4.6f,5.8f,.62f,.45f},{4.6f,5.8f,5.6f,8,.45f,.34f},{4.6f,5.8f,2.6f,6.9f,.3f,.06f}};
-  static const Zg D[]={{0,2.5f,2.4f,3.2f,.34f,.55f},{2.4f,3.2f,5.6f,0,.40f,.34f},{2.4f,3.2f,4.6f,5.0f,.62f,.72f},{4.6f,5.0f,8,5.3f,.66f,.50f},{4.6f,5.0f,2.8f,8,.62f,.50f},{4.6f,5.f,6.2f,2.8f,.4f,.06f},{2.4f,3.2f,.9f,6.2f,.36f,.06f}};
+  static const Zg A[]={{8,5.3f,5.6f,5.8f,.14f,.60f},{5.6f,5.8f,2.8f,8,.60f,.14f},{5.6f,5.8f,3.6f,3.4f,.55f,.35f},{3.6f,3.4f,1.f,3.8f,.32f,.06f},{3.6f,3.4f,4.4f,1.0f,.32f,.06f}};
+  static const Zg Bb[]={{0,5.3f,2.2f,4.4f,.14f,.66f},{2.2f,4.4f,2.8f,0,.40f,.14f},{2.2f,4.4f,5.2f,5.4f,.70f,.60f},{5.2f,5.4f,5.6f,8,.55f,.14f},{5.2f,5.4f,6.4f,3.2f,.45f,.36f},{6.4f,3.2f,8,2.5f,.36f,.14f},{6.4f,3.2f,5.4f,1.2f,.3f,.06f}};
+  static const Zg C[]={{2.8f,0,3.8f,2.8f,.14f,.62f},{3.8f,2.8f,0,5.3f,.42f,.14f},{3.8f,2.8f,6.2f,2.2f,.45f,.38f},{6.2f,2.2f,8,2.5f,.38f,.14f},{3.8f,2.8f,4.6f,5.8f,.62f,.45f},{4.6f,5.8f,5.6f,8,.45f,.14f},{4.6f,5.8f,2.6f,6.9f,.3f,.06f}};
+  static const Zg D[]={{0,2.5f,2.4f,3.2f,.14f,.55f},{2.4f,3.2f,5.6f,0,.40f,.14f},{2.4f,3.2f,4.6f,5.0f,.62f,.72f},{4.6f,5.0f,8,5.3f,.66f,.14f},{4.6f,5.0f,2.8f,8,.62f,.14f},{4.6f,5.f,6.2f,2.8f,.4f,.06f},{2.4f,3.2f,.9f,6.2f,.36f,.06f}};
   const Zg*Z=art==0?A:art==1?Bb:art==2?C:D;int n=art==0?5:7;
   float t=.44f+.42f*f+.16f*g;Pkt p=ramp({10,11,12},t);
   auto Q=[&](float a,float b,float w){float q=0;q=zug(a,b,Z,n,w);return q;};float rand=std::min(std::min(u,8-u),std::min(v,8-v));(void)rand;
