@@ -26,9 +26,9 @@ foreach(patch ${ZELDA3_PATCHES})
   # Stop git from finding the enclosing repository; inside one, apply would silently
   # skip paths outside the current directory. Upstream files are CRLF in its repository
   # while patches are LF, and checkouts may convert either way (core.autocrlf), so line
-  # endings are ignored when matching.
+  # endings are ignored when matching. LC_ALL=C keeps the message checked below in English.
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR}
+    COMMAND ${CMAKE_COMMAND} -E env GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR} LC_ALL=C
             ${GIT_EXECUTABLE} apply --verbose --ignore-whitespace ${patch}
     WORKING_DIRECTORY ${ZELDA3_PATCHED}
     RESULT_VARIABLE result

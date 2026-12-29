@@ -140,6 +140,13 @@ static void TestSuppressionLifecycleAndFallback(void) {
   HdDialogue_OnGlyph(0, 4, 4, 89);
   assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
 
+  // Moving the pointer of a choice only rewrites the pointer, the answers stay.
+  HdDialogue_OnInit(0x6244, 0x3980, true);
+  HdDialogue_OnGlyph(0, 0, 8, 68);
+  HdDialogue_OnGlyph(0, 8, 6, 1);
+  HdDialogue_OnGlyph(0, 0, 8, 89);
+  assert(HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
+
   // Finish resets cleanly
   HdDialogue_OnFinish();
   assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));

@@ -219,19 +219,13 @@ void HdDialogue_OnBorder(int visible_rows) {
   g_state.border_rows = visible_rows;
 }
 
-void HdDialogue_OnResetLines(void) {
-  if (!g_state.active)
-    return;
-  memset(g_state.lines, 0, sizeof(g_state.lines));
-  g_state.scroll_y = 0;
-}
-
 void HdDialogue_OnGlyph(int line_idx, int x_px, int width_px, int glyph_idx) {
   if (!g_state.active)
     return;
   if (line_idx < 0 || line_idx >= kHdDialogueMaxLines)
     return;
   // Some messages write over a line without clearing it, with spaces at its end.
+  // Moving the pointer of a choice writes nothing but the pointers again.
   HdDialogueLine *line = &g_state.lines[line_idx];
   int kept = 0;
   for (int i = 0; i < line->count; i++) {

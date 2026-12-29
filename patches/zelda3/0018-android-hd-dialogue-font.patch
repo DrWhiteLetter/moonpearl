@@ -30,17 +30,7 @@
    Text_LoadCharacterBuffer();
    memset(messaging_buf, 0, 0x7e0);
    nmi_subroutine_index = 2;
-@@ -2154,6 +2163,9 @@
-   vwf_flag_next_line = 0;
-   vwf_var1 = 0;
-   vwf_line_ptr = 0;
-+#ifdef __ANDROID__
-+  HdDialogue_OnResetLines();
-+#endif
- }
- 
- enum {
-@@ -2292,9 +2304,15 @@
+@@ -2292,9 +2301,15 @@
      }
      case kTextCmd_Position:
        text_msgbox_topleft = kText_Positions[TEXTCMD_PARAM(cmd)];
@@ -56,7 +46,7 @@
        break;
      default:
        // This combination is handled when rendering instead of here
-@@ -2349,6 +2367,9 @@
+@@ -2349,6 +2364,9 @@
    d = RenderText_DrawBorderRow(d, 12);
    nmi_load_bg_from_vram = 1;
    text_render_state = 2;
@@ -66,7 +56,7 @@
  }
  
  void RenderText_Draw_BorderIncremental() {  // 8ec919
-@@ -2373,6 +2394,9 @@
+@@ -2373,6 +2391,9 @@
      text_incremental_state++;
      break;
    }
@@ -76,7 +66,7 @@
  }
  
  void RenderText_Draw_CharacterTilemap() {  // 8ec97d
-@@ -2507,6 +2531,9 @@
+@@ -2507,6 +2528,9 @@
    messaging_module = 0;
    submodule_index = 0;
    main_module_index = saved_module_for_menu;
@@ -86,7 +76,7 @@
  }
  
  void VWF_RenderSingle(int c) {  // 8ecab8
-@@ -2527,6 +2554,9 @@
+@@ -2527,6 +2551,9 @@
    int i = vwf_var1++;
    uint8 arrval = vwf_arr[i];
    vwf_arr[i + 1] = arrval + width;
@@ -96,7 +86,7 @@
    uint16 r10 = (c & 0x70) * 2 + (c & 0xf);
    uint16 r0 = arrval * 2;
    const uint16 *src2 = (uint16*)(kFontData + r10 * 16);
-@@ -2599,6 +2629,9 @@
+@@ -2599,6 +2626,9 @@
  }
  
  void RenderText_Draw_ChooseItem() {  // 8ecd88
@@ -106,7 +96,7 @@
    if (text_wait_countdown2 != 0) {
      if (--text_wait_countdown2 == 1)
        RenderText_FindYItem_Next();
-@@ -2730,7 +2763,11 @@
+@@ -2730,7 +2760,11 @@
      for (int i = 0x34f; i <= 0x3ef; i += 8)
        p[i] = 0;
  

@@ -41,7 +41,6 @@ void HdDialogue_OnInit(uint16_t topleft, uint16_t tilemap_cur, bool is_eu);
 void HdDialogue_OnPosition(uint16_t topleft);
 void HdDialogue_OnColor(uint16_t tilemap_cur);
 void HdDialogue_OnBorder(int visible_rows);
-void HdDialogue_OnResetLines(void);
 void HdDialogue_OnGlyph(int line_idx, int x_px, int width_px, int glyph_idx);
 void HdDialogue_OnScrollStep(int scroll_subpixel);
 void HdDialogue_OnChooseItem(void);
