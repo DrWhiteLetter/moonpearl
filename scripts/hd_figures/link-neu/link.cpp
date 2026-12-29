@@ -48,23 +48,55 @@ static void gesicht(Probe&q,V p,const Kopf&K,float L){
   if(K.mund==0||K.mund==3){float s=K.mund==3?-1:1;float a=ss(.27f,.13f,fabsf(my-s*(.22f*x*x-.1f)))*ss(.95f,.75f,fabsf(x));ueber(q,7,5,.65f,.7f,a);}
   else{float hh=K.mund==2?.95f:.62f;float a=ei(x,my,0,-.05f,.85f,hh);ueber(q,7,5,.55f,.75f,a);ueber(q,7,8,.5f,1,a*ei(x,my,0,-.05f-hh*.55f,.6f,hh*.45f));ueber(q,1,1,0,.95f,a*ss(hh*.45f,hh*.62f,my));}
 }
+// Stofffalten und Straehnen: nur Licht und Farbe, der Umriss bleibt in jeder Pose gleich
+static float welle(float t){float c=.5f+.5f*cosf(t);return c*c*(3-2*c);} // runder Ruecken, enges Tal
+static float falten(int m,V q,const Szene&S){
+  if(m==M_HUT){ // vom Bund aufsteigende Falten, quer gestauchter Zipfel, Mittelnaht
+    float w=atan2f(q.x,q.z+.3f),vorn=ss(-3.2f,-.5f,q.z),hoch=q.y-2.6f+.24f*q.z;
+    float a=.46f*welle(w*6.2f+1.1f*sinf(w*2.3f+.8f)+.34f*q.y+.6f)*ss(4.3f,.4f,hoch)*vorn;
+    float b=.38f*welle(q.z*1.9f+q.x*.55f+.8f*sinf(q.x*.7f+q.y*.5f)+q.y*.9f)*ss(-1.2f,-3.6f,q.z);
+    float c=.26f*welle(q.x*.75f+q.y*1.5f+q.z*.5f+1.6f*sinf(q.x*.45f))*ss(3.4f,5.2f,q.y)*vorn;
+    return a+b+c;}
+  if(m==M_HUTSAUM)return .10f*welle(atan2f(q.x,q.z)*13+q.y*1.2f);
+  if(m==M_TUNIKA){
+    for(int s=0;s<2;s++){V a=s?S.v.sr:S.v.sl,b=s?S.v.er:S.v.el,d=norm(b-a);float al=dot(q-a,d);V r=q-a-d*al;
+      if(al>.35f&&len(r)<1.9f&&fabsf(q.x)>2.6f)return .24f*welle(al*3.3f+1.4f*atan2f(r.z,r.x*(s?1:-1))+.5f)*ss(.35f,.9f,al);}
+    float w=atan2f(q.x,q.z);
+    if(q.y>5.1f)return .38f*welle(w*5.2f+(q.x>0?-1:1)*(q.y-5.6f)*1.25f+.5f)*ss(8.4f,5.8f,q.y)+.10f*welle(q.y*2.6f+q.x*1.1f)*ss(5.6f,6.6f,q.y);
+    return .30f*welle(w*9+1.5708f+S.b.schwung*2+.5f*sinf(w*3))*ss(5.0f,3.6f,q.y);}
+  return 0;}
+static float straehnen(V q,float&laengs){ // naechste Straehne: 0 Rille .. 1 Ruecken
+  V s=q;s.x=fabsf(q.x);float d1=1e9f,d2=1e9f;int id=0,n=0;const Straehne*z=nullptr;V qq=q;
+  auto nimm=[&](const Straehne&a,V p){float d=str(p,a);n++;if(d<d1){d2=d1;d1=d;id=n;z=&a;qq=p;}else if(d<d2)d2=d;};
+  for(auto&a:STIRN)nimm(a,q);for(auto&a:SEITE)nimm(a,s);for(auto&a:NACKEN)nimm(a,s);
+  V ach=z->b-z->a;laengs=cl(dot(qq-z->a,ach)/dot(ach,ach),0,1);V quer=norm(cross(ach,norm(qq-z->a-ach*laengs+V{0,0,.01f})));
+  float t=dot(qq-z->a,quer)/z->r; // feine Haare laufen in der Straehne auf die Spitze zu
+  float fein_=.5f+.5f*sinf(t*(5.2f+1.3f*(id%3))*(1+.8f*laengs)+id*1.7f);
+  return ss(.0f,.42f,d2-d1)*.72f+.28f*fein_;}
 static void farbe(Probe&q,V p,V n,V nl,const Szene&S,V d){
   static const V L=norm({-.55f,.95f,.75f});
+  float tal=1;V qf=S.art==0?inKopf(p,S.k):inKoerper(p,S.b);
+  if(!(S.art==0?S.k.hase:S.b.hase)&&(q.m==M_HUT||q.m==M_HUTSAUM||q.m==M_TUNIKA)){
+    auto hf=[&](V a){return falten(q.m,S.art==0?inKopf(a,S.k):inKoerper(a,S.b),S);};const float e=.06f;float h0=hf(p);
+    V g{(hf(p+V{e,0,0})-h0)/e,(hf(p+V{0,e,0})-h0)/e,(hf(p+V{0,0,e})-h0)/e};g=g-n*dot(g,n);float gl=len(g);if(gl>1.1f)g=g*(1.1f/gl);n=norm(n-g);
+    float um=0;for(int i=0;i<4;i++){V r=i==0?V{.5f,0,0}:i==1?V{-.5f,0,0}:i==2?V{0,.5f,0}:V{0,-.5f,0};um+=hf(p+r)*.25f;}tal=cl(1-3.2f*(um-h0),.60f,1.12f);}
   float dif=cl(dot(n,L)*.62f+.38f,0,1);float sch=schatten(S,p+n*.12f,L);float ao=1;{float o=0,w=1;for(int i=1;i<=4;i++){float h=.22f*i*i*.6f+.1f;o+=w*(h-karte(p+n*h,S,true).d);w*=.62f;}ao=cl(1-o*.62f,.32f,1);}
   float him=.5f+.5f*n.y;float l=dif*(.45f+.55f*sch);
-  float hell=cl(.36f+.80f*l+.12f*him,0,1.25f)*mixf(.62f,1,ao); // 0.3..1.2
+  float hell=cl(.36f+.80f*l+.12f*him,0,1.25f)*mixf(.62f,1,ao)*tal; // 0.3..1.2
   float fr=powf(1-cl(-dot(n,d),0,1),3);V H=norm(L-d);float sp=powf(cl(dot(n,H),0,1),28)*sch;
   float k=ss(.38f,1.05f,hell); // Licht/Schatten fuer den Farbwechsel
+  float ks=ss(.30f,1.36f,hell); // Stoff: Falten sollen auch im vollen Licht zeichnen
   V q0=S.art==0?inKopf(p,S.k):inKoerper(p,S.b);
   if(S.art==1&&S.b.hase){if(q.m==M_HAND||q.m==M_STIEFEL||q.m==M_SOHLE||q.m==M_STULPSTIEFEL)q.m=M_FELLHELL;else if(q.m==M_HAUT||q.m==M_STULPE||q.m==M_HEMD||q.m==M_HOSE)q.m=M_FELL;}
   if(S.art==0&&S.k.pitch<-2&&(q.m==M_HUT||q.m==M_HUTSAUM)&&q0.z>3.2f&&q0.y<3.f)q.m=M_HAAR; // Kopf im Nacken: Bund von unten nicht zwischen den Straehnen zeigen
   switch(q.m){
   case M_HAUT:misch(q,3,4,mixf(.72f,1,ss(.25f,.65f,hell)),mixf(.90f,1.09f,k));if(S.art==0){gesicht(q,q0,S.k,mixf(.85f,1.05f,k));}break;
   case M_HAND:misch(q,13,13,0,mixf(.68f,1.12f,k));break;
-  case M_HAAR:{float st=sinf(q0.x*5.2f+q0.y*1.3f+q0.z*2.6f)*.5f+.5f;float gl=ss(.72f,1,1-fabsf(n.y-.45f)*1.4f);misch(q,3,2,cl(.12f+.64f*k+.24f*(st-.5f)+.25f*gl*sch,0,1),mixf(.76f,1.05f,k)+.10f*gl);break;}
-  case M_HUT:misch(q,9,10,cl(k*.74f-.06f,0,1),mixf(.52f,1.05f,k));break;
+  case M_HAAR:{float la,st=straehnen(q0,la);float gl=ss(.70f,1,1-fabsf(n.y-.42f)*1.4f)*sch;
+    float ton=cl(.10f+.62f*k+.34f*(st-.55f)+.26f*gl*st-.10f*ss(.65f,1,la),0,1);misch(q,3,2,ton,mixf(.74f,1.05f,k)*mixf(.80f,1.03f,st)+.12f*gl*st);break;}
+  case M_HUT:misch(q,9,10,cl(ks*.90f-.10f,0,1),mixf(.50f,1.06f,ks));break;
   case M_HUTSAUM:{misch(q,9,10,cl(k*.5f,0,1),mixf(.46f,.88f,k));break;}
-  case M_TUNIKA:misch(q,9,10,cl(k*.62f-.05f,0,1),mixf(.50f,1.0f,k));break;
+  case M_TUNIKA:misch(q,9,10,cl(ks*.84f-.08f,0,1),mixf(.48f,1.05f,ks));break;
   case M_SAUM:misch(q,9,2,.42f*k+.25f,mixf(.55f,1.0f,k));break;
   case M_FELL:misch(q,8,1,mixf(.05f,.42f,k),mixf(.72f,1.10f,k));if(S.art==0)gesicht(q,q0,S.k,1);break;
   case M_FELLHELL:misch(q,1,8,mixf(.42f,.06f,k),mixf(.75f,1.0f,k));break;
@@ -100,7 +132,7 @@ static void rechne(const Szene&S,float*out){
 #ifndef OHNE_MAIN
 int main(int c,char**v){FILE*f=fopen(v[1],"r");std::string z;char buf[2048];std::vector<std::pair<std::string,Szene>>J;
   while(fgets(buf,sizeof buf,f)){char a,n[256];int o=0;if(sscanf(buf," %c %255s%n",&a,n,&o)<2)continue;Szene S;std::vector<float>w;char*p=buf+o,*e;for(;;){float x=strtof(p,&e);if(e==p)break;w.push_back(x);p=e;}w.resize(32);
-    if(a=='K'){S.art=0;S.k={w[0],w[1],w[2],w[3],w[4],w[5],(int)w[6],(int)w[7],w[8],w[9],w[10],(int)w[11]};}else{S.art=1;S.b={w[0],w[1],w[2],w[3],w[4],w[5],{w[6],w[7],w[8]},{w[9],w[10],w[11]},{w[12],w[13],w[14]},{w[15],w[16],w[17]},w[18],w[19],(int)w[20]};S.v=vorb(S.b);}J.push_back({n,S});}
+    if(a=='K'){S.art=0;S.k={w[0],w[1],w[2],w[3],w[4],w[5],(int)w[6],(int)w[7],w[8],w[9],w[10],(int)w[11]};}else{S.art=1;S.b={w[0],w[1],w[2],w[3],w[4],w[5],{w[6],w[7],w[8]},{w[9],w[10],w[11]},{w[12],w[13],w[14]},{w[15],w[16],w[17]},w[18],w[19],(int)w[20],(int)w[21]};S.v=vorb(S.b);}J.push_back({n,S});}
   std::atomic<size_t>nx{0};auto arb=[&]{for(size_t i;(i=nx++)<J.size();){std::vector<float>o(T*T*5);rechne(J[i].second,o.data());std::vector<unsigned char>b(o.begin(),o.end());FILE*g=fopen(J[i].first.c_str(),"wb");fwrite(b.data(),1,b.size(),g);fclose(g);}};
   std::vector<std::thread>W;for(int i=0;i<6;i++)W.emplace_back(arb);for(auto&w:W)w.join();}
 #endif

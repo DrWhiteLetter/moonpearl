@@ -32,7 +32,7 @@ enum Mat{M_NIX,M_HAUT,M_HAND,M_HAAR,M_HUT,M_HUTSAUM,M_TUNIKA,M_SAUM,M_GUERTEL,M_
 struct Tr{float d;int m;};
 static inline void u(Tr&t,float d,int m){if(d<t.d){t.d=d;t.m=m;}}
 struct Kopf{float yaw=0,pitch=0,roll=0,ox=0,oy=0,sc=1;int augen=0,mund=0;float zipfel=0,blickx=0,blicky=0;int hase=0;};
-struct Koerper{float yaw=0,neig=0,roll=0,ox=0,oy=0,sc=1;V hl{-5,5,1},hr{5,5,1},fl{-2,0,0},fr{2,0,0};float hoch=0,schwung=0;int hase=0;};
+struct Koerper{float yaw=0,neig=0,roll=0,ox=0,oy=0,sc=1;V hl{-5,5,1},hr{5,5,1},fl{-2,0,0},fr{2,0,0};float hoch=0,schwung=0;int hase=0,nurarm=0;};
 // ---------- Kopf ----------
 struct Straehne{V a,m,b;float r;};
 static const Straehne STIRN[]={
@@ -92,6 +92,7 @@ static void bein(Tr&t,V p,V hu,V k,V f,float yaw){
   u(t,bo,M_STIEFEL);V c=o-V{0,2.2f,-.25f};float r=sqrtf(c.x*c.x+c.z*c.z);u(t,sqrtf((r-1.35f)*(r-1.35f)+c.y*c.y*.5f)-.36f,M_STULPSTIEFEL);
   float so=ell(o-V{0,.95f,.8f},{1.62f,1.25f,2.32f});so=std::max(so,o.y-.42f);so=std::max(so,-o.y);u(t,so,M_SOHLE);}
 static Tr koerper(V p,const Koerper&K,const Vorb&v,bool fein){
+  if(K.nurarm){Tr a{1e9f,M_NIX};arm(a,p,{-4.5f,0,0},{1.0f,0,0},{5.0f,0,0},1);return a;} // gestreckter Schwertarm: eigene Kachel, kommt links aus dem Koerper
   Tr t{1e9f,M_NIX};
   V o=p;float w=atan2f(o.x,o.z);
   float rad=sqrtf(o.x*o.x+o.z*o.z*1.35f);

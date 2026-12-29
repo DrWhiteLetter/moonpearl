@@ -28,3 +28,10 @@ Kugelkettenwache (6a) in einer Auswahl, übrige Figuren mit bis zu sechs Posen j
 Im Spiel gesehen: blaue Wache (Raum 0x72) von vorn, hinten und seitlich, Schweinewachen in Gebiet 0x7b.
 
 Bilder (Original | vorher | nachher): `build/hd-batches/figuren-waffen/`, Auswahl in `vorher-nachher.png`.
+
+## Link: Falten, Strähnen und Zusatzkacheln
+
+- `link-neu/link.cpp`: `falten` (Mütze, Bund, Ärmel, Tunika) und `straehnen` ändern nur Licht und Farbe, nicht den Abstand. Der Umriss aller 702 Kacheln ist dadurch unverändert.
+- Neu im Modell statt aus der alten Filterstufe: gestreckter Schwertarm (Kachel 12,51), winziger Link am Ende des Sturzes (9,14), Körper zu Bild 272 (11,18). Die losen Hände des Sturzes (2,13 und 0,15) sind leer, das Modell hat eigene.
+- Der alte Schwertarm nutzte Farbe 14; die ist in der roten Tunika grün.
+- Zelda hat im Original keinen Bodenschatten (`CrystalMaiden_Draw` ruft `SpriteDraw_Shadow` nicht auf, `Priest_Draw` schon) und bleibt ohne.

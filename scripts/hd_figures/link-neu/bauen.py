@@ -16,7 +16,7 @@ HASE={(10,50):F,(8,52):R,(2,52):Bk}; HASENKOERPER={b for k,us in use.items() if 
 KOE=koerper(); KOE.update({(2,35):F,(2,38):F,(4,35):Bk,(4,38):-R,(0,38):-R,(4,22):R,(8,54):F,(8,50):-R,(1,14):.5,(14,54):Bk,(12,49):F,(6,48):2.2,(8,48):2.2,(10,48):2.2})
 for k in((6,18),(8,18),(10,14),(12,14),(14,14)): KOE.pop(k,None)
 for k in((0,0),(11,18),(0,26),(14,30)): KOE.pop(k,None)
-KOE[(14,30)]=F
+KOE[(14,30)]=F; KOE[(11,18)]=R
 WASSER=[(6,18),(8,18),(10,14),(12,14),(14,14),(0,37)]  # alte Wasser- und Blitzpunkte bleiben davor
 NASS={b for k in use if k[0]=='B' for b in[k[1]] if sum(c in(1,15) for c in px(b))>30 and b not in HASENKOERPER}
 for b in NASS: KOE.pop(b,None)
@@ -66,6 +66,14 @@ HGLEICH={(4,52):(2,4),(6,52):(0,4),(0,52):(6,2),(14,50):(10,2),(10,52):(0,2),(12
 SPRITZ={(6,16):(6,18),(8,16):(8,18)}
 OBEN={(4,50):(8,54),(0,50):(10,28),(2,50):(10,28),(10,22):(14,26),(12,22):(4,28),(14,22):(10,28)}  # Kopfblock zeigt auch die erhobenen Arme
 KLEIN={(10,8):(.5,.45),(12,8):(-.3,-.5)}
+# einzelne Zusatzkacheln: gestreckter Schwertarm, winziger Link am Ende des Sturzes; die losen Haende des Sturzes entfallen (das Modell hat eigene)
+ARMK,WINZIG,LOSE=(12,51),(9,14),[(2,13),(0,15)]
+def kachel(D,t):
+    z=bytearray()
+    for y in range(32):
+        o=((t//2*32+y)*64+t%2*32)*5
+        for x in range(32): a,c,m,s,al=D[o+x*5:o+x*5+5]; z+=bytes((a|c<<4,m,s,al)) if al else b'\0\0\0\0'
+    return bytes(z)
 def lad(n): return open(S+'t/'+n,'rb').read()
 def ueber(o,u): return b''.join(o[i:i+5] if o[i+4]>=u[i+4] or o[i+4]>127 else u[i:i+5] for i in range(0,20480,5))
 def altpunkte(b,D,nur=(1,15)):
@@ -103,6 +111,8 @@ def rendern(P):
     for b,p in HASENPOSE.items(): kz(n_('K',b),b,(0,)+p,sc=.98,hase=1)
     for b,(y,r) in KLEIN.items():
         kz(n_('K',b)+'k',(0,13),(0,y,0,r,-2.0*r/.45,1.2),sc=.55); bz(n_('K',b)+'b',(0,y,0,r,1.5*r/.45,-6.0,-4.6,7,1,4.6,7,1,-2.2,.4,0,2.2,.2,1),sc=.55)
+    J.append(f"B {S}t/armk 0 0 0 0 4 1 "+' '.join(['0']*12)+' 0 0 0 1')
+    kz('winzk',(0,13),(0,.5,0,.45,-.45,.75),4,4,sc=.36); bz('winzb',(0,.5,0,.45,.55,-3.9,-4.6,7,1,4.6,7,1,-2.2,.4,0,2.2,.2,1),4,4,sc=.36)
     open(S+'j.txt','w').write('\n'.join(J)+'\n'); cc('link.cpp',S+'link'); subprocess.check_call([S+'link',S+'j.txt'])
     # Kacheln: Block (Bogenplatz) -> Bild; spaetere ueberschreiben nicht
     B={}
@@ -134,6 +144,7 @@ def rendern(P):
                 o=((t//2*32+y)*64+t%2*32)*5
                 for x in range(32): a,c,m,s,al=B[b][o+x*5:o+x*5+5]; z+=bytes((a|c<<4,m,s,al)) if al else b'\0\0\0\0'
             K[k]=bytes(z)
+    for b,z in((ARMK,kachel(lad('armk'),1)),(WINZIG,kachel(ueber(lad('winzk'),lad('winzb')),0)),*((b,bytes(4096)) for b in LOSE)): K[T[b[1]*16+b[0]]]=z
     D={f.fnv(k):v for k,v in K.items()}; f.schreib(H+'hd.bin',D); print(len(D),'Kacheln, Fehler',f.pruefe(D)); return D
 def bildblock(D,b,vs=0):
     r=bytearray(20480); alt=0
