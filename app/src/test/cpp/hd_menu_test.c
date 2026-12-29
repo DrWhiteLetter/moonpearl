@@ -220,6 +220,28 @@ static void TestHiding(void) {
   assert(!HdHud_ShouldHideMenuLayer());
 }
 
+// The whole menu stays on the screen, whatever part of the picture is cropped.
+static void TestFit(void) {
+  static const int kScreens[][2] = {{1280, 570}, {2400, 1080}, {1920, 1080}, {1280, 800}, {1024, 768}, {800, 1280}, {2640, 1080}};
+  static const int kWidths[] = {256, 342, 394, 448};
+  for (int s = 0; s < 7; s++)
+    for (int k = 0; k < 4; k++)
+      for (int tall = 0; tall < 2; tall++)
+        for (int cover = 0; cover < 2; cover++) {
+          const int sw = kScreens[s][0], sh = kScreens[s][1], w = kWidths[k], h = tall ? 240 : 224;
+          int vw = sw, vh = sh;
+          if ((sw * h < sh * w) != (cover != 0)) vh = sw * h / w; else vw = sh * w / h;
+          const int x = (sw - vw) / 2, y = (sh - vh) / 2;
+          const HdMenuFit fit = HdMenu_Fit(w, h, sw, sh, x, y, vw, vh);
+          assert(fit.scale > 0.0f && fit.scale <= 1.0f);
+          const float px = (float)vw / (float)w, py = (float)vh / (float)h;
+          const float left = (float)x + fit.x * px, right = left + 256.0f * fit.scale * px;
+          const float top = (float)(sh - y - vh) + fit.y * py, bottom = top + 224.0f * fit.scale * py;
+          assert(left >= -1.5f && right <= (float)sw + 1.5f && top >= -1.5f && bottom <= (float)sh + 1.5f);
+          if (!cover) assert(fit.scale > 0.999f && fabsf(fit.y - (float)(h - 224) * 0.5f) < 0.01f);
+        }
+}
+
 int main(void) {
   int w = 0, h = 0, ch = 0;
   unsigned char *font = stbi_load("app/src/main/assets/hd-hud/dialogue_font_hd.png", &w, &h, &ch, 4);
@@ -232,6 +254,7 @@ int main(void) {
   TestSlots();
   TestBottleList();
   TestLayout();
+  TestFit();
   TestHiding();
   puts("hd_menu_test: ok");
   return 0;

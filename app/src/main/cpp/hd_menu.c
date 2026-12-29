@@ -591,6 +591,22 @@ void HdMenu_Build(const HdHudFrameState *f, const HdMenuCursor *c, HdMenuList *l
   if (bottles > 0.0f) BuildBottles(f, c, l, slide + (1.0f - bottles) * 8.0f, open * bottles);
 }
 
+HdMenuFit HdMenu_Fit(int snes_w, int snes_h, int screen_w, int screen_h,
+                     int vp_x, int vp_y, int vp_w, int vp_h) {
+  const float px = (float)snes_w / (float)vp_w, py = (float)snes_h / (float)vp_h;
+  const float left = fmaxf(0.0f, (float)-vp_x * px);
+  const float right = fminf((float)snes_w, (float)(screen_w - vp_x) * px);
+  const float top = fmaxf(0.0f, (float)(vp_y + vp_h - screen_h) * py);
+  const float bottom = fminf((float)snes_h, (float)(vp_y + vp_h) * py);
+  HdMenuFit fit;
+  fit.scale = fminf(1.0f, fminf((right - left) / 256.0f, (bottom - top) / 224.0f));
+  if (!(fit.scale > 0.0f)) fit.scale = 1.0f;
+  // In the middle of what is left, also of a taller or wider picture.
+  fit.x = (left + right - 256.0f * fit.scale) * 0.5f;
+  fit.y = (top + bottom - 224.0f * fit.scale) * 0.5f;
+  return fit;
+}
+
 // ---------------------------------------------------------------------------
 // OpenGL ES 3.0
 // ---------------------------------------------------------------------------
@@ -836,13 +852,14 @@ static bool KeepBackground(int x, int y, int w, int h) {
 
 static const uint8_t kCorner[6][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 0}, {0, 1}, {1, 1}};
 
+static HdMenuFit g_fit;
+
 static float NdcX(const HdHudFrameState *f, float x) {
-  return ((float)(f->snes_w - 256) * 0.5f + x) / (float)f->snes_w * 2.0f - 1.0f;
+  return (g_fit.x + g_fit.scale * x) / (float)f->snes_w * 2.0f - 1.0f;
 }
 
 static float NdcY(const HdHudFrameState *f, float y) {
-  // The menu stands in the middle of a taller picture.
-  return 1.0f - ((float)(f->snes_h - 224) * 0.5f + y) / (float)f->snes_h * 2.0f;
+  return 1.0f - (g_fit.y + g_fit.scale * y) / (float)f->snes_h * 2.0f;
 }
 
 static float g_verts[kHdMenuMaxGlyphs * 6 * kSpriteFloats];
@@ -883,7 +900,7 @@ static void DrawIcons(const HdHudFrameState *f, const HdMenuList *l, HdHudAtlasK
 
 void HdMenu_GlRender(const HdHudFrameState *f, float brightness,
                      unsigned status_tex, unsigned items_tex, unsigned font_tex,
-                     int vp_x, int vp_y, int vp_w, int vp_h) {
+                     int screen_w, int screen_h, int vp_x, int vp_y, int vp_w, int vp_h) {
   static HdMenuList list;
   static HdMenuCursor cursor;
   static uint32_t last_tick;
@@ -901,11 +918,17 @@ void HdMenu_GlRender(const HdHudFrameState *f, float brightness,
   glViewport(vp_x, vp_y, vp_w, vp_h);
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_SCISSOR_TEST);
-  const bool frosted = KeepBackground(vp_x, vp_y, vp_w, vp_h);
+  // Pixels of a cropped picture outside of the screen cannot be read.
+  const int back_x = vp_x > 0 ? vp_x : 0, back_y = vp_y > 0 ? vp_y : 0;
+  const int back_w = (vp_x + vp_w < screen_w ? vp_x + vp_w : screen_w) - back_x;
+  const int back_h = (vp_y + vp_h < screen_h ? vp_y + vp_h : screen_h) - back_y;
+  const bool frosted = back_w > 0 && back_h > 0 && KeepBackground(back_x, back_y, back_w, back_h);
   glEnable(GL_BLEND);
   glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
-  const float scale = (float)vp_h / (float)f->snes_h, scale_x = (float)vp_w / (float)f->snes_w;
+  g_fit = HdMenu_Fit(f->snes_w, f->snes_h, screen_w, screen_h, vp_x, vp_y, vp_w, vp_h);
+  const float scale = g_fit.scale * (float)vp_h / (float)f->snes_h;
+  const float scale_x = g_fit.scale * (float)vp_w / (float)f->snes_w;
   float *v = g_verts;
   for (int i = 0; i < list.num_shapes; i++) {
     const HdMenuShape *s = &list.shapes[i];
@@ -927,7 +950,7 @@ void HdMenu_GlRender(const HdHudFrameState *f, float brightness,
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, frosted ? g_menu.back_tex : font_tex);
   glUniform1i(g_menu.u_shape_back, 0);
-  glUniform4f(g_menu.u_shape_view, (float)vp_x, (float)vp_y, (float)vp_w, (float)vp_h);
+  glUniform4f(g_menu.u_shape_view, (float)back_x, (float)back_y, (float)back_w, (float)back_h);
   glUniform1f(g_menu.u_shape_lod, frosted ? log2f(fmaxf(scale * 2.2f, 1.0f)) : -1.0f);
   glUniform1f(g_menu.u_shape_brightness, brightness);
   glBindVertexArray(g_menu.shape_vao);

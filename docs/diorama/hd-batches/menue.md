@@ -17,3 +17,7 @@ oder englische Schrift (nach der Sprache der Dialoge), die Symbole der Anzeige.
   ist das eingezeichnete „.2“ am Master-Schwert entfernt.
 - **Test:** `app/src/test/cpp/hd_menu_test.c` prüft Namen, Übergänge und an 20000
   zufälligen Zuständen, dass nichts aus seiner Tafel ragt.
+
+## Beschnittenes Bild
+
+Mit „Bildschirm ausfüllen“ (Voreinstellung) fehlen je nach Bildschirm oben und unten einige Zeilen. `HdMenu_Fit` verkleinert und verschiebt das Menü so, dass es ganz im sichtbaren Teil liegt. Der Test `TestFit` prüft das für mehrere Bildschirmformate.

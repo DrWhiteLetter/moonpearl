@@ -76,13 +76,22 @@ void HdMenu_RightPanels(const HdHudFrameState *f, float *progress, float *bottle
 void HdMenu_MoveCursor(const HdHudFrameState *f, HdMenuCursor *c);
 void HdMenu_Build(const HdHudFrameState *f, const HdMenuCursor *c, HdMenuList *out);
 
+// Where the menu lies in the picture: SNES pixel = x or y + scale * menu position.
+typedef struct HdMenuFit {
+  float scale, x, y;
+} HdMenuFit;
+// Fits the menu into the part of the picture that is on the screen. The viewport has its
+// origin at the bottom left and is larger than the screen when the picture is cropped.
+HdMenuFit HdMenu_Fit(int snes_w, int snes_h, int screen_w, int screen_h,
+                     int vp_x, int vp_y, int vp_w, int vp_h);
+
 #ifndef HD_HUD_NO_GL
 bool HdMenu_GlInit(void);
 void HdMenu_GlDestroy(void);
 bool HdMenu_GlReady(void);
 void HdMenu_GlRender(const HdHudFrameState *f, float brightness,
                      unsigned status_tex, unsigned items_tex, unsigned font_tex,
-                     int vp_x, int vp_y, int vp_w, int vp_h);
+                     int screen_w, int screen_h, int vp_x, int vp_y, int vp_w, int vp_h);
 #endif
 
 #ifdef __cplusplus

@@ -771,8 +771,6 @@ static void DrawSpotlight(void) {
 
 void HdHud_GlRender(int drawable_w, int drawable_h,
                     int vp_x, int vp_y, int vp_w, int vp_h) {
-  (void)drawable_w;
-  (void)drawable_h;
   if (!IsHdHudReadyAndVisible() || vp_w <= 0 || vp_h <= 0)
     return;
 
@@ -794,7 +792,7 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
   if (menu) {
     if (hud_alpha > 0.0f) BuildGameplayHudQuads();
     HdMenu_GlRender(&g_hud.frame, g_hud.brightness, g_hud_gl.status_tex, g_hud_gl.items_tex,
-                    HdDialogue_FontTexture(), vp_x, vp_y, vp_w, vp_h);
+                    HdDialogue_FontTexture(), drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
   }
 
   if (g_batch_bg.count == 0 && g_batch_status.count == 0 && g_batch_items.count == 0 &&
