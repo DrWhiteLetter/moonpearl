@@ -2053,6 +2053,7 @@ static void TestRoomShapesInRooms(void) {
   shape_b[4] = 2;
   shape_a[3] = 254;       // a floor
   shape_b[40 + 3] = 150;  // furniture with a shadow
+  shape_b[512 * 4 + 3] = 254;  // and the foot of a row
   size_t file_size;
   uint8_t *file = BuildShapes(keys, refs, 2, (const uint8_t (*)[kHdShapeBytes])shapes, 2, &file_size);
   WriteFile("s.bin", file, file_size);
@@ -2123,6 +2124,17 @@ static void TestRoomShapesInRooms(void) {
   // No floor on its own map: the one on the other map.
   assert(HdTile_LookupActiveCellForLayer(vram, 0x1000, false, false, 4, 4, 7, false, 0, &m) && m.origin_x == 1);
   assert(HdTile_LookupActiveCellForLayer(vram, 0x1000, false, false, 5, 4, 7, false, 0, &m) && !m.origin_x);
+  // One behind the other: between the top (10, 4) and the floor lies the foot from (10, 6).
+  vram[4 * 32 + 10] = 7 | 1 << 10;
+  vram[6 * 32 + 10] = 7 | 5 << 10 | 0x4000;
+  SyncRoom(7, 0x12);
+  HdTile_SyncGraphics(vram, adr, 0x7000, cgram);
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 10, 4, 7 | 1 << 10, false, 1, &m));
+  assert(m.origin_x == 0 && m.origin_y == 1 && m.slot >> 12 == 1);  // the second entry
+  assert(HdTile_Grounds(grounds) == 2 && grounds[0][0] >> 12 == 3 && grounds[0][1] >> 8 == 0);
+  assert(grounds[1][0] >> 12 == 5 && grounds[1][1] == ((fb ^ 1) | 1 << 8));
+  assert(HdTile_LookupActiveCellForLayer(vram, 0, false, false, 10, 6, 7 | 5 << 10 | 0x4000, false, 1, &m));
+  assert(m.origin_x == 1 && m.origin_y == 0 && HdTile_Grounds(grounds) == 2);  // the foot in front: only floor
   memset(vram, 0, 32 * 32 * sizeof(uint16_t));
 
   // Tiles made for Link's house win there, shapes fill the rest.
@@ -2272,6 +2284,50 @@ static int TextKind(void *ctx, uint16_t word) {
   }
 }
 
+// A column of characters: 'D' top, 'M' body and 'F' foot of a barrel, 'm' body with priority,
+// 'd', 'n' and 'f' the mirrored half.
+static bool ColumnWord(void *ctx, int tx, int ty, uint16_t *out_word) {
+  const char *column = (const char *)ctx;
+  if (tx != 0 || ty < 0 || ty >= (int)strlen(column)) return false;
+  static const char kMirrored[] = "dDnMfF";
+  const char *mirrored = strchr("dnf", column[ty]) ? strchr(kMirrored, column[ty]) : NULL;
+  *out_word = column[ty] == 'm' ? 'M' | 0x2000 : mirrored ? mirrored[1] | 0x4000 : (uint8_t)column[ty];
+  return true;
+}
+
+static int ColumnKind(void *ctx, uint16_t word) {
+  (void)ctx;
+  switch (word & 0xff) {
+    case '.': return kHdShapeGround_Floor;
+    case 'F': return kHdShapeGround_SeeThrough | kHdShapeGround_Foot;
+    default: return kHdShapeGround_SeeThrough;
+  }
+}
+
+static void TestThingsInARow(void) {
+  static const struct { const char *column, *want; } kCases[] = {
+    // want: 'x' where the foot of the one behind shows, 'h' mirrored
+    {".DMF.", "....."}, {".DMDMF.", "...x..."}, {".DMDMDMF.", "...x.x..."},
+    {"DMDMF", "..x.."},            // at the edges of the room
+    {".DmDMF.", "...x..."},        // priority does not matter
+    {".DMFDMF.", "........"},      // a gap between them
+    {".DMFDMDMF.", "......x..."},
+    {".DMDM.", "......"},          // not loaded yet, or no foot at all
+    {"DMDM", "...."},
+    {"MDMF", ".x.."},              // the top of the one behind lies outside
+    {".DMdnf.", "...x..."}, {".dnDMF.", "...h..."},  // half a barrel to the side
+    {".DMdnDMF.", "...x.h..."}, {".dndnf.", "...h..."},
+    {".oDMF.", "......"}, {"........", "........"},
+  };
+  for (size_t i = 0; i < sizeof(kCases) / sizeof(kCases[0]); i++)
+    for (int y = 0; kCases[i].column[y]; y++) {
+      uint16_t w = 0;
+      const bool found = HdRoom_FindBehind(ColumnWord, ColumnKind, (void *)kCases[i].column, 0, y, &w);
+      const char want = kCases[i].want[y];
+      assert(found == (want != '.') && w == (found ? 'F' | (want == 'h' ? 0x4000 : 0) : 0));
+    }
+}
+
 static void TestGroundUnderFurniture(void) {
   static const char *const kRoom[8] = {"############", "#+--oo----+#", "#|..oo....|#", "#o........|#",
                                        "#o..ooooo.|#", "#|..ooooo.|#", "#+-o=-----+#", "############"};
@@ -2329,6 +2385,9 @@ static void TestGroundUnderFurniture(void) {
     rgba[i * 4 + 3] = 254;
     assert(HdShape_Ground(rgba) == kHdShapeGround_Floor + i);
   }
+  rgba[512 * 4 + 3] = 254;
+  assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_Foot));
+  rgba[512 * 4 + 3] = 255;
   rgba[900 * 4 + 3] = 129;
   assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_SeeThrough));
 }
@@ -2372,6 +2431,7 @@ static void TestPackLimits(void) {
 }
 
 int main(void) {
+  TestThingsInARow();
   TestGroundUnderFurniture();
   TestPackLimits();
   TestGroupSplit();

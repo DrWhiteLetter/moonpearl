@@ -110,6 +110,7 @@ typedef enum HdShapeGround {
   kHdShapeGround_Last,    // only if there is no other: moving water, conveyor belts, trims
   kHdShapeGround_Mask = 7,
   kHdShapeGround_SeeThrough = 8,  // a part of the tile shows the ground
+  kHdShapeGround_Foot = 16,       // lowest tile of something that stands in rows, see HdRoom_FindBehind
 } HdShapeGround;
 
 int HdShape_Ground(const uint8_t *rgba);

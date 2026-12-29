@@ -48,3 +48,14 @@ Dinge, die nur die Kachel wechseln, haben in beiden Zuständen dieselbe Bauform:
 
 - Das 16-Punkte-Muster der Böden ist abgeschwächt, aber bei genauem Hinsehen noch erkennbar
 - Die Risskacheln wiederholen sich in einer Platte, deshalb können sie nicht nur an deren Außenrand auslaufen
+
+## Fässer hintereinander
+
+Ein Fass besteht aus Deckel, Mitte und Fuß. Steht eines vor einem anderen, lässt die Raumkarte den Fuß des hinteren weg, und in den Ecken
+des vorderen Deckels schien bisher der Boden durch: Das hintere Fass wirkte abgeschnitten. `HdRoom_FindBehind` erkennt jetzt einen Deckel
+unter einer Fassmitte und legt den fehlenden Fuß zwischen Deckel und Boden (`g_grounds`, ab Bit 8 der Spiegelung steht der Eintrag darunter;
+im Shader `groundColor`). Steht das vordere Fass um ein halbes versetzt (Raum 0x11f), wird der Fuß gespiegelt.
+
+Die Fußkachel trägt dafür die Marke `kHdShapeGround_Foot`: Deckung 254 im Texel 512, gesetzt über `FUSS` im Plan (`plan_moebel1.py`).
+Ohne erkannten Fuß bleibt das bisherige Bild. Geprüft: alle 54 gestapelten Deckelkacheln der Raumdaten erkannt, keine falsche Stelle,
+Räume ohne Fässer pixelgleich, Raumwechsel in 0x108, etwa 58 bis 59 Bilder je Sekunde.

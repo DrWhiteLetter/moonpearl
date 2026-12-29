@@ -46,6 +46,7 @@ def kacheln(plan,melde=True):
                             if TI: e[(Y*32+X)*4+2]=int(e[(Y*32+X)*4+2]*TI[(ty*32+y)*w*32+tx*32+x])
                 B=getattr(plan,'BODEN',{}); art=B.get((name,tx,ty),B.get(name,0))
                 for i in range(art): e[i*4+3]=254
+                if (name,tx,ty) in getattr(plan,'FUSS',()): e[512*4+3]=254  # kHdShapeGround_Foot: hinterem Gegenstand der Reihe fehlt diese Kachel
                 key=fnv(c); wo=(name,tx,ty)
                 if key in N:
                     a=sum(abs(N[key][i]-e[i]) for i in range(2,4096,4))/1024

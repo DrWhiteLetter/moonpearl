@@ -2992,6 +2992,26 @@ bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, 
   return false;
 }
 
+bool HdRoom_FindBehind(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, uint16_t *out_word) {
+  // The one in front may stand half a barrel to the side: then its halves are the mirrored ones.
+  enum { kHFlip = 0x4000, kTile = 0xffff & ~(0x2000 | kHFlip), kMost = 16 };
+  uint16_t behind, top, body, w;
+  // The column repeats top and body, and only the last pair has a foot.
+  if (!word(ctx, tx, ty, &top) || !word(ctx, tx, ty + 1, &body)) return false;
+  if (!word(ctx, tx, ty - 1, &behind) || ((behind ^ body) & kTile) || !((top ^ body) & kTile)) return false;
+  for (int n = 2; n <= kMost; n += 2) {
+    if (!word(ctx, tx, ty + n, &w)) return false;
+    if (kind(ctx, w) & kHdShapeGround_Foot) {
+      *out_word = (uint16_t)(w ^ ((behind ^ body) & kHFlip));  // `body` is the one on this foot
+      return true;
+    }
+    if ((w ^ top) & kTile) return false;
+    if (!word(ctx, tx, ty + n + 1, &w) || ((w ^ body) & kTile)) return false;
+    body = w;
+  }
+  return false;
+}
+
 typedef struct HdRoomMap {
   const uint16_t *vram;
   uint16_t adr;
@@ -3015,6 +3035,20 @@ static int RoomMapKind(void *ctx, uint16_t w) {
 // Indoors the two maps lie at 0x0000 and 0x1000 of the video memory.
 enum { kRoomOtherLayer = 0x1000 };
 
+// Entry of g_grounds for this tile over the entry `under`, 0 if there is none.
+static int GroundEntry(uint16_t w, int under) {
+  HdTileMatch g;
+  if (!LookupShape(w, w & 0x3ff, (w >> 10) & 7, &g)) return 0;
+  const uint16_t flips = (uint16_t)((g.flags & (kHdTileFlag_HFlip | kHdTileFlag_VFlip)) | under << 8);
+  int i = 0;
+  while (i < g_ground_count && (g_grounds[i][0] != g.slot || g_grounds[i][1] != flips)) i++;
+  if (i == kHdRoomGrounds) return 0;
+  g_grounds[i][0] = g.slot;
+  g_grounds[i][1] = flips;
+  if (i == g_ground_count) g_ground_count++;
+  return i + 1;
+}
+
 static void AddGround(const uint16_t *vram, uint16_t adr, bool wider, bool higher, int tx, int ty, int layer,
                       HdTileMatch *m) {
   const int own = HdShapeStore_Ground(g_rooms.store, m->slot & 0xfff);
@@ -3023,27 +3057,21 @@ static void AddGround(const uint16_t *vram, uint16_t adr, bool wider, bool highe
   uint8_t *known = &g_ground_of[layer][ty][tx];
   if (!*known) {
     HdRoomMap map = {vram, adr, wider, higher};
-    HdTileMatch g;
-    uint16_t w;
-    *known = kNoGround;
+    uint16_t w, foot;
     const bool border = (own & kHdShapeGround_Mask) == kHdShapeGround_Border;
+    const bool behind = HdRoom_FindBehind(RoomMapWord, RoomMapKind, &map, tx, ty, &foot);
     bool found = HdRoom_FindGround(RoomMapWord, RoomMapKind, &map, tx, ty, border, &w);
     if (!found) {
       // A wall can stand on a layer without any floor, over the one that has it.
       map.adr ^= kRoomOtherLayer;
       found = HdRoom_FindGround(RoomMapWord, RoomMapKind, &map, tx, ty, border, &w);
     }
-    if (found && LookupShape(w, w & 0x3ff, (w >> 10) & 7, &g)) {
-      const uint16_t flips = g.flags & (kHdTileFlag_HFlip | kHdTileFlag_VFlip);
-      int i = 0;
-      while (i < g_ground_count && (g_grounds[i][0] != g.slot || g_grounds[i][1] != flips)) i++;
-      if (i < kHdRoomGrounds) {
-        g_grounds[i][0] = g.slot;
-        g_grounds[i][1] = flips;
-        if (i == g_ground_count) g_ground_count++;
-        *known = (uint8_t)(i + 1);
-      }
+    int entry = found ? GroundEntry(w, 0) : 0;
+    if (behind) {
+      const int over = GroundEntry(foot, entry);
+      if (over) entry = over;
     }
+    *known = (uint8_t)(entry ? entry : kNoGround);
   }
   if (*known == kNoGround) return;
   // The low bits become bit 3 of the position, see HdTile_PackProvenance.
@@ -3492,7 +3520,16 @@ static const char kTileFsEs[] =
     "vec3 groundColor(int ground, int place, ivec2 p, vec2 sub) {\n"
     "  ivec2 g = uGrounds[ground - 1];\n"
     "  vec3 id = vec3(float(g.x & 255), float(place), float(g.x >> 8)) / 255.0;\n"
-    "  return shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb * floorLight(id, p, sub);\n"
+    "  groundShare = 0.0;\n"
+    "  vec3 c = shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb * floorLight(id, p, sub);\n"
+    "  int under = g.y >> 8;\n"
+    "  if (under > 0 && groundShare > 0.0) {\n"
+    "    float share = clamp(groundShare, 0.0, 1.0);\n"
+    "    g = uGrounds[under - 1];\n"
+    "    id = vec3(float(g.x & 255), float(place), float(g.x >> 8)) / 255.0;\n"
+    "    c = mix(c, shapeColor(id, ivec2(g.y & 1, g.y & 2), sub).rgb * floorLight(id, p, sub), share);\n"
+    "  }\n"
+    "  return c;\n"
     "}\n"
     "// Exact SNES color-math modulation (night tint, lantern circle, rain streaks, lightning).\n"
     "vec3 applyMath(vec3 rgb, ivec2 p, vec2 sub) {\n"

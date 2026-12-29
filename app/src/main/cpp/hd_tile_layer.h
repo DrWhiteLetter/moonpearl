@@ -350,7 +350,12 @@ typedef bool (*HdRoomWordFn)(void *ctx, int tx, int ty, uint16_t *out_word);
 typedef int (*HdRoomKindFn)(void *ctx, uint16_t word);
 bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, bool border,
                        uint16_t *out_word);
-// Slot and flips of the grounds used so far in this frame.
+// Things in a row, one behind the other (barrels): the map leaves out the foot of all but
+// the front one, the top of the next covers it. For a top at (tx, ty) with another one
+// behind it returns the foot, which belongs between that top and the ground.
+bool HdRoom_FindBehind(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, uint16_t *out_word);
+// Slot and flips of the grounds used so far in this frame. From bit 8 of the flips on: the
+// entry under this one, 0 = none.
 int HdTile_Grounds(uint16_t out[kHdRoomGrounds][2]);
 
 // In the desert (areas 0x30, 0x31, 0x38, 0x39) returns the slot with orange
