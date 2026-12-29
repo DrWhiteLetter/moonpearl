@@ -456,6 +456,18 @@ static void TestParapetEnds(void) {
     assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, 0, true, true, 0, 6, 0x0d2e, &match));
     assert(match.slot == HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, (uint16_t)shade[i][1]));
   }
+  // Cliff edges end in black rings next to the chasm (632) and in rock elsewhere (52 is grass).
+  static const int edges[] = {262, 325, 357, 358, 435, 498, 562, 563, 564, 656};
+  for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++)
+    for (int chasm = 0; chasm < 2; chasm++) {
+      HdTileMatch match;
+      for (int y = 8; y < 14; y += 2)
+        for (int x = 0; x < 6; x += 2) WriteOverworldBlock(&reg, vram, x, y, chasm && y == 8 ? 632 : 52);
+      WriteOverworldBlock(&reg, vram, 2, 10, edges[i]);
+      const uint16_t *words = reg.entries[HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, (uint16_t)edges[i]) - 1].map8_words;
+      assert(HdTile_ResolveAtTilemapPos(&reg, kHdScene_OverworldLightWorld, vram, 0, true, true, 2, 10, words[0], &match));
+      assert(match.slot == HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, (uint16_t)(edges[i] + (chasm ? 44000 : 0))));
+    }
   free(vram);
   HdTile_RegistryFree(&reg);
 }
@@ -1572,11 +1584,13 @@ static void TestMountainColours(void) {
   uint16_t cgram[256] = {0};
   uint8_t rgba[128 * 4] = {0};
   cgram[2 * 16 + 3] = cgram[3 * 16 + 11] = 0x10ca;
+  cgram[2 * 16 + 1] = cgram[7 * 16 + 1] = 0x0c63;
   HdTilePaletteEffect e = {.hi = {1, 1, 1}};
   HdTile_MatchMountainColours(0x04, &e, cgram, rgba);
   assert(rgba[(2 * 16 + 3) * 4] == 0);
   HdTile_MatchMountainColours(0x05, &e, cgram, rgba);
   assert(rgba[(2 * 16 + 3) * 4] == 117 && rgba[(3 * 16 + 11) * 4] == 97 && rgba[4] == 0);
+  assert(rgba[(2 * 16 + 1) * 4] == 57 && rgba[(7 * 16 + 1) * 4] == 0);  // the stars stay black
 }
 
 static void TestPaletteEffect(void) {

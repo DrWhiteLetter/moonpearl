@@ -628,6 +628,10 @@ enum {
 // tileset draws the lidded jars with the words of a boulder on Death Mountain.
 enum { kVillageVariant = 40000 };
 
+// Manifest ID 44000 + n is cliff edge n next to the chasm of the light Death Mountain.
+// There its outer side fades into black rings, elsewhere it is rock up to the edge.
+enum { kChasmVariant = 44000 };
+
 // The blue rampart is normal ground (Map8 0x10f), shaded on its left
 // edge (0x12d). Use one surface across the straight runs and the turns.
 // `context` marks the variants picked by ContextVariant: the last shaded
@@ -1632,6 +1636,24 @@ static int ContextVariant(int block, const HdTileRegistry *reg, const uint16_t *
   }
 }
 
+static bool EndsAtChasm(int id) {
+  switch (id) {
+    case 262: case 325: case 357: case 358: case 435: case 498: case 562: case 563: case 564: case 656: return true;
+    default: return false;
+  }
+}
+
+// Looks at the tiles above and beside a block for the black of the chasm and its first ring.
+static bool TouchesChasm(const uint16_t *vram, uint16_t adr, bool wider, bool higher, int x, int y) {
+  static const int8_t kAround[6][2] = {{0, -1}, {1, -1}, {-1, 0}, {-1, 1}, {2, 0}, {2, 1}};
+  for (int i = 0; i < 6; i++) {
+    const uint16_t word = ReadTilemapWord(vram, adr, wider, higher, x + kAround[i][0], y + kAround[i][1]);
+    const int tile = word & 0x3ff, row = word >> 10 & 7;
+    if ((row == 3 && (tile == 0x1ff || tile == 0x15a || tile == 0x16a)) || (row == 7 && tile == 0x1ff)) return true;
+  }
+  return false;
+}
+
 // The tilemap repeats every 64 tiles. Pick the copy closest to the middle of
 // the 256x224 screen; the widescreen picture stays within 32 tiles of it.
 static int WorldTile(int cam, int half_screen, int t) {
@@ -1743,6 +1765,10 @@ bool HdTile_ResolveAtTilemapPos(const HdTileRegistry *reg,
         if (!out_match->flags && id == 1533 &&
             ReadTilemapWord(vram, tilemap_adr, wider, higher, ox, oy - 1) == 0x0d0e) {  // path in the light
           uint16_t slot = HdTile_LookupByMap16(reg, scene, kContextVariant + 1533);
+          if (slot) out_match->slot = slot;
+        }
+        if (EndsAtChasm(id) && TouchesChasm(vram, tilemap_adr, wider, higher, ox, oy)) {
+          uint16_t slot = HdTile_LookupByMap16(reg, scene, (uint16_t)(kChasmVariant + id));
           if (slot) out_match->slot = slot;
         }
         if (id == 52 || id == 158 || id == 380) {
@@ -2855,7 +2881,8 @@ void HdTile_MatchMountainColours(int overworld_screen, const HdTilePaletteEffect
   };
   if (overworld_screen != 0x03 && overworld_screen != 0x05 && overworld_screen != 0x07) return;
   for (int i = 0; i < kHdRoomPaletteColors; i++)
-    for (size_t k = 0; k < sizeof(kColours) / sizeof(kColours[0]); k++)
+    // Row 7 holds the sky and the stars, whose black has to match the chasm around them.
+    for (size_t k = 0; i >> 4 != 7 && k < sizeof(kColours) / sizeof(kColours[0]); k++)
       if ((i >> 4 == 3) == kColours[k].chasm) {
         bool same = true;
         uint8_t drawn[3];

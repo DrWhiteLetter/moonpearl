@@ -27,4 +27,11 @@ Die Karte ist kein eigenes Bild. Sie wird beim Öffnen aus den 64 Gebieten des S
 | `hd_world_map_test` | Ansicht bleibt in der Welt, Marker auf ihrer Stelle, Texte in der Tafel, Überblendungen |
 | Emulator | Licht- und Schattenwelt, nah, fern, Verschieben, Weltentor, Flug zu Ziel 2, „Bildschirm ausfüllen“ an und aus |
 
-Harte Kanten zwischen Gebieten (Todesberg, Wüste) gibt es so auch im Spiel, dort wird an dieser Stelle umgeblendet.
+Am Fuß des Todesbergs verdecken Wolken die Kante zum Land darunter (`kMistFs`), im Abgrund steigt Nebel auf. Höhlen und Wege bleiben frei. Die übrigen Kanten, etwa an der Wüste, gibt es so auch im Spiel, dort wird an dieser Stelle umgeblendet.
+
+## Abgrund am Todesberg
+
+Der schwarze Abgrund mit Sternen gehört zum Spiel. Berichtigt sind zwei HD-Fehler darin:
+
+- Braune Kästchen um die Sterne: `HdTile_MatchMountainColours` lässt die Palettenzeile 7 jetzt aus.
+- Kantige Klippenecken: 653, 657, 658, 650, 651, 677, 678, 604 und 606 neu. 262, 325, 357, 358, 435, 498, 562, 563, 564 und 656 haben neben dem Abgrund eine eigene Fassung (44000 + Nummer), überall sonst bleiben sie unverändert.

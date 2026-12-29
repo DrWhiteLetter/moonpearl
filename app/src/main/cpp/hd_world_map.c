@@ -306,9 +306,10 @@ void HdWorld_Build(const HdHudFrameState *f, const HdWorldMap *w, const HdWorldV
 static struct {
   bool ready, picture, was_active, failed;
   GLuint prog, vao, vbo, ibo, tex;  // the drawn tiles
-  GLuint plan_prog, plan_vao, plan_vbo;
+  GLuint plan_prog, plan_vao, plan_vbo, mist_prog;
   GLint u_place, u_atlas, u_cols, u_reach, u_alpha, u_area, u_round;
   GLint u_plan_tex, u_plan_alpha, u_plan_area, u_plan_round;
+  GLint u_mist_tex, u_mist_alpha, u_mist_dark, u_mist_area, u_mist_round;
   int row_start[kHdWorldBlocks + 1];  // first tile of each row of blocks
   bool dark;
   HdWorldView view;
@@ -392,6 +393,45 @@ static const char kPlanFs[] =
     "  FragColor = vec4(texture(uTex, vUv, -0.4).rgb * a, a);\n"
     "}\n";
 
+// Death Mountain lies far above the land around it, and its cliffs just end where its areas
+// end. Clouds at its foot hide that edge and rise in the chasm. They stay low enough to leave
+// the caves and paths on both sides clear.
+static const char kMistFs[] =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "in vec2 vUv;\n"
+    "uniform sampler2D uTex;\n"
+    "uniform float uAlpha;\n"
+    "uniform float uDark;\n"
+    ROUND_WINDOW
+    "out vec4 FragColor;\n"
+    "float spot(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
+    "float noise(vec2 p) {\n"
+    "  vec2 i = floor(p), f = fract(p);\n"
+    "  f = f * f * (3.0 - 2.0 * f);\n"
+    "  return mix(mix(spot(i), spot(i + vec2(1.0, 0.0)), f.x), mix(spot(i + vec2(0.0, 1.0)), spot(i + 1.0), f.x), f.y);\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 p = vUv * 4096.0;\n"
+    "  float n = noise(p / 74.0) * 0.55 + noise(p / 31.0 + 7.0) * 0.30 + noise(p / 13.0 + 19.0) * 0.15;\n"
+    "  float along = smoothstep(1470.0, 1640.0, p.x) * (1.0 - smoothstep(3480.0, 3650.0, p.x));\n"
+    "  float middle = 1006.0 + (noise(vec2(p.x / 120.0, 3.0)) - 0.5) * 22.0;\n"
+    "  float width = mix(34.0, 62.0, noise(vec2(p.x / 95.0, 11.0))) * (p.y > middle ? 0.72 : 1.0);\n"
+    "  float puff = along * 1.15 - abs(p.y - middle) / width + (n - 0.5) * 0.9;\n"
+    "  float a = 0.95 * smoothstep(0.0, 0.50, puff) * along;\n"
+    "  if (p.x > 1536.0 && p.x < 3584.0 && p.y < 1024.0) {\n"
+    "    float light = dot(textureLod(uTex, vUv, 3.5).rgb, vec3(0.3, 0.6, 0.1));\n"
+    "    float deep = 1.0 - smoothstep(0.10, 0.24, light);\n"
+    "    float rise = smoothstep(700.0, 1010.0, p.y + (n - 0.5) * 260.0);\n"
+    "    a = max(a, deep * rise * 0.75);\n"
+    "  }\n"
+    "  float lit = clamp(0.5 + (middle - p.y) / width * 0.45 + (n - 0.5) * 0.9, 0.0, 1.0);\n"
+    "  vec3 c = mix(mix(vec3(0.62, 0.70, 0.76), vec3(0.93, 0.95, 0.95), lit),\n"
+    "               mix(vec3(0.24, 0.20, 0.22), vec3(0.47, 0.40, 0.42), lit), uDark);\n"
+    "  a *= uAlpha * window();\n"
+    "  FragColor = vec4(c * a, a);\n"
+    "}\n";
+
 static void ReleasePicture(void) {
   if (g_gl.tex) glDeleteTextures(1, &g_gl.tex);
   g_gl.tex = 0;
@@ -401,6 +441,7 @@ void HdWorld_GlDestroy(void) {
   ReleasePicture();
   if (g_gl.prog) glDeleteProgram(g_gl.prog);
   if (g_gl.plan_prog) glDeleteProgram(g_gl.plan_prog);
+  if (g_gl.mist_prog) glDeleteProgram(g_gl.mist_prog);
   if (g_gl.vao) glDeleteVertexArrays(1, &g_gl.vao);
   if (g_gl.plan_vao) glDeleteVertexArrays(1, &g_gl.plan_vao);
   if (g_gl.vbo) glDeleteBuffers(1, &g_gl.vbo);
@@ -414,7 +455,8 @@ void HdWorld_GlInit(void) {
   if (!HdMenu_GlReady()) return;
   g_gl.prog = HdKit_GlLink(kTilesVs, kTilesFs);
   g_gl.plan_prog = HdKit_GlLink(kPlanVs, kPlanFs);
-  if (!g_gl.prog || !g_gl.plan_prog) {
+  g_gl.mist_prog = HdKit_GlLink(kPlanVs, kMistFs);
+  if (!g_gl.prog || !g_gl.plan_prog || !g_gl.mist_prog) {
     HdWorld_GlDestroy();
     return;
   }
@@ -429,6 +471,11 @@ void HdWorld_GlInit(void) {
   g_gl.u_plan_alpha = glGetUniformLocation(g_gl.plan_prog, "uAlpha");
   g_gl.u_plan_area = glGetUniformLocation(g_gl.plan_prog, "uArea");
   g_gl.u_plan_round = glGetUniformLocation(g_gl.plan_prog, "uRound");
+  g_gl.u_mist_tex = glGetUniformLocation(g_gl.mist_prog, "uTex");
+  g_gl.u_mist_alpha = glGetUniformLocation(g_gl.mist_prog, "uAlpha");
+  g_gl.u_mist_dark = glGetUniformLocation(g_gl.mist_prog, "uDark");
+  g_gl.u_mist_area = glGetUniformLocation(g_gl.mist_prog, "uArea");
+  g_gl.u_mist_round = glGetUniformLocation(g_gl.mist_prog, "uRound");
   glGenVertexArrays(1, &g_gl.vao);
   glGenBuffers(1, &g_gl.vbo);
   glGenBuffers(1, &g_gl.ibo);
@@ -565,19 +612,30 @@ static void DrawGround(const HdHudFrameState *f, const HdKitTarget *t, float alp
   unsigned atlas;
   int cols;
   const float close = Clamp(g_gl.view.near * 2.0f, 0.0f, 1.0f);
-  if (close <= 0.0f || !g_gl.row_start[kHdWorldBlocks] ||
-      HdTile_ResidentGroup() != (g_gl.dark ? kHdTileGroup_Dark : kHdTileGroup_Light) || !HdTile_GlAtlas(&atlas, &cols)) return;
-  const float block_x = 16.0f / span * (x1 - x0), block_y = 16.0f / span * (y1 - y0);
-  glUseProgram(g_gl.prog);
-  glBindTexture(GL_TEXTURE_2D, atlas);
-  glUniform1i(g_gl.u_atlas, 0);
-  glUniform1i(g_gl.u_cols, cols);
-  glUniform4f(g_gl.u_place, x0 - p.wx / 16.0f * block_x, y0 - p.wy / 16.0f * block_y, block_x, block_y);
-  glUniform1f(g_gl.u_reach, Clamp(64.0f / (block_x * w), 1.0f, 16.0f));
-  glUniform1f(g_gl.u_alpha, alpha * close);
-  glUniform4f(g_gl.u_area, mid_x, mid_y, half_x, half_y);
-  glUniform1f(g_gl.u_round, radius);
-  DrawTiles((int)(p.wy / 16.0f), (int)((p.wy + span) / 16.0f));
+  if (close > 0.0f && g_gl.row_start[kHdWorldBlocks] &&
+      HdTile_ResidentGroup() == (g_gl.dark ? kHdTileGroup_Dark : kHdTileGroup_Light) && HdTile_GlAtlas(&atlas, &cols)) {
+    const float block_x = 16.0f / span * (x1 - x0), block_y = 16.0f / span * (y1 - y0);
+    glUseProgram(g_gl.prog);
+    glBindTexture(GL_TEXTURE_2D, atlas);
+    glUniform1i(g_gl.u_atlas, 0);
+    glUniform1i(g_gl.u_cols, cols);
+    glUniform4f(g_gl.u_place, x0 - p.wx / 16.0f * block_x, y0 - p.wy / 16.0f * block_y, block_x, block_y);
+    glUniform1f(g_gl.u_reach, Clamp(64.0f / (block_x * w), 1.0f, 16.0f));
+    glUniform1f(g_gl.u_alpha, alpha * close);
+    glUniform4f(g_gl.u_area, mid_x, mid_y, half_x, half_y);
+    glUniform1f(g_gl.u_round, radius);
+    DrawTiles((int)(p.wy / 16.0f), (int)((p.wy + span) / 16.0f));
+  }
+
+  glUseProgram(g_gl.mist_prog);
+  glBindTexture(GL_TEXTURE_2D, g_gl.tex);
+  glUniform1i(g_gl.u_mist_tex, 0);
+  glUniform1f(g_gl.u_mist_alpha, alpha);
+  glUniform1f(g_gl.u_mist_dark, g_gl.dark ? 1.0f : 0.0f);
+  glUniform4f(g_gl.u_mist_area, mid_x, mid_y, half_x, half_y);
+  glUniform1f(g_gl.u_mist_round, radius);
+  glBindVertexArray(g_gl.plan_vao);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
 bool HdWorld_GlRender(const HdHudFrameState *f, unsigned status_tex, unsigned items_tex, unsigned font_tex,
