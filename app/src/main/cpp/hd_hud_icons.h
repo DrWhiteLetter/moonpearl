@@ -62,6 +62,7 @@ typedef struct HdHudFrameState {
   int snes_h;
   uint16_t bg3_vofs;
   uint16_t bg3_hofs;
+  int16_t view_shift;  // distance of the wide picture from the camera of the game
 
   uint8_t health_capacity;
   uint8_t health_current;

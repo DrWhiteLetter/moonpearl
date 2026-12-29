@@ -289,6 +289,7 @@ void HdHud_SyncFrame(const HdHudFrameState *state) {
   g_hud.menu_hidden = false;
   g_spot.active = g_spot.fresh;
   g_spot.fresh = false;
+  if (g_spot.active) g_spot.cx -= (float)state->view_shift;
   if (g_hud.frame.snes_w <= 0) g_hud.frame.snes_w = 256;
   if (g_hud.frame.snes_h <= 0) g_hud.frame.snes_h = 224;
   g_hud.has_frame = true;

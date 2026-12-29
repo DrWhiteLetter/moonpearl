@@ -1,0 +1,636 @@
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -242,20 +242,29 @@
+   win->edges[1] = window_right;
+   uint i, j;
+   int t;
+-  bool w1_ena = (winflags & kWindow1Enabled) && ppu->window1left <= ppu->window1right;
++  // Windows belong to the scene, except those of BG3.
++  int shift = layer != 2 ? ppu->viewShift : 0;
++  bool wide = layer != 2 && ppu->wideWindows;
++  int w1l = ppu->window1left - shift, w1r = ppu->window1right + 1 - shift;
++  int w2l = ppu->window2left - shift, w2r = ppu->window2right + 1 - shift;
++  if (wide && ppu->window1left == 0 || w1l < win->edges[0]) w1l = win->edges[0];
++  if (wide && ppu->window1right == 255 || w1r > window_right) w1r = window_right;
++  if (wide && ppu->window2left == 0 || w2l < win->edges[0]) w2l = win->edges[0];
++  if (wide && ppu->window2right == 255 || w2r > window_right) w2r = window_right;
++  bool w1_ena = (winflags & kWindow1Enabled) && ppu->window1left <= ppu->window1right && w1l < w1r;
+   if (w1_ena) {
+-    if (ppu->window1left > win->edges[0]) {
+-      win->edges[nr] = ppu->window1left;
++    if (w1l > win->edges[0]) {
++      win->edges[nr] = w1l;
+       win->edges[++nr] = window_right;
+     }
+-    if (ppu->window1right + 1 < window_right) {
+-      win->edges[nr] = ppu->window1right + 1;
++    if (w1r < window_right) {
++      win->edges[nr] = w1r;
+       win->edges[++nr] = window_right;
+     }
+   }
+-  bool w2_ena = (winflags & kWindow2Enabled) && ppu->window2left <= ppu->window2right;
++  bool w2_ena = (winflags & kWindow2Enabled) && ppu->window2left <= ppu->window2right && w2l < w2r;
+   if (w2_ena) {
+-    for (i = 0; i <= nr && (t = ppu->window2left) != win->edges[i]; i++) {
++    for (i = 0; i <= nr && (t = w2l) != win->edges[i]; i++) {
+       if (t < win->edges[i]) {
+         for (j = nr++; j >= i; j--)
+           win->edges[j + 1] = win->edges[j];
+@@ -263,7 +272,7 @@
+         break;
+       }
+     }
+-    for (; i <= nr && (t = ppu->window2right + 1) != win->edges[i]; i++) {
++    for (; i <= nr && (t = w2r) != win->edges[i]; i++) {
+       if (t < win->edges[i]) {
+         for (j = nr++; j >= i; j--)
+           win->edges[j + 1] = win->edges[j];
+@@ -276,15 +285,15 @@
+   // get a bitmap of how regions map to windows
+   uint8 w1_bits = 0, w2_bits = 0;
+   if (w1_ena) {
+-    for (i = 0; win->edges[i] != ppu->window1left; i++);
+-    for (j = i; win->edges[j] != ppu->window1right + 1; j++);
++    for (i = 0; win->edges[i] != w1l; i++);
++    for (j = i; win->edges[j] != w1r; j++);
+     w1_bits = ((1 << (j - i)) - 1) << i;
+   }
+   if ((winflags & (kWindow1Enabled | kWindow1Inversed)) == (kWindow1Enabled | kWindow1Inversed))
+     w1_bits = ~w1_bits;
+   if (w2_ena) {
+-    for (i = 0; win->edges[i] != ppu->window2left; i++);
+-    for (j = i; win->edges[j] != ppu->window2right + 1; j++);
++    for (i = 0; win->edges[i] != w2l; i++);
++    for (j = i; win->edges[j] != w2r; j++);
+     w2_bits = ((1 << (j - i)) - 1) << i;
+   }
+   if ((winflags & (kWindow2Enabled | kWindow2Inversed)) == (kWindow2Enabled | kWindow2Inversed))
+@@ -384,7 +393,7 @@
+   for (size_t windex = 0; windex < win.nr; windex++) {
+     if (win.bits & (1 << windex))
+       continue;  // layer is disabled for this window part
+-    uint x = win.edges[windex] + bglayer->hScroll;
++    uint x = win.edges[windex] + bglayer->hScroll + (layer != 2 ? ppu->viewShift : 0);
+     uint w = win.edges[windex + 1] - win.edges[windex];
+     PpuZbufType *dstz = ppu->bgBuffers[sub].data + win.edges[windex] + kPpuExtraLeftRight;
+     const uint16 *tp = tps[x >> 8 & 1] + ((x >> 3) & 0x1f);
+@@ -595,7 +604,7 @@
+         continue;  // layer is disabled for this window part
+       lo = win.edges[windex], hi = win.edges[windex + 1];
+     }
+-    uint x = lo + shift + bglayer->hScroll;
++    uint x = lo + shift + bglayer->hScroll + (layer != 2 ? ppu->viewShift : 0);
+     uint w = hi - lo;
+     PpuZbufType *dstz = ppu->bgBuffers[sub].data + lo + kPpuExtraLeftRight;
+ #ifdef __ANDROID__
+@@ -677,6 +686,12 @@
+ }
+ 
+ // Draw a whole line of a 4bpp background layer into bgBuffers, with mosaic applied
++// Pixels from x to the end of its mosaic block, also left of the 256 pixel screen.
++static int PpuMosaicRest(Ppu *ppu, int x) {
++  int size = ppu->mosaicSize, pos = x % size;
++  return size - (pos < 0 ? pos + size : pos);
++}
++
+ static void PpuDrawBackground_4bpp_mosaic(Ppu *ppu, uint y, bool sub, uint layer, PpuZbufType zhi, PpuZbufType zlo) {
+ #define GET_PIXEL() pixel = (bits) & 1 | (bits >> 7) & 2 | (bits >> 14) & 4 | (bits >> 21) & 8
+ #define GET_PIXEL_HFLIP() pixel = (bits >> 7) & 1 | (bits >> 14) & 2 | (bits >> 21) & 4 | (bits >> 28) & 8
+@@ -704,11 +719,11 @@
+     int sx = win.edges[windex];
+     PpuZbufType *dstz = ppu->bgBuffers[sub].data + sx + kPpuExtraLeftRight;
+     PpuZbufType *dstz_end = ppu->bgBuffers[sub].data + win.edges[windex + 1] + kPpuExtraLeftRight;
+-    uint x = sx + bglayer->hScroll;
++    uint x = sx + bglayer->hScroll + (layer != 2 ? ppu->viewShift : 0);
+     const uint16 *tp = tps[x >> 8 & 1] + ((x >> 3) & 0x1f);
+     const uint16 *tp_last = tps[x >> 8 & 1] + 31, *tp_next = tps[(x >> 8 & 1) ^ 1];
+     x &= 7;
+-    int w = ppu->mosaicSize - (sx - ppu->mosaicModulo[sx]);
++    int w = PpuMosaicRest(ppu, sx);
+     do {
+       w = IntMin(w, dstz_end - dstz);
+       uint32 tile = *tp;
+@@ -731,7 +746,7 @@
+       }
+       dstz += w, x += w;
+       for (; x >= 8; x -= 8)
+-        tp = (tp != tp_last) ? tp + 1 : tp_next;
++        if (tp != tp_last) tp += 1; else tp = tp_next, tp_next = tp_last - 31, tp_last = tp + 31;
+       w = ppu->mosaicSize;
+     } while (dstz_end - dstz != 0);
+   }
+@@ -751,6 +766,12 @@
+   PpuWindows win;
+   IS_SCREEN_WINDOWED(ppu, sub, layer) ? PpuWindows_Calc(&win, ppu, layer) : PpuWindows_Clear(&win, ppu, layer);
+   BgLayer *bglayer = &ppu->bgLayer[layer];
++#ifdef __ANDROID__
++  bool sup_l = false, sup_r = false;
++  if (layer == 2 && bglayer->hScroll == 0 && bglayer->vScroll == 0 &&
++      HdHud_ShouldSuppressGameplayLine(ppu->mosaicModulo[y], &sup_l, &sup_r) && sup_l)
++    return;  // the HD status display is drawn on top
++#endif
+   y = ppu->mosaicModulo[y] + bglayer->vScroll;
+   int sc_offs = bglayer->tilemapAdr + (((y >> 3) & 0x1f) << 5);
+   if ((y & 0x100) && bglayer->tilemapHigher)
+@@ -768,11 +789,11 @@
+     int sx = win.edges[windex];
+     PpuZbufType *dstz = ppu->bgBuffers[sub].data + sx + kPpuExtraLeftRight;
+     PpuZbufType *dstz_end = ppu->bgBuffers[sub].data + win.edges[windex + 1] + kPpuExtraLeftRight;
+-    uint x = sx + bglayer->hScroll;
++    uint x = sx + bglayer->hScroll + (layer != 2 ? ppu->viewShift : 0);
+     const uint16 *tp = tps[x >> 8 & 1] + ((x >> 3) & 0x1f);
+     const uint16 *tp_last = tps[x >> 8 & 1] + 31, *tp_next = tps[(x >> 8 & 1) ^ 1];
+     x &= 7;
+-    int w = ppu->mosaicSize - (sx - ppu->mosaicModulo[sx]);
++    int w = PpuMosaicRest(ppu, sx);
+     do {
+       w = IntMin(w, dstz_end - dstz);
+       uint32 tile = *tp;
+@@ -795,7 +816,7 @@
+       }
+       dstz += w, x += w;
+       for (; x >= 8; x -= 8)
+-        tp = (tp != tp_last) ? tp + 1 : tp_next;
++        if (tp != tp_last) tp += 1; else tp = tp_next, tp_next = tp_last - 31, tp_last = tp + 31;
+       w = ppu->mosaicSize;
+     } while (dstz_end - dstz != 0);
+   }
+@@ -916,8 +937,8 @@
+ }
+ 
+ void PpuSetExtraSideSpace(Ppu *ppu, int left, int right, int bottom) {
+-  ppu->extraLeftCur = UintMin(left, ppu->extraLeftRight);
+-  ppu->extraRightCur = UintMin(right, ppu->extraLeftRight);
++  ppu->extraLeftCur = IntMax(IntMin(left, ppu->extraLeftRight), -96);
++  ppu->extraRightCur = IntMax(IntMin(right, ppu->extraLeftRight), -96);
+   ppu->extraBottomCur = UintMin(bottom, 16);
+ }
+ 
+@@ -1212,8 +1233,8 @@
+ #endif
+ 
+   // On HUD lines the HUD reaches into side area the scene does not cover: compose all of it.
+-  uint8 scene_left = ppu->extraLeftCur, scene_right = ppu->extraRightCur;
+-  bool hud_line = PpuIsHudLine(ppu, y);
++  int scene_left = ppu->extraLeftCur, scene_right = ppu->extraRightCur;
++  bool hud_line = PpuIsHudLine(ppu, y) || scene_left < 0 || scene_right < 0;
+   if (hud_line)
+     ppu->extraLeftCur = ppu->extraRightCur = ppu->extraLeftRight;
+ 
+@@ -1677,7 +1698,7 @@
+     if (row >= spriteSize)
+       continue;
+     // in y-range, get the x location, using the high bit as well
+-    int x = (ppu->oam[index] & 0xff) + (highOam & 1) * 256;
++    int x = ((ppu->oam[index] & 0xff) + (highOam & 1) * 256 - ppu->viewShift) & 0x1ff;
+     x -= (x >= 256 + extra_left_right) * 512;
+     // if in x-range
+     if (x <= -(spriteSize + extra_left_right))
+--- a/snes/ppu.h
++++ b/snes/ppu.h
+@@ -52,7 +52,12 @@
+   uint8_t renderFlags;
+   uint32_t renderPitch;
+   uint8_t *renderBuffer;
+-  uint8_t extraLeftCur, extraRightCur, extraLeftRight, extraBottomCur;
++  // Side space the scene covers. Negative if a moved scene does not reach the middle part's edge.
++  int16_t extraLeftCur, extraRightCur;
++  uint8_t extraLeftRight, extraBottomCur;
++  // Moves the scene (all but BG3) to the left, so a wide picture can stop at the edge of a map.
++  int16_t viewShift;
++  bool wideWindows;  // windows touching the side of the 256 pixel screen reach to the wide side
+   // Widescreen HUD: pixels to move the HUD's left and right blocks out by (0 = off).
+   uint8_t hudShift;
+   float mode7PerspectiveLow, mode7PerspectiveHigh;
+--- a/src/ancilla.c
++++ b/src/ancilla.c
+@@ -1,4 +1,6 @@
+ #include "ancilla.h"
++#include "zelda_rtl.h"
++#include "snes/ppu.h"
+ #include "variables.h"
+ #include "sprite.h"
+ #include "hud.h"
+@@ -347,7 +349,7 @@
+ static void Ancilla_SetOam(OamEnt *oam, uint16 x, uint16 y, uint8 charnum, uint8 flags, uint8 big) {
+   uint8 yval = 0xf0;
+   int xt = enhanced_features0 & kFeatures0_ExtendScreen64 ? 0x40 : 0;
+-  if ((uint16)(x + xt) < 256 + xt * 2 && y < 256) {
++  if ((uint16)(x + xt - ZeldaViewShift()) < 256 + xt * 2 && y < 256) {
+     big |= (x >> 8) & 1;
+     oam->x = x;
+     if (y < 0xf0)
+@@ -363,7 +365,7 @@
+   uint8 yval = 0xf0;
+   oam->x = x;
+   int xt = enhanced_features0 & kFeatures0_ExtendScreen64 ? 0x48 : 0;
+-  if ((uint16)(x + 0x80) < (0x180 + xt)) {
++  if ((uint16)(x + 0x80 - ZeldaViewShift()) < (0x180 + xt)) {
+     big |= (x >> 8) & 1;
+     if ((uint16)(y + 0x10) < 0x100)
+       yval = y;
+@@ -449,6 +451,14 @@
+   }
+ }
+ 
++// The bird comes from and leaves to where the wide picture does not reach.
++static int Bird_GetSideSpace(int side) {
++  if (!(enhanced_features0 & kFeatures0_ExtendScreen64))
++    return 0;
++  int extra = g_zenv.ppu->extraLeftRight + IntMax(side * ZeldaViewShift(), 0);
++  return side < 0 ? IntMax(extra + 16, 0x40) : IntMax(extra - 32, 0);
++}
++
+ void AddBirdCommon(int k) {
+   ancilla_y_vel[k] = 0;
+   ancilla_item_to_link[k] = 0;
+@@ -458,8 +468,7 @@
+   ancilla_K[k] = 0;
+   ancilla_G[k] = 0;
+ 
+-  int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+-  Ancilla_SetXY(k, BG2HOFS_copy2 - 16 - xt, link_y_coord - 8);
++  Ancilla_SetXY(k, BG2HOFS_copy2 - 16 - Bird_GetSideSpace(-1), link_y_coord - 8);
+ }
+ 
+ ProjectSpeedRet Bomb_ProjectSpeedTowardsPlayer(int k, uint16 x, uint16 y, uint8 vel) {  // 84eb63
+@@ -4636,8 +4645,7 @@
+     goto endif_1;
+ 
+   if (ancilla_timer[k]) {
+-    int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+-    Ancilla_SetXY(k, BG2HOFS_copy2 - 16 - xt, link_y_coord - 8);
++    Ancilla_SetXY(k, BG2HOFS_copy2 - 16 - Bird_GetSideSpace(-1), link_y_coord - 8);
+     return;
+   }
+ 
+@@ -4744,7 +4752,7 @@
+   if (ancilla_step[k])
+     AncillaDraw_Shadow(oam, 1, info.x - 7, info.y + 28, 0x30);
+ 
+-  if (!sign16(info.x) && info.x >= 0x130) {
++  if (!sign16(info.x) && info.x >= 0x130 + Bird_GetSideSpace(1)) {
+     ancilla_type[k] = 0;
+     if (!ancilla_L[k] && ancilla_step[k]) {
+       submodule_index = 10;
+@@ -7101,7 +7109,7 @@
+ 
+ void Ancilla_TerminateIfOffscreen(int j) {  // 8ffd52
+   int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+-  uint16 x = Ancilla_GetX(j) - BG2HOFS_copy2 + xt;
++  uint16 x = Ancilla_GetX(j) - BG2HOFS_copy2 - ZeldaViewShift() + xt;
+   uint16 y = Ancilla_GetY(j) - BG2VOFS_copy2;
+   if (x >= 244 + xt * 2 || y >= 240)
+     ancilla_type[j] = 0;
+--- a/src/overworld.c
++++ b/src/overworld.c
+@@ -2408,38 +2408,62 @@
+ // but widescreen does not: up to 16 pixels at the outer edge can show a column from 512
+ // pixels away. Before each drawn frame, rewrite the widescreen-only side areas of BG2 from
+ // the map itself. The 256-pixel original view is left untouched.
++// First and last horizontal camera position of an area.
++void Overworld_GetHorizontalRange(int area, int *start, int *end) {
++  *start = kOverworld_OffsetBaseX[area];
++  *end = *start + kOverworld_Size2[!kOverworldMapIsSmall[area]];
++}
++
+ void Overworld_SyncWidescreenEdges() {
++  // While walking to the area on the left or right the next one is loaded over the side of
++  // this one that a wide picture still shows. Keep the tilemap to draw that side from.
++  static uint16 kept[0x1000];
++  static bool has_kept;
+   Ppu *ppu = g_zenv.ppu;
+-  if (ppu->extraLeftCur == 0 && ppu->extraRightCur == 0)
++  bool walking = main_module_index == 9 && submodule_index == 0;
++  bool leaving = main_module_index == 9 && submodule_index >= 1 && submodule_index <= 6 &&
++                 overworld_screen_transition >= 2;
++  bool loaded = submodule_index == 0 || submodule_index > 3 || main_module_index != 9;
++  if (ppu->extraLeftCur == 0 && ppu->extraRightCur == 0 || overworld_screen_index & 0x80)
+     return;
+   BgLayer *bg = &ppu->bgLayer[1];
+   int area = overworld_screen_index & 0x3f;
+   int size = kOverworldMapIsSmall[area] ? 32 : 64;  // in map16 tiles
+   int bx = kOverworld_OffsetBaseX[area], by = kOverworld_OffsetBaseY[area];
+   const uint16 *map8 = GetMap16toMap8Table();
++  int view = BG2HOFS_copy2 + ppu->viewShift;
+   int ranges[2][2] = {
+-    { BG2HOFS_copy2 - ppu->extraLeftCur, BG2HOFS_copy2 },
+-    { BG2HOFS_copy2 + 256, BG2HOFS_copy2 + 256 + ppu->extraRightCur },
++    { view - ppu->extraLeftCur - 8, leaving ? view + 256 + ppu->extraRightCur + 8 : BG2HOFS_copy2 },
++    { BG2HOFS_copy2 + 256, leaving ? 0 : view + 256 + ppu->extraRightCur + 8 },
+   };
+   int y0 = BG2VOFS_copy2 & ~7, y1 = BG2VOFS_copy2 + 240;
+   for (int r = 0; r < 2; r++) {
+     for (int wx = ranges[r][0] & ~7; wx < ranges[r][1]; wx += 8) {
+       int ax = (wx - bx) >> 4;
+-      if (wx < bx || ax >= size)
++      bool old = wx < bx || ax >= size;
++      if (old ? !leaving || !has_kept : !loaded)
+         continue;
+       for (int wy = y0; wy < y1; wy += 8) {
+         int ay = (wy - by) >> 4;
+-        if (wy < by || ay >= size)
++        if (!old && (wy < by || ay >= size))
+           continue;
+         int sc = bg->tilemapAdr + (((wy >> 3) & 0x1f) << 5);
+         if ((wy & 0x100) && bg->tilemapHigher)
+           sc += bg->tilemapWider ? 0x800 : 0x400;
+         if ((wx & 0x100) && bg->tilemapWider)
+           sc += 0x400;
+-        ppu->vram[(sc + ((wx >> 3) & 0x1f)) & 0x7fff] =
++        sc += (wx >> 3) & 0x1f;
++        ppu->vram[sc & 0x7fff] = old ? kept[(sc - bg->tilemapAdr) & 0xfff] :
+             map8[dung_bg2[ay * 64 + ax] * 4 + ((wy >> 3) & 1) * 2 + ((wx >> 3) & 1)];
+       }
+     }
++  }
++  if (walking) {
++    for (int i = 0; i < 0x1000; i++)
++      kept[i] = ppu->vram[(bg->tilemapAdr + i) & 0x7fff];
++    has_kept = true;
++  } else if (!leaving) {
++    has_kept = false;
+   }
+ }
+ 
+--- a/src/overworld.h
++++ b/src/overworld.h
+@@ -5,6 +5,7 @@
+ const uint8 *GetMap8toTileAttr();
+ const uint16 *GetMap16toMap8Table();
+ void Overworld_SyncWidescreenEdges();
++void Overworld_GetHorizontalRange(int area, int *start, int *end);
+ bool LookupInOwEntranceTab(uint16 r0, uint16 r2);
+ int LookupInOwEntranceTab2(uint16 pos);
+ bool CanEnterWithTagalong(int e);
+--- a/src/sprite.c
++++ b/src/sprite.c
+@@ -3,6 +3,7 @@
+ #include "hud.h"
+ #include "load_gfx.h"
+ #include "overworld.h"
++#include "zelda_rtl.h"
+ #include "variables.h"
+ #include "tagalong.h"
+ #include "overlord.h"
+@@ -1843,7 +1844,7 @@
+   ret->r4 = 0;
+   int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+ 
+-  if ((uint16)(x + 0x40 + xt) >= (0x170 + xt * 2) ||
++  if ((uint16)(x + 0x40 + xt - ZeldaViewShift()) >= (0x170 + xt * 2) ||
+       (uint16)(y + 0x40) >= 0x170 && !(sprite_flags4[k] & 0x20)) {
+     sprite_pause[k]++;
+     if (!(sprite_defl_bits[k] & 0x80))
+@@ -3743,8 +3744,8 @@
+   byte_7E069E[1] = 0xff;
+ 
+   int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+-  BG2HOFS_copy2 -= xt;
+-  for (int i = 21 + (xt >> 3); i >= 0; i--) {
++  BG2HOFS_copy2 += ZeldaViewShiftTarget() - ZeldaViewShift() - xt;
++  for (int i = 21 + (xt >> 3) + (xt ? 3 : 0); i >= 0; i--) {
+     Sprite_ActivateWhenProximal();
+     BG2HOFS_copy2 += 16;
+   }
+@@ -3767,8 +3768,8 @@
+ 
+ void Sprite_ActivateWhenProximal() {  // 89c5bb
+   if (byte_7E069E[1]) {
+-    int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+-    uint16 x = BG2HOFS_copy2 + (sign8(byte_7E069E[1]) ? -0x10 - xt : 0x110 + xt);
++    int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x50 : 0;
++    uint16 x = BG2HOFS_copy2 + ZeldaViewShift() + (sign8(byte_7E069E[1]) ? -0x10 - xt : 0x110 + xt);
+     uint16 y = BG2VOFS_copy2 - 0x30;
+     for (int i = 21; i >= 0; i--, y += 16)
+       Sprite_Overworld_ProximityMotivatedLoad(x, y);
+@@ -3777,8 +3778,8 @@
+ 
+ void Sprite_ActivateWhenProximalBig() {  // 89c5fa
+   if (byte_7E069E[0]) {
+-    int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
+-    uint16 x = BG2HOFS_copy2 - 0x30 - xt;
++    int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x50 : 0;
++    uint16 x = BG2HOFS_copy2 + ZeldaViewShift() - 0x30 - xt;
+     uint16 y = BG2VOFS_copy2 + (sign8(byte_7E069E[0]) ? -0x10 : 0x110);
+     for (int i = 21 + (xt >> 3); i >= 0; i--, x += 16)
+       Sprite_Overworld_ProximityMotivatedLoad(x, y);
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -148,30 +148,136 @@
+   c->rep_count--;
+ }
+ 
++// A wide picture stops at the edge of a map instead of showing black beyond it: every map
++// is 512 pixels wide or more, the picture at most 448. The game itself keeps its 256 pixel
++// camera; the scene is only drawn this many pixels further to the right.
++static int g_view_shift, g_view_shift_cam;
++
++int ZeldaViewShift(void) {
++  return g_view_shift;
++}
++
++static bool WorldMapIsShown(void) {
++  return main_module_index == 14 && g_zenv.ppu->mode == 7;
++}
++
++// The scene on screen (also below a menu): 9 for the overworld, 7 for a dungeon.
++static int SceneModule(void) {
++  int mod = main_module_index;
++  if (mod == 14)
++    return WorldMapIsShown() ? 0 : saved_module_for_menu;
++  if (mod >= 15 && mod <= 19 || mod >= 21 && mod <= 24)
++    return player_is_indoors ? 7 : 9;
++  if (mod == 6)
++    return 7;
++  if (mod == 8 || mod == 10 || mod == 11)
++    return 9;
++  return mod;
++}
++
++static bool InOverworldScroll(void) {
++  return main_module_index == 9 && (submodule_index >= 4 && submodule_index <= 6 ||
++                                    submodule_index >= 18 && submodule_index <= 20);
++}
++
++static bool InRoomScroll(void) {
++  return main_module_index == 7 && (submodule_index == 1 || submodule_index == 2);
++}
++
++static bool RoomSidesAreDark(void) {
++  return hdr_dungeon_dark_with_lantern && TS_copy != 0;
++}
++
++// The part of the world that the tilemap holds while the camera walks to the room or
++// quadrant on the left or right. The next room overwrites the far half of the old one.
++static bool GetRoomScrollRange(int *start, int *end) {
++  if (!InRoomScroll() || overworld_screen_transition < 2 || dung_want_lights_out | dung_want_lights_out_copy)
++    return false;
++  int cam = BG2HOFS_copy2, next = room_bounds_x.a0;
++  bool other_room = submodule_index == 2;
++  if (cam == next) {
++    // Arrived. The other half of the next room follows in steps.
++    if (!other_room || subsubmodule_index >= 13)
++      return false;
++    *start = next, *end = next + 256;
++  } else {
++    bool right = overworld_screen_transition == 2, loaded = !other_room || subsubmodule_index >= 8;
++    *start = right ? next - 256 : loaded ? next : next + 256;
++    *end = *start + (loaded ? 512 : 256);
++  }
++  return true;
++}
++
++// Where the wide picture belongs for the current camera.
++int ZeldaViewShiftTarget(void) {
++  int extra = g_zenv.ppu->extraLeftRight;
++  int cam = BG2HOFS_copy2, lo = ow_scroll_vars0.xstart, hi = ow_scroll_vars0.xend;
++  if (extra == 0)
++    return 0;
++  if (SceneModule() == 7) {
++    // Only within a room, and not where the light cone keeps the sides dark.
++    lo = room_bounds_x.v[quadrant_fullsize_x >> 1], hi = room_bounds_x.v[(quadrant_fullsize_x >> 1) + 2];
++    if (InRoomScroll() && overworld_screen_transition >= 2 || cam < lo || cam > hi || RoomSidesAreDark())
++      return 0;
++  } else if (SceneModule() != 9) {
++    return 0;
++  }
++  if (InOverworldScroll() && overworld_screen_transition < 2) {
++    // Walking up or down into a smaller area: be inside of both.
++    int area = overworld_screen_index & 0x3f, start, end;
++    Overworld_GetHorizontalRange(area, &start, &end);
++    lo = IntMax(lo, start), hi = IntMin(hi, end);
++  }
++  if (hi - lo < extra * 2)
++    return 0;
++  // Between two areas the picture goes from the edge of one to the edge of the other.
++  if (cam > hi)
++    return -extra + extra * 2 * IntMin(cam - hi, 256) / 256;
++  if (cam < lo)
++    return extra - extra * 2 * IntMin(lo - cam, 256) / 256;
++  return IntMin(IntMax(0, extra - (cam - lo)), extra) + IntMax(IntMin(0, hi - cam - extra), -extra);
++}
++
++static void UpdateViewShift(void) {
++  int target = ZeldaViewShiftTarget(), cam = BG2HOFS_copy2;
++  int moved = abs(cam - g_view_shift_cam);
++  g_view_shift_cam = cam;
++  // Follow the camera at once, but never jump while the scene is visible.
++  int step = InRoomScroll() ? 2 : moved + 3, diff = target - g_view_shift;
++  if ((INIDISP_copy & 0x80) || (INIDISP_copy & 0xf) == 0 || moved > 64 ||
++      SceneModule() != 9 && SceneModule() != 7)
++    step = 1024;
++  g_view_shift += IntMin(IntMax(diff, -step), step);
++}
++
+ static void ConfigurePpuSideSpace() {
+   // Let PPU impl know about the maximum allowed extra space on the sides and bottom
+   int extra_right = 0, extra_left = 0, extra_bottom = 0;
+ //  printf("main %d, sub %d  (%d, %d, %d)\n", main_module_index, submodule_index, BG2HOFS_copy2, room_bounds_x.v[2 | (quadrant_fullsize_x >> 1)], quadrant_fullsize_x >> 1);
+-  int mod = main_module_index;
+-  if (mod == 14)
+-    mod = saved_module_for_menu;
+-  if (mod == 9) {
+-    if (main_module_index == 14 && submodule_index == 7 && overworld_map_state >= 4) {
+-      // World map
+-      extra_left = kPpuExtraLeftRight, extra_right = kPpuExtraLeftRight;
+-      extra_bottom = 16;
+-    } else {
+-      // outdoors
+-      extra_left = IntMax(BG2HOFS_copy2 - ow_scroll_vars0.xstart, 0);
+-      extra_right = IntMax(ow_scroll_vars0.xend - BG2HOFS_copy2, 0);
+-      extra_bottom = IntMax(ow_scroll_vars0.yend - BG2VOFS_copy2, 0);
+-    }
++  int mod = SceneModule(), cam = BG2HOFS_copy2 + g_view_shift;
++  if (WorldMapIsShown()) {
++    // World map
++    extra_left = kPpuExtraLeftRight, extra_right = kPpuExtraLeftRight;
++    extra_bottom = 16;
++  } else if (mod == 9) {
++    // outdoors
++    extra_left = IntMax(cam - ow_scroll_vars0.xstart, 0);
++    extra_right = IntMax(ow_scroll_vars0.xend - cam, 0);
++    extra_bottom = IntMax(ow_scroll_vars0.yend - BG2VOFS_copy2, 0);
++    if (InOverworldScroll() && overworld_screen_transition >= 2)
++      extra_left = extra_right = kPpuExtraLeftRight;  // the next area follows
+   } else if (mod == 7) {
+     // indoors, except when the light cone is in use
+-    if (!(hdr_dungeon_dark_with_lantern && TS_copy != 0)) {
+-      int qm = quadrant_fullsize_x >> 1;
+-      extra_left = IntMax(BG2HOFS_copy2 - room_bounds_x.v[qm], 0);
+-      extra_right = IntMax(room_bounds_x.v[qm + 2] - BG2HOFS_copy2, 0);
++    if (!RoomSidesAreDark()) {
++      int qm = quadrant_fullsize_x >> 1, start, end;
++      if (GetRoomScrollRange(&start, &end)) {
++        extra_left = cam - start, extra_right = end - 256 - cam;
++      } else {
++        extra_left = IntMax(BG2HOFS_copy2 - room_bounds_x.v[qm], 0) + g_view_shift;
++        extra_right = IntMax(room_bounds_x.v[qm + 2] - BG2HOFS_copy2, 0) - g_view_shift;
++      }
++    } else {
++      extra_left = g_view_shift, extra_right = -g_view_shift;
+     }
+ 
+     int qy = quadrant_fullsize_y >> 1;
+@@ -210,6 +316,9 @@
+ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
+   SimpleHdma hdma_chans[2];
+ 
++  UpdateViewShift();
++  g_zenv.ppu->viewShift = render_flags & kPpuRenderFlags_NewRenderer ? g_view_shift : 0;
++  g_zenv.ppu->wideWindows = main_module_index == 15 || main_module_index == 16;
+   g_zenv.ppu->hudShift = g_widescreen_hud && HudIsShown() ? g_zenv.ppu->extraLeftRight : 0;
+ #ifdef __ANDROID__
+   int snes_w = 256 + g_zenv.ppu->extraLeftRight * 2;
+@@ -234,6 +343,7 @@
+     hs.snes_h = snes_h;
+     hs.bg3_vofs = BG3VOFS_copy2;
+     hs.bg3_hofs = BG3HOFS_copy2;
++    hs.view_shift = g_zenv.ppu->viewShift;
+     hs.health_capacity = link_health_capacity;
+     hs.health_current = link_health_current;
+     hs.magic_power = link_magic_power;
+@@ -291,7 +401,7 @@
+     ts.is_indoors = player_is_indoors;
+     ts.main_tile_theme = main_tile_theme_index;
+     ts.overworld_screen = overworld_screen_index;
+-    ts.cam_x = BG2HOFS_copy2;
++    ts.cam_x = BG2HOFS_copy2 + g_zenv.ppu->viewShift;
+     ts.cam_y = BG2VOFS_copy2;
+     ts.dungeon_room = dungeon_room_index;
+     ts.inidisp = INIDISP_copy;
+@@ -305,7 +415,7 @@
+     ts.fade_dir = BYTE(darkening_or_lightening_screen);
+     ts.fade_count = palette_filter_countdown;
+     {
+-      int16 lx = (int16)(link_x_coord - BG2HOFS_copy2) + 8 + g_zenv.ppu->extraLeftRight;
++      int16 lx = (int16)(link_x_coord - BG2HOFS_copy2) + 8 + g_zenv.ppu->extraLeftRight - g_zenv.ppu->viewShift;
+       int16 ly = (int16)(link_y_coord - BG2VOFS_copy2) + 12;
+       ts.link_u = snes_w > 0 ? (float)lx / (float)snes_w : 0.5f;
+       ts.link_v = snes_h > 0 ? (float)ly / (float)snes_h : 0.5f;
+@@ -349,8 +459,10 @@
+ 
+   if (g_zenv.ppu->extraLeftRight != 0 || render_flags & kPpuRenderFlags_Height240)
+     ConfigurePpuSideSpace();
+-  // Outdoors, while walking around an area (not during area transitions).
+-  if (main_module_index == 9 && submodule_index == 0)
++  // Outdoors, while walking around an area or once the next one is loaded.
++  if (main_module_index == 9 && (submodule_index <= 3 || submodule_index == 7 || submodule_index == 8 ||
++                                 submodule_index == 21 || submodule_index == 22 || InOverworldScroll()) ||
++      (main_module_index == 15 || main_module_index == 16) && !player_is_indoors)
+     Overworld_SyncWidescreenEdges();
+ 
+   int height = render_flags & kPpuRenderFlags_Height240 ? 240 : 224;
+--- a/src/zelda_rtl.h
++++ b/src/zelda_rtl.h
+@@ -46,6 +46,9 @@
+ 
+ void ZeldaInitialize();
+ void ZeldaReset(bool preserve_sram);
++// Distance of the wide picture from the game's own camera, see zelda_rtl.c.
++int ZeldaViewShift(void);
++int ZeldaViewShiftTarget(void);
+ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags);
+ void ZeldaRunFrameInternal(uint16 input, int run_what);
+ bool ZeldaRunFrame(int input_state);
