@@ -1,6 +1,11 @@
 --- a/snes/ppu.c
 +++ b/snes/ppu.c
-@@ -242,20 +242,29 @@
+@@ -1,3 +1,4 @@
++#include <limits.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -242,20 +243,29 @@
    win->edges[1] = window_right;
    uint i, j;
    int t;
@@ -37,7 +42,7 @@
        if (t < win->edges[i]) {
          for (j = nr++; j >= i; j--)
            win->edges[j + 1] = win->edges[j];
-@@ -263,7 +272,7 @@
+@@ -263,7 +273,7 @@
          break;
        }
      }
@@ -46,7 +51,7 @@
        if (t < win->edges[i]) {
          for (j = nr++; j >= i; j--)
            win->edges[j + 1] = win->edges[j];
-@@ -276,15 +285,15 @@
+@@ -276,15 +286,15 @@
    // get a bitmap of how regions map to windows
    uint8 w1_bits = 0, w2_bits = 0;
    if (w1_ena) {
@@ -66,7 +71,7 @@
      w2_bits = ((1 << (j - i)) - 1) << i;
    }
    if ((winflags & (kWindow2Enabled | kWindow2Inversed)) == (kWindow2Enabled | kWindow2Inversed))
-@@ -384,7 +393,7 @@
+@@ -384,7 +394,7 @@
    for (size_t windex = 0; windex < win.nr; windex++) {
      if (win.bits & (1 << windex))
        continue;  // layer is disabled for this window part
@@ -75,7 +80,7 @@
      uint w = win.edges[windex + 1] - win.edges[windex];
      PpuZbufType *dstz = ppu->bgBuffers[sub].data + win.edges[windex] + kPpuExtraLeftRight;
      const uint16 *tp = tps[x >> 8 & 1] + ((x >> 3) & 0x1f);
-@@ -595,7 +604,7 @@
+@@ -595,7 +605,7 @@
          continue;  // layer is disabled for this window part
        lo = win.edges[windex], hi = win.edges[windex + 1];
      }
@@ -84,7 +89,7 @@
      uint w = hi - lo;
      PpuZbufType *dstz = ppu->bgBuffers[sub].data + lo + kPpuExtraLeftRight;
  #ifdef __ANDROID__
-@@ -677,6 +686,12 @@
+@@ -677,6 +687,12 @@
  }
  
  // Draw a whole line of a 4bpp background layer into bgBuffers, with mosaic applied
@@ -97,7 +102,7 @@
  static void PpuDrawBackground_4bpp_mosaic(Ppu *ppu, uint y, bool sub, uint layer, PpuZbufType zhi, PpuZbufType zlo) {
  #define GET_PIXEL() pixel = (bits) & 1 | (bits >> 7) & 2 | (bits >> 14) & 4 | (bits >> 21) & 8
  #define GET_PIXEL_HFLIP() pixel = (bits >> 7) & 1 | (bits >> 14) & 2 | (bits >> 21) & 4 | (bits >> 28) & 8
-@@ -704,11 +719,11 @@
+@@ -704,11 +720,11 @@
      int sx = win.edges[windex];
      PpuZbufType *dstz = ppu->bgBuffers[sub].data + sx + kPpuExtraLeftRight;
      PpuZbufType *dstz_end = ppu->bgBuffers[sub].data + win.edges[windex + 1] + kPpuExtraLeftRight;
@@ -111,7 +116,7 @@
      do {
        w = IntMin(w, dstz_end - dstz);
        uint32 tile = *tp;
-@@ -731,7 +746,7 @@
+@@ -731,7 +747,7 @@
        }
        dstz += w, x += w;
        for (; x >= 8; x -= 8)
@@ -120,25 +125,39 @@
        w = ppu->mosaicSize;
      } while (dstz_end - dstz != 0);
    }
-@@ -751,6 +766,12 @@
+@@ -751,6 +767,15 @@
    PpuWindows win;
    IS_SCREEN_WINDOWED(ppu, sub, layer) ? PpuWindows_Calc(&win, ppu, layer) : PpuWindows_Clear(&win, ppu, layer);
    BgLayer *bglayer = &ppu->bgLayer[layer];
 +#ifdef __ANDROID__
 +  bool sup_l = false, sup_r = false;
++  int only_right = INT_MIN;  // where the part to the right of the HD status display begins
 +  if (layer == 2 && bglayer->hScroll == 0 && bglayer->vScroll == 0 &&
-+      HdHud_ShouldSuppressGameplayLine(ppu->mosaicModulo[y], &sup_l, &sup_r) && sup_l)
++      HdHud_ShouldSuppressGameplayLine(ppu->mosaicModulo[y], &sup_l, &sup_r) && sup_l && sup_r)
 +    return;  // the HD status display is drawn on top
++  if (sup_l)
++    only_right = kHudSplit + ppu->hudShift;
 +#endif
    y = ppu->mosaicModulo[y] + bglayer->vScroll;
    int sc_offs = bglayer->tilemapAdr + (((y >> 3) & 0x1f) << 5);
    if ((y & 0x100) && bglayer->tilemapHigher)
-@@ -768,11 +789,11 @@
-     int sx = win.edges[windex];
+@@ -765,14 +790,21 @@
+   for (size_t windex = 0; windex < win.nr; windex++) {
+     if (win.bits & (1 << windex))
+       continue;  // layer is disabled for this window part
+-    int sx = win.edges[windex];
++    int sx = win.edges[windex], right_shift = 0;
++#ifdef __ANDROID__
++    if (only_right != INT_MIN) {
++      if (win.edges[windex + 1] <= only_right)
++        continue;
++      sx = IntMax(sx, only_right), right_shift = ppu->hudShift;
++    }
++#endif
      PpuZbufType *dstz = ppu->bgBuffers[sub].data + sx + kPpuExtraLeftRight;
      PpuZbufType *dstz_end = ppu->bgBuffers[sub].data + win.edges[windex + 1] + kPpuExtraLeftRight;
 -    uint x = sx + bglayer->hScroll;
-+    uint x = sx + bglayer->hScroll + (layer != 2 ? ppu->viewShift : 0);
++    uint x = sx + bglayer->hScroll + (layer != 2 ? ppu->viewShift : 0) - right_shift;
      const uint16 *tp = tps[x >> 8 & 1] + ((x >> 3) & 0x1f);
      const uint16 *tp_last = tps[x >> 8 & 1] + 31, *tp_next = tps[(x >> 8 & 1) ^ 1];
      x &= 7;
@@ -147,7 +166,7 @@
      do {
        w = IntMin(w, dstz_end - dstz);
        uint32 tile = *tp;
-@@ -795,7 +816,7 @@
+@@ -795,7 +827,7 @@
        }
        dstz += w, x += w;
        for (; x >= 8; x -= 8)
@@ -156,7 +175,7 @@
        w = ppu->mosaicSize;
      } while (dstz_end - dstz != 0);
    }
-@@ -916,8 +937,8 @@
+@@ -916,8 +948,8 @@
  }
  
  void PpuSetExtraSideSpace(Ppu *ppu, int left, int right, int bottom) {
@@ -167,7 +186,7 @@
    ppu->extraBottomCur = UintMin(bottom, 16);
  }
  
-@@ -1212,8 +1233,8 @@
+@@ -1212,8 +1244,8 @@
  #endif
  
    // On HUD lines the HUD reaches into side area the scene does not cover: compose all of it.
@@ -178,7 +197,7 @@
    if (hud_line)
      ppu->extraLeftCur = ppu->extraRightCur = ppu->extraLeftRight;
  
-@@ -1677,7 +1698,7 @@
+@@ -1677,7 +1709,7 @@
      if (row >= spriteSize)
        continue;
      // in y-range, get the x location, using the high bit as well
@@ -285,7 +304,7 @@
      ancilla_type[j] = 0;
 --- a/src/overworld.c
 +++ b/src/overworld.c
-@@ -2408,38 +2408,62 @@
+@@ -2408,38 +2408,91 @@
  // but widescreen does not: up to 16 pixels at the outer edge can show a column from 512
  // pixels away. Before each drawn frame, rewrite the widescreen-only side areas of BG2 from
  // the map itself. The 256-pixel original view is left untouched.
@@ -295,24 +314,53 @@
 +  *end = *start + kOverworld_Size2[!kOverworldMapIsSmall[area]];
 +}
 +
++static bool g_edges_kept, g_edges_dirty;
++
++// Another state of the game was loaded: its tilemap has nothing to do with the kept one,
++// and it may hold parts of the area that was left.
++void Overworld_ResetWidescreenEdges(void) {
++  g_edges_kept = false;
++  g_edges_dirty = g_zenv.ppu->extraLeftRight != 0 && main_module_index == 9 && submodule_index >= 1 && submodule_index <= 8 &&
++                  overworld_screen_transition >= 2;
++}
++
  void Overworld_SyncWidescreenEdges() {
 +  // While walking to the area on the left or right the next one is loaded over the side of
 +  // this one that a wide picture still shows. Keep the tilemap to draw that side from.
 +  static uint16 kept[0x1000];
-+  static bool has_kept;
    Ppu *ppu = g_zenv.ppu;
 -  if (ppu->extraLeftCur == 0 && ppu->extraRightCur == 0)
 +  bool walking = main_module_index == 9 && submodule_index == 0;
 +  bool leaving = main_module_index == 9 && submodule_index >= 1 && submodule_index <= 6 &&
 +                 overworld_screen_transition >= 2;
 +  bool loaded = submodule_index == 0 || submodule_index > 3 || main_module_index != 9;
-+  if (ppu->extraLeftCur == 0 && ppu->extraRightCur == 0 || overworld_screen_index & 0x80)
++  if (overworld_screen_index & 0x80) {
++    g_edges_kept = g_edges_dirty = false;
      return;
++  }
    BgLayer *bg = &ppu->bgLayer[1];
    int area = overworld_screen_index & 0x3f;
    int size = kOverworldMapIsSmall[area] ? 32 : 64;  // in map16 tiles
    int bx = kOverworld_OffsetBaseX[area], by = kOverworld_OffsetBaseY[area];
    const uint16 *map8 = GetMap16toMap8Table();
++  if (leaving && ppu->extraLeftRight != 0)
++    g_edges_dirty = true;
++  if (g_edges_dirty && !leaving && loaded) {
++    // The game never loads a small area again while Link walks around in it, so remove what
++    // is left of the last one. It fills the whole tilemap.
++    if (size == 32 && bg->tilemapWider && bg->tilemapHigher) {
++      for (int ty = 0; ty < 64; ty++) {
++        for (int tx = 0; tx < 64; tx++) {
++          int sc = bg->tilemapAdr + (ty & 0x20 ? 0x800 : 0) + (tx & 0x20 ? 0x400 : 0) + ((ty & 0x1f) << 5) + (tx & 0x1f);
++          int ay = ((ty * 8 - by) & 0x1ff) >> 4, ax = ((tx * 8 - bx) & 0x1ff) >> 4;
++          ppu->vram[sc & 0x7fff] = map8[dung_bg2[ay * 64 + ax] * 4 + (ty & 1) * 2 + (tx & 1)];
++        }
++      }
++    }
++    g_edges_dirty = false;
++  }
++  if (ppu->extraLeftCur == 0 && ppu->extraRightCur == 0)
++    return;
 +  int view = BG2HOFS_copy2 + ppu->viewShift;
    int ranges[2][2] = {
 -    { BG2HOFS_copy2 - ppu->extraLeftCur, BG2HOFS_copy2 },
@@ -326,7 +374,7 @@
        int ax = (wx - bx) >> 4;
 -      if (wx < bx || ax >= size)
 +      bool old = wx < bx || ax >= size;
-+      if (old ? !leaving || !has_kept : !loaded)
++      if (old ? !leaving || !g_edges_kept : !loaded)
          continue;
        for (int wy = y0; wy < y1; wy += 8) {
          int ay = (wy - by) >> 4;
@@ -348,18 +396,19 @@
 +  if (walking) {
 +    for (int i = 0; i < 0x1000; i++)
 +      kept[i] = ppu->vram[(bg->tilemapAdr + i) & 0x7fff];
-+    has_kept = true;
++    g_edges_kept = true;
 +  } else if (!leaving) {
-+    has_kept = false;
++    g_edges_kept = false;
    }
  }
  
 --- a/src/overworld.h
 +++ b/src/overworld.h
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  const uint8 *GetMap8toTileAttr();
  const uint16 *GetMap16toMap8Table();
  void Overworld_SyncWidescreenEdges();
++void Overworld_ResetWidescreenEdges(void);
 +void Overworld_GetHorizontalRange(int area, int *start, int *end);
  bool LookupInOwEntranceTab(uint16 r0, uint16 r2);
  int LookupInOwEntranceTab2(uint16 pos);
@@ -389,7 +438,7 @@
    int xt = (enhanced_features0 & kFeatures0_ExtendScreen64) ? 0x40 : 0;
 -  BG2HOFS_copy2 -= xt;
 -  for (int i = 21 + (xt >> 3); i >= 0; i--) {
-+  BG2HOFS_copy2 += ZeldaViewShiftTarget() - ZeldaViewShift() - xt;
++  BG2HOFS_copy2 += (xt ? ZeldaViewShiftTarget() - ZeldaViewShift() : 0) - xt;
 +  for (int i = 21 + (xt >> 3) + (xt ? 3 : 0); i >= 0; i--) {
      Sprite_ActivateWhenProximal();
      BG2HOFS_copy2 += 16;
@@ -418,21 +467,29 @@
        Sprite_Overworld_ProximityMotivatedLoad(x, y);
 --- a/src/zelda_rtl.c
 +++ b/src/zelda_rtl.c
-@@ -148,30 +148,136 @@
+@@ -148,30 +148,157 @@
    c->rep_count--;
  }
  
 +// A wide picture stops at the edge of a map instead of showing black beyond it: every map
 +// is 512 pixels wide or more, the picture at most 448. The game itself keeps its 256 pixel
 +// camera; the scene is only drawn this many pixels further to the right.
-+static int g_view_shift, g_view_shift_cam;
++static int g_view_shift, g_view_shift_cam, g_view_shift_scene;
++static bool g_view_shift_drawable = true;  // the old renderer cannot draw it
 +
++// For the limits of the game around the picture. They stay as they are without sprites
++// beyond the original picture.
 +int ZeldaViewShift(void) {
-+  return g_view_shift;
++  return enhanced_features0 & kFeatures0_ExtendScreen64 ? g_view_shift : 0;
 +}
 +
 +static bool WorldMapIsShown(void) {
 +  return main_module_index == 14 && g_zenv.ppu->mode == 7;
++}
++
++// The map of a dungeon has a picture and a camera of its own.
++static bool DungeonMapIsShown(void) {
++  return main_module_index == 14 && submodule_index == 3 && overworld_map_state >= 1 && overworld_map_state <= 5;
 +}
 +
 +// The scene on screen (also below a menu): 9 for the overworld, 7 for a dungeon.
@@ -486,7 +543,7 @@
 +int ZeldaViewShiftTarget(void) {
 +  int extra = g_zenv.ppu->extraLeftRight;
 +  int cam = BG2HOFS_copy2, lo = ow_scroll_vars0.xstart, hi = ow_scroll_vars0.xend;
-+  if (extra == 0)
++  if (extra == 0 || !g_view_shift_drawable || DungeonMapIsShown())
 +    return 0;
 +  if (SceneModule() == 7) {
 +    // Only within a room, and not where the light cone keeps the sides dark.
@@ -512,6 +569,7 @@
 +  return IntMin(IntMax(0, extra - (cam - lo)), extra) + IntMax(IntMin(0, hi - cam - extra), -extra);
 +}
 +
++// Once per frame of the game, whether it is drawn or not: the game depends on it.
 +static void UpdateViewShift(void) {
 +  int target = ZeldaViewShiftTarget(), cam = BG2HOFS_copy2;
 +  int moved = abs(cam - g_view_shift_cam);
@@ -522,6 +580,16 @@
 +      SceneModule() != 9 && SceneModule() != 7)
 +    step = 1024;
 +  g_view_shift += IntMin(IntMax(diff, -step), step);
++  g_view_shift_scene = player_is_indoors ? 0x10000 | dungeon_room_index : overworld_screen_index;
++}
++
++// The state of the game was replaced. Rewinding goes on smoothly within a room or area.
++static void ViewShiftAfterStateJump(void) {
++  int scene = g_view_shift_scene;
++  UpdateViewShift();
++  if (scene != g_view_shift_scene)
++    g_view_shift = ZeldaViewShiftTarget();
++  Overworld_ResetWidescreenEdges();
 +}
 +
  static void ConfigurePpuSideSpace() {
@@ -547,6 +615,8 @@
 +    // World map
 +    extra_left = kPpuExtraLeftRight, extra_right = kPpuExtraLeftRight;
 +    extra_bottom = 16;
++  } else if (DungeonMapIsShown()) {
++    // 256 pixels wide
 +  } else if (mod == 9) {
 +    // outdoors
 +    extra_left = IntMax(cam - ow_scroll_vars0.xstart, 0);
@@ -573,17 +643,32 @@
      }
  
      int qy = quadrant_fullsize_y >> 1;
-@@ -210,6 +316,9 @@
+@@ -180,6 +307,8 @@
+     extra_left = kPpuExtraLeftRight, extra_right = kPpuExtraLeftRight;
+     extra_bottom = 16;
+   }
++  if (g_zenv.ppu->extraLeftRight == 0)
++    extra_left = extra_right = 0;
+   PpuSetExtraSideSpace(g_zenv.ppu, extra_left, extra_right, extra_bottom);
+ }
+ 
+@@ -207,9 +336,15 @@
+   }
+ }
+ 
++// French has the same text format, so the flags of the dialogue do not tell.
++static bool g_language_is_german;
++
  void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags) {
    SimpleHdma hdma_chans[2];
  
-+  UpdateViewShift();
-+  g_zenv.ppu->viewShift = render_flags & kPpuRenderFlags_NewRenderer ? g_view_shift : 0;
++  g_view_shift_drawable = (render_flags & kPpuRenderFlags_NewRenderer) != 0;
++  g_zenv.ppu->viewShift = g_view_shift_drawable ? g_view_shift : 0;
 +  g_zenv.ppu->wideWindows = main_module_index == 15 || main_module_index == 16;
    g_zenv.ppu->hudShift = g_widescreen_hud && HudIsShown() ? g_zenv.ppu->extraLeftRight : 0;
  #ifdef __ANDROID__
    int snes_w = 256 + g_zenv.ppu->extraLeftRight * 2;
-@@ -234,6 +343,7 @@
+@@ -234,6 +369,7 @@
      hs.snes_h = snes_h;
      hs.bg3_vofs = BG3VOFS_copy2;
      hs.bg3_hofs = BG3HOFS_copy2;
@@ -591,7 +676,16 @@
      hs.health_capacity = link_health_capacity;
      hs.health_current = link_health_current;
      hs.magic_power = link_magic_power;
-@@ -291,7 +401,7 @@
+@@ -264,7 +400,7 @@
+     if (main_module_index == 14 && submodule_index == 1) {
+       int palace = cur_palace_index_x2 >> 1;
+       hs.hud_shift = g_widescreen_hud ? g_zenv.ppu->extraLeftRight : 0;
+-      hs.german = (g_zenv.dialogue_flags & 1) != 0;
++      hs.german = g_language_is_german;
+       hs.bottle_row = bottle_menu_expand_row;
+       hs.btn_index = GetCurrentItemButtonIndex();
+       hs.btn_items[0] = hud_cur_item_x;
+@@ -291,7 +427,7 @@
      ts.is_indoors = player_is_indoors;
      ts.main_tile_theme = main_tile_theme_index;
      ts.overworld_screen = overworld_screen_index;
@@ -600,7 +694,7 @@
      ts.cam_y = BG2VOFS_copy2;
      ts.dungeon_room = dungeon_room_index;
      ts.inidisp = INIDISP_copy;
-@@ -305,7 +415,7 @@
+@@ -305,7 +441,7 @@
      ts.fade_dir = BYTE(darkening_or_lightening_screen);
      ts.fade_count = palette_filter_countdown;
      {
@@ -609,7 +703,7 @@
        int16 ly = (int16)(link_y_coord - BG2VOFS_copy2) + 12;
        ts.link_u = snes_w > 0 ? (float)lx / (float)snes_w : 0.5f;
        ts.link_v = snes_h > 0 ? (float)ly / (float)snes_h : 0.5f;
-@@ -349,8 +459,10 @@
+@@ -349,8 +485,10 @@
  
    if (g_zenv.ppu->extraLeftRight != 0 || render_flags & kPpuRenderFlags_Height240)
      ConfigurePpuSideSpace();
@@ -622,6 +716,46 @@
      Overworld_SyncWidescreenEdges();
  
    int height = render_flags & kPpuRenderFlags_Height240 ? 240 : 224;
+@@ -447,6 +585,7 @@
+   if (run_what & 1)
+     ZeldaRunGameLoop();
+   Interrupt_NMI(input);
++  UpdateViewShift();
+ }
+ 
+ 
+@@ -549,6 +688,7 @@
+   ZeldaRestoreMusicAfterLoad_Locked(true);
+   ZeldaApuUnlock();
+   EmuSynchronizeWholeState();
++  ViewShiftAfterStateJump();
+   if (g_state_jump_hook)
+     g_state_jump_hook();
+ }
+@@ -562,6 +702,7 @@
+   ZeldaRestoreMusicAfterLoad_Locked(false);
+   ZeldaApuUnlock();
+   EmuSynchronizeWholeState();
++  ViewShiftAfterStateJump();
+ }
+ 
+ static void SaveSnesState(SaveLoadFunc *func, void *ctx) {
+@@ -927,6 +1068,7 @@
+ void ZeldaSetLanguage(const char *language) {
+   static const uint8 kDefaultConf[3] = { 0, 0, 0 };
+   MemBlk found = { kDefaultConf, 3 };
++  g_language_is_german = false;
+   if (language) {
+     size_t n = strlen(language);
+     for (int i = 0; ; i++) {
+@@ -938,6 +1080,7 @@
+       MemBlk name = FindIndexInMemblk(mb, 0);
+       if (name.size == n && !memcmp(name.ptr, language, n)) {
+         found = FindIndexInMemblk(mb, 1);
++        g_language_is_german = strcmp(language, "de") == 0;
+         break;
+       }
+     }
 --- a/src/zelda_rtl.h
 +++ b/src/zelda_rtl.h
 @@ -46,6 +46,9 @@

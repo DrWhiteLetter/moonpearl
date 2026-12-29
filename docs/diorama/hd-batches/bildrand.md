@@ -7,3 +7,15 @@ Patch `0037-widescreen-stops-at-map-edge.patch`, Anzeige des Lichtkreises in `hd
 - In Räumen gibt es diese Kopie nicht: Beim Raumwechsel zur Seite ist ein Teil kurz schwarz.
 - Grafikfehler links im gerasterten Übergang (Verlorene Wälder) behoben: Der Zeichner las vor dem Anfang der Tabelle.
 - Weiter schwarz: Räume, die nur 256 Pixel breit sind, dunkle Räume mit Lampe und Sondergebiete (ab 0x80).
+
+## Nachbesserung nach dem Review
+
+- Die Verschiebung wird einmal je Spielbild berechnet, nicht beim Zeichnen. Sonst fehlten bei Zeitraffer Gegner.
+- Die Karte im Dungeon wird nie verschoben.
+- Nach einem seitlichen Wechsel in ein kleines Gebiet wird dessen Kachelkarte einmal ganz neu geschrieben, damit nichts vom alten Gebiet übrig bleibt.
+- Beim Laden eines Stands wird die gemerkte Kachelkarte verworfen.
+- Ohne `ExtendScreen64` oder mit dem alten Zeichner bleiben alle Grenzen des Spiels wie im Original.
+
+Die Verschiebung wirkt auch auf das Spiel: Gegner laden 16 Pixel früher, und die Grenzen, ab denen Gegner und Geschosse pausieren oder verschwinden, wandern mit dem Bild. Beim seitlichen Raumwechsel kann ein Teil des Bildes kurz schwarz sein, solange der nächste Raum noch nicht geladen ist.
+
+Prüfung mit der echten Engine: `sh scripts/test_engine.sh Pfad/zu/zelda3_assets.dat`.
