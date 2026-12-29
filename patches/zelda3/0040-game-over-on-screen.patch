@@ -1,0 +1,50 @@
+--- a/src/ancilla.c
++++ b/src/ancilla.c
+@@ -5539,8 +5539,9 @@
+   OamEnt *oam = GetOamCurPtr();
+   int k = flag_for_boomerang_in_place;
+   do {
+-    Ancilla_SetOam(oam + 0, Ancilla_GetX(k), 0x57, kGameOverText_Chars[k * 2 + 0], 0x3c, 0);
+-    Ancilla_SetOam(oam + 1, Ancilla_GetX(k), 0x5f, kGameOverText_Chars[k * 2 + 1], 0x3c, 0);
++    int x = ZeldaScreenToCameraX(Ancilla_GetX(k));
++    SetOamPlain(oam + 0, x, 0x57, kGameOverText_Chars[k * 2 + 0], 0x3c, x >> 8 & 1);
++    SetOamPlain(oam + 1, x, 0x5f, kGameOverText_Chars[k * 2 + 1], 0x3c, x >> 8 & 1);
+   } while (oam += 2, --k >= 0);
+ }
+ 
+--- a/src/messaging.c
++++ b/src/messaging.c
+@@ -860,7 +860,8 @@
+ }
+ 
+ void GameOver_AnimateChoiceFairy() {  // 89f67a
+-  SetOamPlain(&oam_buf[0x14], 0x34, kDeath_SprY0[subsubmodule_index], kDeath_SprChar0[frame_counter >> 3 & 1], 0x78, 2);
++  int x = ZeldaScreenToCameraX(0x34);
++  SetOamPlain(&oam_buf[0x14], x, kDeath_SprY0[subsubmodule_index], kDeath_SprChar0[frame_counter >> 3 & 1], 0x78, 2 | (x >> 8 & 1));
+ }
+ 
+ void GameOver_InitializeRevivalFairy() {  // 89f6a4
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -162,6 +162,11 @@
+   return enhanced_features0 & kFeatures0_ExtendScreen64 ? g_view_shift : 0;
+ }
+ 
++// For sprites with a fixed place on the screen: where the camera has to see them.
++int ZeldaScreenToCameraX(int x) {
++  return x + (g_view_shift_drawable ? g_view_shift : 0);
++}
++
+ static bool WorldMapIsShown(void) {
+   return main_module_index == 14 && g_zenv.ppu->mode == 7;
+ }
+--- a/src/zelda_rtl.h
++++ b/src/zelda_rtl.h
+@@ -49,6 +49,7 @@
+ // Distance of the wide picture from the game's own camera, see zelda_rtl.c.
+ int ZeldaViewShift(void);
+ int ZeldaViewShiftTarget(void);
++int ZeldaScreenToCameraX(int x);
+ void ZeldaDrawPpuFrame(uint8 *pixel_buffer, size_t pitch, uint32 render_flags);
+ void ZeldaRunFrameInternal(uint16 input, int run_what);
+ bool ZeldaRunFrame(int input_state);

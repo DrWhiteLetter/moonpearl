@@ -407,11 +407,58 @@ static void TestWorldMarkers(void) {
   fprintf(stderr, "      %d goals, %d moved to their entrance, by up to %d pixels\n", goals, snapped, far);
 }
 
+// "Game over" and the fairy of its menu have a fixed place on the screen, wherever Link dies.
+static void TestGameOver(void) {
+  int shifts[3] = {0};
+  for (int save = kFirstSave; save < kFirstSave + 12; save++) {
+    for (int k = 0; k < 3; k++) {
+      Load(save, 31 * save + k);
+      for (int f = 0; f < 3000 && (f < 300 || abs(ZeldaViewShift()) < 40 || submodule_index); f++) {
+        Walk(true);
+        Draw();
+      }
+      if (main_module_index != 9 && main_module_index != 7 || submodule_index)
+        continue;
+      cheatWalkThroughWalls = false;
+      for (int i = 0; i < 4; i++)
+        link_bottle_info[i] = 0;
+      link_health_current = 0;
+      main_module_index = 18, submodule_index = 1;
+      int f = 0;
+      for (; f < 1500 && submodule_index != 9; f++) {
+        ZeldaRunFrame(0);
+        Draw();
+      }
+      Check(submodule_index == 9, "the game over menu does not come", save, f);
+      if (submodule_index != 9)
+        continue;
+      for (int i = 0; i < 3; i++) {
+        ZeldaRunFrame(0);
+        Draw();
+      }
+      int shift = g_zenv.ppu->viewShift;
+      shifts[shift < 0 ? 0 : shift ? 2 : 1]++;
+      // OAM as the picture shows it: the fairy, then the letters from right to left.
+      static const uint8 kLetters[8] = {0x58, 0x60, 0x68, 0x70, 0x88, 0x90, 0x98, 0xa0};
+      #define SCREEN_X(i) (((g_zenv.ppu->oam[(i) * 2] & 0xff) + \
+                           (g_zenv.ppu->oam[0x100 + ((i) >> 3)] >> ((i) & 7) * 2 & 1) * 256 - shift) & 0x1ff)
+      Check(SCREEN_X(0x14) == 0x34, "the fairy is not in front of the text", save, f);
+      for (int i = 0; i < 8; i++)
+        Check(SCREEN_X(i * 2) == kLetters[7 - i] && SCREEN_X(i * 2 + 1) == kLetters[7 - i],
+              "game over is not in the middle", save, i);
+      #undef SCREEN_X
+    }
+  }
+  fprintf(stderr, "      game over %d times left, %d in the middle, %d right\n", shifts[2], shifts[1], shifts[0]);
+  Check(shifts[0] >= 2 && shifts[2] >= 2, "too few places at an edge to judge", 0, 0);
+}
+
 int main(int argc, char **argv) {
   static const struct { const char *name; void (*run)(void); } kTests[] = {
     {"drawing-rate", TestDrawingRate}, {"tilemap", TestTilemap},
     {"load-while-changing", TestLoadWhileChanging}, {"dungeon-map", TestDungeonMap},
     {"map-fields", TestMapFields}, {"world-ground", TestWorldGround}, {"world-markers", TestWorldMarkers},
+    {"game-over", TestGameOver},
   };
   if (argc < 3)
     return 2;

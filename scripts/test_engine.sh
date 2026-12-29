@@ -25,7 +25,7 @@ wait
 cc $flags -I"$root/app/src/main/cpp" "$root/app/src/test/engine/widescreen_test.c" "$root/app/src/test/engine/engine_stubs.c" "$out"/obj/*.o \
   -lm -o "$out/widescreen_test" || exit 1
 cd "$out" || exit 1
-for t in drawing-rate tilemap load-while-changing dungeon-map map-fields world-ground world-markers; do
+for t in drawing-rate tilemap load-while-changing dungeon-map map-fields world-ground world-markers game-over; do
   ./widescreen_test "$assets" $t || touch failed &
 done
 wait

@@ -19,3 +19,7 @@ Patch `0037-widescreen-stops-at-map-edge.patch`, Anzeige des Lichtkreises in `hd
 Die Verschiebung wirkt auch auf das Spiel: Gegner laden 16 Pixel früher, und die Grenzen, ab denen Gegner und Geschosse pausieren oder verschwinden, wandern mit dem Bild. Beim seitlichen Raumwechsel kann ein Teil des Bildes kurz schwarz sein, solange der nächste Raum noch nicht geladen ist.
 
 Prüfung mit der echten Engine: `sh scripts/test_engine.sh Pfad/zu/zelda3_assets.dat`.
+
+## Feste Figuren im Game-Over-Menü
+
+Die Verschiebung nahm auch „GAME OVER“ und die Fee vor der Auswahl mit, wenn Link nahe am Rand starb. Beide stehen fest auf dem Bildschirm und rechnen die Verschiebung jetzt heraus (`ZeldaScreenToCameraX`, `patches/zelda3/0040-game-over-on-screen.patch`). Test: `game-over` in `scripts/test_engine.sh`.
