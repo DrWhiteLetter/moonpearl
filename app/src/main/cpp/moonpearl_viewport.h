@@ -22,4 +22,11 @@ MoonPearlViewport MoonPearlCalculateViewport(int drawable_width, int drawable_he
                                             int game_width, int game_height,
                                             MoonPearlScaleMode mode);
 
+// Viewport that keeps an area of the picture on the screen when fill crops it:
+// moved, and made smaller only if it does not fit otherwise. The area is given in
+// normalized device coordinates (top is larger than bottom); y of `view` counts
+// from the bottom, like in OpenGL. An area that is visible anyway changes nothing.
+MoonPearlViewport MoonPearlKeepVisible(MoonPearlViewport view, int drawable_width, int drawable_height,
+                                       float left, float top, float right, float bottom);
+
 #endif

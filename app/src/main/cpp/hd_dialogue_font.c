@@ -6,6 +6,7 @@
 // keeping dialogue text and frames 100% protected from miniature blur and bloom.
 
 #include "hd_dialogue_font.h"
+#include "moonpearl_viewport.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -336,6 +337,31 @@ bool HdDialogue_ShouldSuppressSnesBox(int *out_x0, int *out_y0,
   return true;
 }
 
+// Frame of the box in pixels of the game, and the shadow around it.
+static const float kFramePad = 4.0f;
+
+static void FrameRect(float out[4]) {
+  out[0] = (float)(g_state.box_tile_x * 8) - 1.5f;
+  out[1] = (float)(g_state.box_tile_y * 8 - g_state.bg3_vofs) - 2.0f;
+  out[2] = (float)((g_state.box_tile_x + 24) * 8) + 1.5f;
+  out[3] = (float)((g_state.box_tile_y + g_state.border_rows) * 8 - g_state.bg3_vofs) + 0.5f;
+}
+
+HdDialogueRectF HdDialogue_Bounds(void) {
+  float r[4];
+  FrameRect(r);
+  if (!g_state.has_border)  // text without a box
+    return HdDialogue_ProjectSnesRectToNdc((float)(g_state.box_tile_x + 1) * 8.0f,
+                                           (float)((g_state.box_tile_y + 1) * 8 - g_state.bg3_vofs),
+                                           (float)(g_state.box_tile_x + 23) * 8.0f,
+                                           (float)((g_state.box_tile_y + 7) * 8 - g_state.bg3_vofs),
+                                           g_state.snes_w, g_state.snes_h);
+  // The full height also while the box opens, so that it does not move meanwhile.
+  r[3] = (float)((g_state.box_tile_y + 8) * 8 - g_state.bg3_vofs) + 0.5f;
+  return HdDialogue_ProjectSnesRectToNdc(r[0] - kFramePad, r[1] - kFramePad, r[2] + kFramePad, r[3] + kFramePad,
+                                         g_state.snes_w, g_state.snes_h);
+}
+
 // ---------------------------------------------------------------------------
 // OpenGL ES 3.0 renderer
 // ---------------------------------------------------------------------------
@@ -574,6 +600,15 @@ void HdDialogue_GlRender(int drawable_w, int drawable_h,
   if (!IsHdDialogueDrawable() || !g_state.box_hidden || vp_w <= 0 || vp_h <= 0)
     return;
 
+  // The box stays on the screen when the picture is cropped.
+  const HdDialogueRectF bounds = HdDialogue_Bounds();
+  const MoonPearlViewport view = MoonPearlKeepVisible((MoonPearlViewport){vp_x, vp_y, vp_w, vp_h}, drawable_w, drawable_h,
+                                                      bounds.x0, bounds.y0, bounds.x1, bounds.y1);
+  vp_x = view.x;
+  vp_y = view.y;
+  vp_w = view.width;
+  vp_h = view.height;
+
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glViewport(vp_x, vp_y, vp_w, vp_h);
   glEnable(GL_BLEND);
@@ -587,13 +622,12 @@ void HdDialogue_GlRender(int drawable_w, int drawable_h,
 
   // 1. Draw crisp resolution-independent RPG dialogue frame if bordered.
   if (g_state.has_border && g_state.border_rows > 0) {
-    float bx0 = (float)(g_state.box_tile_x * 8) - 1.5f;
-    float by0 = (float)(g_state.box_tile_y * 8 - g_state.bg3_vofs) - 2.0f;
-    float bx1 = (float)((g_state.box_tile_x + 24) * 8) + 1.5f;
-    float by1 = (float)((g_state.box_tile_y + g_state.border_rows) * 8 - g_state.bg3_vofs) + 0.5f;
+    float frame[4];
+    FrameRect(frame);
+    const float bx0 = frame[0], by0 = frame[1], bx1 = frame[2], by1 = frame[3];
 
     // Expand quad slightly for outer drop shadow.
-    float pad = 4.0f;
+    const float pad = kFramePad;
     HdDialogueRectF q = HdDialogue_ProjectSnesRectToNdc(
         bx0 - pad, by0 - pad, bx1 + pad, by1 + pad, snes_w, snes_h);
     float box_w_snes = bx1 - bx0;

@@ -3,7 +3,7 @@
 //
 // Compile & run:
 //   cc -std=c11 -Wall -Wextra -Werror -DHD_HUD_NO_GL -Iapp/src/main/cpp -isystem external/zelda3 \
-//     app/src/main/cpp/hd_menu.c app/src/main/cpp/hd_hud_icons.c app/src/test/cpp/hd_menu_test.c -lm -o /tmp/hd_menu_test && /tmp/hd_menu_test
+//     app/src/main/cpp/hd_menu.c app/src/main/cpp/hd_hud_icons.c app/src/main/cpp/moonpearl_viewport.c app/src/test/cpp/hd_menu_test.c -lm -o /tmp/hd_menu_test && /tmp/hd_menu_test
 
 #include "hd_menu.h"
 
@@ -12,6 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "screen_test_util.h"
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -220,26 +222,18 @@ static void TestHiding(void) {
   assert(!HdHud_ShouldHideMenuLayer());
 }
 
-// The whole menu stays on the screen, whatever part of the picture is cropped.
+// The whole menu stays on the screen, with and without "fill screen".
+static void CheckFit(const TestScreen *t) {
+  const float w = (float)t->snes_w, h = (float)t->snes_h;
+  const HdMenuFit fit = HdMenu_Fit(t->snes_w, t->snes_h, t->w, t->h, t->view.x, t->view.y, t->view.width, t->view.height);
+  assert(fit.scale > 0.0f && fit.scale <= 1.0f);
+  assert(OnScreen(t, t->view, fit.x / w * 2.0f - 1.0f, 1.0f - fit.y / h * 2.0f,
+                  (fit.x + 256.0f * fit.scale) / w * 2.0f - 1.0f, 1.0f - (fit.y + 224.0f * fit.scale) / h * 2.0f));
+  if (!t->fill) assert(fit.scale > 0.999f && fabsf(fit.y - (h - 224.0f) * 0.5f) < 0.01f);
+}
+
 static void TestFit(void) {
-  static const int kScreens[][2] = {{1280, 570}, {2400, 1080}, {1920, 1080}, {1280, 800}, {1024, 768}, {800, 1280}, {2640, 1080}};
-  static const int kWidths[] = {256, 342, 394, 448};
-  for (int s = 0; s < 7; s++)
-    for (int k = 0; k < 4; k++)
-      for (int tall = 0; tall < 2; tall++)
-        for (int cover = 0; cover < 2; cover++) {
-          const int sw = kScreens[s][0], sh = kScreens[s][1], w = kWidths[k], h = tall ? 240 : 224;
-          int vw = sw, vh = sh;
-          if ((sw * h < sh * w) != (cover != 0)) vh = sw * h / w; else vw = sh * w / h;
-          const int x = (sw - vw) / 2, y = (sh - vh) / 2;
-          const HdMenuFit fit = HdMenu_Fit(w, h, sw, sh, x, y, vw, vh);
-          assert(fit.scale > 0.0f && fit.scale <= 1.0f);
-          const float px = (float)vw / (float)w, py = (float)vh / (float)h;
-          const float left = (float)x + fit.x * px, right = left + 256.0f * fit.scale * px;
-          const float top = (float)(sh - y - vh) + fit.y * py, bottom = top + 224.0f * fit.scale * py;
-          assert(left >= -1.5f && right <= (float)sw + 1.5f && top >= -1.5f && bottom <= (float)sh + 1.5f);
-          if (!cover) assert(fit.scale > 0.999f && fabsf(fit.y - (float)(h - 224) * 0.5f) < 0.01f);
-        }
+  assert(ForEachScreen(CheckFit) > 100);
 }
 
 int main(void) {

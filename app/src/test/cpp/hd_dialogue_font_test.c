@@ -3,13 +3,15 @@
 //
 // Compile & run:
 //   cc -std=c11 -Wall -Wextra -Werror -DHD_DIALOGUE_NO_GL -Iapp/src/main/cpp \
-//     app/src/main/cpp/hd_dialogue_font.c app/src/test/cpp/hd_dialogue_font_test.c -lm -o /tmp/hd_dialogue_font_test && /tmp/hd_dialogue_font_test
+//     app/src/main/cpp/hd_dialogue_font.c app/src/main/cpp/moonpearl_viewport.c app/src/test/cpp/hd_dialogue_font_test.c -lm -o /tmp/hd_dialogue_font_test && /tmp/hd_dialogue_font_test
 
 #include "hd_dialogue_font.h"
 
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+
+#include "screen_test_util.h"
 
 static void AssertNear(float actual, float expected, float eps, const char *label) {
   if (fabsf(actual - expected) > eps) {
@@ -152,7 +154,37 @@ static void TestSuppressionLifecycleAndFallback(void) {
   assert(!HdDialogue_ShouldSuppressSnesBox(&x0, &y0, &x1, &y1));
 }
 
+// The text box stays on the screen in all of its places, with and without "fill screen".
+static int g_moved;
+static void CheckBox(const TestScreen *t) {
+  static const uint16_t kPlaces[] = {0x6125, 0x6244, 0x61e8};
+  for (int i = 0; i < 3; i++) {
+    HdDialogue_SyncFrame(14, 2, 1, 0x0f, 0, t->snes_w, t->snes_h);
+    HdDialogue_OnInit(kPlaces[i], 0x3980, true);
+    if (i < 2) {  // the third place is for the choice after a game over, without a box
+      HdDialogue_OnBorder(1);
+      const float opening = HdDialogue_Bounds().y1;
+      HdDialogue_OnBorder(8);
+      AssertNear(opening, HdDialogue_Bounds().y1, 1e-6f, "box does not move while it opens");
+    }
+    const HdDialogueRectF b = HdDialogue_Bounds();
+    const MoonPearlViewport v = MoonPearlKeepVisible(t->view, t->w, t->h, b.x0, b.y0, b.x1, b.y1);
+    assert(OnScreen(t, v, b.x0, b.y0, b.x1, b.y1));
+    if (!SameView(v, t->view)) {
+      assert(t->fill);  // nothing moves while the whole picture is visible
+      g_moved++;
+    }
+    HdDialogue_OnFinish();
+  }
+}
+
+static void TestScreens(void) {
+  assert(ForEachScreen(CheckBox) > 100);
+  assert(g_moved > 0);
+}
+
 int main(void) {
+  TestScreens();
   TestGlyphMappingGermanAndUs();
   TestViewportProjectionAndScissor();
   TestSuppressionLifecycleAndFallback();

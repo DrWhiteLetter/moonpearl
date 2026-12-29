@@ -55,6 +55,9 @@ void HdDialogue_SyncFrame(uint8_t main_mod, uint8_t sub_mod,
 bool HdDialogue_ShouldSuppressSnesBox(int *out_x0, int *out_y0,
                                       int *out_x1, int *out_y1);
 
+// Area of the whole box with its shadow, in normalized device coordinates (y0 is the top).
+HdDialogueRectF HdDialogue_Bounds(void);
+
 // OpenGL ES renderer hooks called from opengl.c.
 void HdDialogue_GlInit(bool opengl_es);
 void HdDialogue_GlDestroy(void);

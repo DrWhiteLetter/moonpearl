@@ -1,3 +1,9 @@
+// Host unit tests for moonpearl_viewport.c.
+//
+// Compile & run:
+//   cc -std=c11 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+//     app/src/main/cpp/moonpearl_viewport.c app/src/test/cpp/moonpearl_viewport_test.c -lm -o /tmp/moonpearl_viewport_test && /tmp/moonpearl_viewport_test
+
 #include "moonpearl_viewport.h"
 
 #include <limits.h>

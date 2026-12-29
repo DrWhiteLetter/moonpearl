@@ -120,6 +120,10 @@ HdHudRectF HdHud_ProjectHudRectToNdc(float bg3_x0, float bg3_y0,
                                      int snes_w, int snes_h,
                                      int hud_shift, bool is_right_block);
 
+// Area of the status display of the current frame, in normalized device coordinates
+// (y0 is the top). Returns false without anything to draw.
+bool HdHud_GameplayBounds(HdHudRectF *out);
+
 // Frame & map-marker hooks called from zelda3 (zelda_rtl.c / messaging.c / ppu.c).
 void HdHud_SyncFrame(const HdHudFrameState *state);
 // The circle that closes or opens around a door: `table` holds the window of each

@@ -4,7 +4,7 @@
 //
 // Compile & run:
 //   cc -std=c11 -Wall -Wextra -Werror -DHD_HUD_NO_GL -Iapp/src/main/cpp \
-//     app/src/main/cpp/hd_hud_icons.c app/src/main/cpp/hd_menu.c app/src/test/cpp/hd_hud_icons_test.c -lm -o /tmp/hd_hud_icons_test && /tmp/hd_hud_icons_test
+//     app/src/main/cpp/hd_hud_icons.c app/src/main/cpp/hd_menu.c app/src/main/cpp/moonpearl_viewport.c app/src/test/cpp/hd_hud_icons_test.c -lm -o /tmp/hd_hud_icons_test && /tmp/hd_hud_icons_test
 
 #include "hd_hud_icons.h"
 
@@ -12,6 +12,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "screen_test_util.h"
 
 static void AssertNear(float actual, float expected, float eps, const char *label) {
   if (fabsf(actual - expected) > eps) {
@@ -190,7 +192,42 @@ static void TestSpotlight(void) {
   assert(HdHud_SpotlightRadius(table, 224, 128.5f, 100.5f) > 1000.0f);  // open
 }
 
+// The status display stays on the screen, with and without "fill screen".
+static int g_moved;
+static void CheckHud(const TestScreen *t) {
+  for (int spread = 0; spread < 2; spread++) {
+    HdHudFrameState fs;
+    memset(&fs, 0, sizeof(fs));
+    fs.main_mod = 9;
+    fs.inidisp = 0x0f;
+    fs.hud_shown = 1;
+    fs.snes_w = t->snes_w;
+    fs.snes_h = t->snes_h;
+    fs.hud_shift = (uint8_t)(spread ? (t->snes_w - 256) / 2 : 0);
+    fs.health_capacity = 160;
+    fs.health_current = 160;
+    fs.magic_power = 128;
+    fs.cur_item = 1;
+    fs.items[0] = 2;
+    HdHud_SyncFrame(&fs);
+    HdHudRectF b;
+    assert(HdHud_GameplayBounds(&b));
+    const MoonPearlViewport v = MoonPearlKeepVisible(t->view, t->w, t->h, b.x0, b.y0, b.x1, b.y1);
+    assert(OnScreen(t, v, b.x0, b.y0, b.x1, b.y1));
+    if (!SameView(v, t->view)) {
+      assert(t->fill);  // nothing moves while the whole picture is visible
+      g_moved++;
+    }
+  }
+}
+
+static void TestScreens(void) {
+  assert(ForEachScreen(CheckHud) > 100);
+  assert(g_moved > 0);
+}
+
 int main(void) {
+  TestScreens();
   TestItemSlotMapping();
   TestHeartBreakdown();
   TestHudProjectionWidescreenAnd43();

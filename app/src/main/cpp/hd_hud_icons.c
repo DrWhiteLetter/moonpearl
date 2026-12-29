@@ -8,6 +8,7 @@
 // and INIDISP fade support.
 
 #include "hd_hud_icons.h"
+#include "moonpearl_viewport.h"
 #include "hd_dialogue_font.h"
 #include "hd_menu.h"
 
@@ -86,11 +87,11 @@ static HdHudRuntimeState g_hud = {
   .brightness = 1.0f,
 };
 
-#ifndef HD_HUD_NO_GL
 enum {
   kHdHudMaxQuads = 256,
 };
 
+#ifndef HD_HUD_NO_GL
 typedef struct HdHudGl {
   bool ready;
   bool opengl_es;
@@ -372,6 +373,197 @@ bool HdHud_ShouldSuppressGameplayLine(int line, bool *out_suppress_left,
 // OpenGL ES 3.0 renderer
 // ---------------------------------------------------------------------------
 
+typedef struct HudQuadBatch {
+  float verts[kHdHudMaxQuads * 6 * 8];
+  int count;
+} HudQuadBatch;
+
+static HudQuadBatch g_batch_status;
+static HudQuadBatch g_batch_items;
+
+static void PushQuad(HudQuadBatch *b, const HdHudRectF *ndc,
+                     float u0, float v0, float u1, float v1,
+                     const float rgba[4]) {
+  if (b->count >= kHdHudMaxQuads)
+    return;
+  const float v[6][8] = {
+    {ndc->x0, ndc->y0, u0, v0, rgba[0], rgba[1], rgba[2], rgba[3]},
+    {ndc->x0, ndc->y1, u0, v1, rgba[0], rgba[1], rgba[2], rgba[3]},
+    {ndc->x1, ndc->y0, u1, v0, rgba[0], rgba[1], rgba[2], rgba[3]},
+    {ndc->x1, ndc->y0, u1, v0, rgba[0], rgba[1], rgba[2], rgba[3]},
+    {ndc->x0, ndc->y1, u0, v1, rgba[0], rgba[1], rgba[2], rgba[3]},
+    {ndc->x1, ndc->y1, u1, v1, rgba[0], rgba[1], rgba[2], rgba[3]},
+  };
+  memcpy(&b->verts[b->count * 6 * 8], v, sizeof(v));
+  b->count++;
+}
+
+static void PushStatusRegion(float x0, float y0, float x1, float y1,
+                             int col, int row, int w_cells, int h_cells,
+                             int hud_shift, bool is_right, const float rgba[4]) {
+  const float aw = (float)(kHdStatusAtlasCols * kHdStatusAtlasCell);
+  const float ah = (float)(kHdStatusAtlasRows * kHdStatusAtlasCell);
+  const float hu = 0.5f / aw;
+  const float hv = 0.5f / ah;
+  float u0 = (float)(col * kHdStatusAtlasCell) / aw + hu;
+  float u1 = (float)((col + w_cells) * kHdStatusAtlasCell) / aw - hu;
+  float v0 = (float)(row * kHdStatusAtlasCell) / ah + hv;
+  float v1 = (float)((row + h_cells) * kHdStatusAtlasCell) / ah - hv;
+  HdHudRectF ndc = HdHud_ProjectHudRectToNdc(
+      x0, y0, x1, y1, g_hud.frame.snes_w, g_hud.frame.snes_h, hud_shift, is_right);
+  PushQuad(&g_batch_status, &ndc, u0, v0, u1, v1, rgba);
+}
+
+static void PushStatusCell(float x0, float y0, float x1, float y1,
+                           int cell, int hud_shift, bool is_right,
+                           const float rgba[4]) {
+  PushStatusRegion(x0, y0, x1, y1,
+                   cell % kHdStatusAtlasCols, cell / kHdStatusAtlasCols,
+                   1, 1, hud_shift, is_right, rgba);
+}
+
+static void PushItemsCell(float x0, float y0, float x1, float y1,
+                          int cell, int hud_shift, bool is_right,
+                          const float rgba[4]) {
+  const float aw = (float)(kHdItemsAtlasCols * kHdItemsAtlasCell);
+  const float ah = (float)(kHdItemsAtlasRows * kHdItemsAtlasCell);
+  const float hu = 0.5f / aw;
+  const float hv = 0.5f / ah;
+  int col = cell % kHdItemsAtlasCols;
+  int row = cell / kHdItemsAtlasCols;
+  float u0 = (float)(col * kHdItemsAtlasCell) / aw + hu;
+  float u1 = (float)((col + 1) * kHdItemsAtlasCell) / aw - hu;
+  float v0 = (float)(row * kHdItemsAtlasCell) / ah + hv;
+  float v1 = (float)((row + 1) * kHdItemsAtlasCell) / ah - hv;
+  HdHudRectF ndc = HdHud_ProjectHudRectToNdc(
+      x0, y0, x1, y1, g_hud.frame.snes_w, g_hud.frame.snes_h, hud_shift, is_right);
+  PushQuad(&g_batch_items, &ndc, u0, v0, u1, v1, rgba);
+}
+
+static void PushIconRef(float x0, float y0, float x1, float y1,
+                        HdHudIconRef ref, int hud_shift, bool is_right,
+                        const float rgba[4]) {
+  if (ref.atlas == kHdAtlas_Items && ref.cell >= 0) {
+    PushItemsCell(x0, y0, x1, y1, ref.cell, hud_shift, is_right, rgba);
+  } else if (ref.atlas == kHdAtlas_Status && ref.cell >= 0) {
+    PushStatusCell(x0, y0, x1, y1, ref.cell, hud_shift, is_right, rgba);
+  }
+}
+
+static void BuildGameplayHudQuads(void) {
+  static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  static const float kGold[4]  = {1.0f, 0.90f, 0.36f, 1.0f};
+  const HdHudFrameState *f = &g_hud.frame;
+  const int shift = (int)f->hud_shift;
+
+  // --- LEFT HUD BLOCK (x < 152, shifted left by hud_shift) ---
+
+  // 1. Magic Meter (tx=2..4, ty=2..7 -> x=16..34, y=16..62)
+  const float mx0 = 18.0f, mx1 = 34.0f;
+  PushStatusCell(mx0, 16.0f, mx1, 24.0f,
+                 f->magic_half ? kCell_MagicHalfCap : kCell_MagicCap,
+                 shift, false, kWhite);
+  PushStatusCell(mx0, 24.0f, mx1, 54.0f, kCell_MagicBody, shift, false, kWhite);
+  PushStatusCell(mx0, 54.0f, mx1, 62.0f, kCell_MagicBot, shift, false, kWhite);
+  if (f->magic_power > 0) {
+    float frac = (float)f->magic_power / 128.0f;
+    if (frac > 1.0f) frac = 1.0f;
+    float fill_h = 30.0f * frac;
+    PushStatusCell(mx0, 54.0f - fill_h, mx1, 54.0f, kCell_MagicFill, shift, false, kWhite);
+  }
+
+  // 2. Equipped Item Box Frame (tx=4..7, ty=2..5 -> x=36..62, y=18..44)
+  PushStatusRegion(36.0f, 18.0f, 62.0f, 44.0f, 0, 4, 2, 2, shift, false, kWhite);
+  if (f->cur_item >= 1 && f->cur_item <= 20) {
+    uint8_t item_val = f->items[f->cur_item - 1];
+    uint8_t bottle_val = (f->bottle_idx >= 1 && f->bottle_idx <= 4)
+                             ? f->bottles[f->bottle_idx - 1]
+                             : 0;
+    HdHudIconRef eq = HdHud_MapInventoryItem(f->cur_item, item_val, bottle_val);
+    PushIconRef(40.0f, 22.0f, 58.0f, 40.0f, eq, shift, false, kWhite);
+  }
+
+  // 3. Rupees, Bombs, Arrows, Keys
+  bool four_digit_rupees = (f->rupees >= 1000);
+  float base_x = four_digit_rupees ? 72.0f : 64.0f;
+
+  // Rupee icon & digits
+  float rup_icon_x = four_digit_rupees ? 76.0f : 71.0f;
+  PushStatusCell(rup_icon_x, 15.0f, rup_icon_x + 10.0f, 25.0f, kCell_Rupee, shift, false, kWhite);
+  const float *rup_col = (f->show_max_yellow && f->rupees >= f->max_rupees && f->max_rupees > 0)
+                             ? kGold : kWhite;
+  int r = f->rupees;
+  if (four_digit_rupees) {
+    PushStatusCell(64.0f, 24.5f, 72.0f, 32.5f, kCell_Digit0 + ((r / 1000) % 10), shift, false, rup_col);
+  }
+  PushStatusCell(base_x + 0.0f,  24.5f, base_x + 8.0f,  32.5f, kCell_Digit0 + ((r / 100) % 10), shift, false, rup_col);
+  PushStatusCell(base_x + 8.0f,  24.5f, base_x + 16.0f, 32.5f, kCell_Digit0 + ((r / 10) % 10),  shift, false, rup_col);
+  PushStatusCell(base_x + 16.0f, 24.5f, base_x + 24.0f, 32.5f, kCell_Digit0 + (r % 10),         shift, false, rup_col);
+
+  // Bomb icon & 2 digits (tx=12..13 -> base_x + 32)
+  float bx = base_x + 32.0f;
+  PushStatusCell(bx + 3.0f, 15.0f, bx + 13.0f, 25.0f, kCell_Bomb, shift, false, kWhite);
+  const float *bomb_col = (f->show_max_yellow && f->bombs >= f->max_bombs && f->max_bombs > 0)
+                              ? kGold : kWhite;
+  PushStatusCell(bx + 0.0f, 24.5f, bx + 8.0f,  32.5f, kCell_Digit0 + ((f->bombs / 10) % 10), shift, false, bomb_col);
+  PushStatusCell(bx + 8.0f, 24.5f, bx + 16.0f, 32.5f, kCell_Digit0 + (f->bombs % 10),        shift, false, bomb_col);
+
+  // Arrow icon & 2 digits (tx=15..16 -> base_x + 56)
+  float ax = base_x + 56.0f;
+  int arrow_cell = (f->items[0] >= 3) ? kCell_SilverArrow : kCell_Arrow;
+  PushStatusCell(ax + 3.0f, 15.0f, ax + 13.0f, 25.0f, arrow_cell, shift, false, kWhite);
+  const float *arrow_col = (f->show_max_yellow && f->arrows >= f->max_arrows && f->max_arrows > 0)
+                               ? kGold : kWhite;
+  PushStatusCell(ax + 0.0f, 24.5f, ax + 8.0f,  32.5f, kCell_Digit0 + ((f->arrows / 10) % 10), shift, false, arrow_col);
+  PushStatusCell(ax + 8.0f, 24.5f, ax + 16.0f, 32.5f, kCell_Digit0 + (f->arrows % 10),        shift, false, arrow_col);
+
+  // Small Key icon & 1 digit (only when in a dungeon: keys != 0xff)
+  if (f->keys != 0xff) {
+    float kx = base_x + 80.0f;
+    PushStatusCell(kx - 1.0f, 15.0f, kx + 9.0f, 25.0f, kCell_Key, shift, false, kWhite);
+    PushStatusCell(kx + 0.0f, 24.5f, kx + 8.0f, 32.5f, kCell_Digit0 + (f->keys % 10), shift, false, kWhite);
+  }
+
+  // --- RIGHT HUD BLOCK (x >= 152, shifted right by hud_shift) ---
+
+  // 4. "— LIFE —" header (tx=22..27, ty=2 -> x=174..226, y=14.5..24.5)
+  PushStatusRegion(174.0f, 14.5f, 226.0f, 24.5f, 0, 3, 4, 1, shift, true, kWhite);
+
+  // 5. Hearts (tx=20..29, ty=3..4 -> x=160..240, y=24..40)
+  HdHudHeartState hearts[20];
+  int num_hearts = HdHud_ComputeHearts(f->health_capacity, f->health_current, hearts);
+  for (int i = 0; i < num_hearts; i++) {
+    int row = i / 10;
+    int col = i % 10;
+    float hx = 160.0f + (float)(col * 8);
+    float hy = 24.5f + (float)(row * 8);
+    int cell = (hearts[i] == kHdHeart_Full) ? kCell_HeartFull
+             : (hearts[i] == kHdHeart_Half) ? kCell_HeartHalf
+                                            : kCell_HeartEmpty;
+    PushStatusCell(hx - 0.5f, hy - 0.5f, hx + 8.5f, hy + 8.5f, cell, shift, true, kWhite);
+  }
+}
+
+bool HdHud_GameplayBounds(HdHudRectF *out) {
+  g_batch_status.count = 0;
+  g_batch_items.count = 0;
+  BuildGameplayHudQuads();
+  const HudQuadBatch *batches[2] = {&g_batch_status, &g_batch_items};
+  bool any = false;
+  for (int b = 0; b < 2; b++) {
+    for (int i = 0; i < batches[b]->count * 6; i++) {
+      const float *v = &batches[b]->verts[i * 8];
+      if (!any) *out = (HdHudRectF){v[0], v[1], v[0], v[1]};
+      any = true;
+      out->x0 = fminf(out->x0, v[0]);
+      out->x1 = fmaxf(out->x1, v[0]);
+      out->y0 = fmaxf(out->y0, v[1]);
+      out->y1 = fminf(out->y1, v[1]);
+    }
+  }
+  return any;
+}
+
 #ifndef HD_HUD_NO_GL
 
 static GLuint CompileShader(GLenum type, const char *src) {
@@ -532,184 +724,7 @@ void HdHud_GlDestroy(void) {
   memset(&g_hud_gl, 0, sizeof(g_hud_gl));
 }
 
-typedef struct HudQuadBatch {
-  float verts[kHdHudMaxQuads * 6 * 8];
-  int count;
-} HudQuadBatch;
-
 static HudQuadBatch g_batch_bg;
-static HudQuadBatch g_batch_status;
-static HudQuadBatch g_batch_items;
-
-static void PushQuad(HudQuadBatch *b, const HdHudRectF *ndc,
-                     float u0, float v0, float u1, float v1,
-                     const float rgba[4]) {
-  if (b->count >= kHdHudMaxQuads)
-    return;
-  const float v[6][8] = {
-    {ndc->x0, ndc->y0, u0, v0, rgba[0], rgba[1], rgba[2], rgba[3]},
-    {ndc->x0, ndc->y1, u0, v1, rgba[0], rgba[1], rgba[2], rgba[3]},
-    {ndc->x1, ndc->y0, u1, v0, rgba[0], rgba[1], rgba[2], rgba[3]},
-    {ndc->x1, ndc->y0, u1, v0, rgba[0], rgba[1], rgba[2], rgba[3]},
-    {ndc->x0, ndc->y1, u0, v1, rgba[0], rgba[1], rgba[2], rgba[3]},
-    {ndc->x1, ndc->y1, u1, v1, rgba[0], rgba[1], rgba[2], rgba[3]},
-  };
-  memcpy(&b->verts[b->count * 6 * 8], v, sizeof(v));
-  b->count++;
-}
-
-static void PushStatusRegion(float x0, float y0, float x1, float y1,
-                             int col, int row, int w_cells, int h_cells,
-                             int hud_shift, bool is_right, const float rgba[4]) {
-  const float aw = (float)(kHdStatusAtlasCols * kHdStatusAtlasCell);
-  const float ah = (float)(kHdStatusAtlasRows * kHdStatusAtlasCell);
-  const float hu = 0.5f / aw;
-  const float hv = 0.5f / ah;
-  float u0 = (float)(col * kHdStatusAtlasCell) / aw + hu;
-  float u1 = (float)((col + w_cells) * kHdStatusAtlasCell) / aw - hu;
-  float v0 = (float)(row * kHdStatusAtlasCell) / ah + hv;
-  float v1 = (float)((row + h_cells) * kHdStatusAtlasCell) / ah - hv;
-  HdHudRectF ndc = HdHud_ProjectHudRectToNdc(
-      x0, y0, x1, y1, g_hud.frame.snes_w, g_hud.frame.snes_h, hud_shift, is_right);
-  PushQuad(&g_batch_status, &ndc, u0, v0, u1, v1, rgba);
-}
-
-static void PushStatusCell(float x0, float y0, float x1, float y1,
-                           int cell, int hud_shift, bool is_right,
-                           const float rgba[4]) {
-  PushStatusRegion(x0, y0, x1, y1,
-                   cell % kHdStatusAtlasCols, cell / kHdStatusAtlasCols,
-                   1, 1, hud_shift, is_right, rgba);
-}
-
-static void PushItemsCell(float x0, float y0, float x1, float y1,
-                          int cell, int hud_shift, bool is_right,
-                          const float rgba[4]) {
-  const float aw = (float)(kHdItemsAtlasCols * kHdItemsAtlasCell);
-  const float ah = (float)(kHdItemsAtlasRows * kHdItemsAtlasCell);
-  const float hu = 0.5f / aw;
-  const float hv = 0.5f / ah;
-  int col = cell % kHdItemsAtlasCols;
-  int row = cell / kHdItemsAtlasCols;
-  float u0 = (float)(col * kHdItemsAtlasCell) / aw + hu;
-  float u1 = (float)((col + 1) * kHdItemsAtlasCell) / aw - hu;
-  float v0 = (float)(row * kHdItemsAtlasCell) / ah + hv;
-  float v1 = (float)((row + 1) * kHdItemsAtlasCell) / ah - hv;
-  HdHudRectF ndc = HdHud_ProjectHudRectToNdc(
-      x0, y0, x1, y1, g_hud.frame.snes_w, g_hud.frame.snes_h, hud_shift, is_right);
-  PushQuad(&g_batch_items, &ndc, u0, v0, u1, v1, rgba);
-}
-
-static void PushIconRef(float x0, float y0, float x1, float y1,
-                        HdHudIconRef ref, int hud_shift, bool is_right,
-                        const float rgba[4]) {
-  if (ref.atlas == kHdAtlas_Items && ref.cell >= 0) {
-    PushItemsCell(x0, y0, x1, y1, ref.cell, hud_shift, is_right, rgba);
-  } else if (ref.atlas == kHdAtlas_Status && ref.cell >= 0) {
-    PushStatusCell(x0, y0, x1, y1, ref.cell, hud_shift, is_right, rgba);
-  }
-}
-
-static void PushSolidRect(float x0, float y0, float x1, float y1,
-                          const float rgba[4]) {
-  HdHudRectF ndc = HdHud_ProjectHudRectToNdc(
-      x0, y0, x1, y1, g_hud.frame.snes_w, g_hud.frame.snes_h, 0, false);
-  PushQuad(&g_batch_bg, &ndc, 0.0f, 0.0f, 1.0f, 1.0f, rgba);
-}
-
-static void BuildGameplayHudQuads(void) {
-  static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  static const float kGold[4]  = {1.0f, 0.90f, 0.36f, 1.0f};
-  const HdHudFrameState *f = &g_hud.frame;
-  const int shift = (int)f->hud_shift;
-
-  // --- LEFT HUD BLOCK (x < 152, shifted left by hud_shift) ---
-
-  // 1. Magic Meter (tx=2..4, ty=2..7 -> x=16..34, y=16..62)
-  const float mx0 = 18.0f, mx1 = 34.0f;
-  PushStatusCell(mx0, 16.0f, mx1, 24.0f,
-                 f->magic_half ? kCell_MagicHalfCap : kCell_MagicCap,
-                 shift, false, kWhite);
-  PushStatusCell(mx0, 24.0f, mx1, 54.0f, kCell_MagicBody, shift, false, kWhite);
-  PushStatusCell(mx0, 54.0f, mx1, 62.0f, kCell_MagicBot, shift, false, kWhite);
-  if (f->magic_power > 0) {
-    float frac = (float)f->magic_power / 128.0f;
-    if (frac > 1.0f) frac = 1.0f;
-    float fill_h = 30.0f * frac;
-    PushStatusCell(mx0, 54.0f - fill_h, mx1, 54.0f, kCell_MagicFill, shift, false, kWhite);
-  }
-
-  // 2. Equipped Item Box Frame (tx=4..7, ty=2..5 -> x=36..62, y=18..44)
-  PushStatusRegion(36.0f, 18.0f, 62.0f, 44.0f, 0, 4, 2, 2, shift, false, kWhite);
-  if (f->cur_item >= 1 && f->cur_item <= 20) {
-    uint8_t item_val = f->items[f->cur_item - 1];
-    uint8_t bottle_val = (f->bottle_idx >= 1 && f->bottle_idx <= 4)
-                             ? f->bottles[f->bottle_idx - 1]
-                             : 0;
-    HdHudIconRef eq = HdHud_MapInventoryItem(f->cur_item, item_val, bottle_val);
-    PushIconRef(40.0f, 22.0f, 58.0f, 40.0f, eq, shift, false, kWhite);
-  }
-
-  // 3. Rupees, Bombs, Arrows, Keys
-  bool four_digit_rupees = (f->rupees >= 1000);
-  float base_x = four_digit_rupees ? 72.0f : 64.0f;
-
-  // Rupee icon & digits
-  float rup_icon_x = four_digit_rupees ? 76.0f : 71.0f;
-  PushStatusCell(rup_icon_x, 15.0f, rup_icon_x + 10.0f, 25.0f, kCell_Rupee, shift, false, kWhite);
-  const float *rup_col = (f->show_max_yellow && f->rupees >= f->max_rupees && f->max_rupees > 0)
-                             ? kGold : kWhite;
-  int r = f->rupees;
-  if (four_digit_rupees) {
-    PushStatusCell(64.0f, 24.5f, 72.0f, 32.5f, kCell_Digit0 + ((r / 1000) % 10), shift, false, rup_col);
-  }
-  PushStatusCell(base_x + 0.0f,  24.5f, base_x + 8.0f,  32.5f, kCell_Digit0 + ((r / 100) % 10), shift, false, rup_col);
-  PushStatusCell(base_x + 8.0f,  24.5f, base_x + 16.0f, 32.5f, kCell_Digit0 + ((r / 10) % 10),  shift, false, rup_col);
-  PushStatusCell(base_x + 16.0f, 24.5f, base_x + 24.0f, 32.5f, kCell_Digit0 + (r % 10),         shift, false, rup_col);
-
-  // Bomb icon & 2 digits (tx=12..13 -> base_x + 32)
-  float bx = base_x + 32.0f;
-  PushStatusCell(bx + 3.0f, 15.0f, bx + 13.0f, 25.0f, kCell_Bomb, shift, false, kWhite);
-  const float *bomb_col = (f->show_max_yellow && f->bombs >= f->max_bombs && f->max_bombs > 0)
-                              ? kGold : kWhite;
-  PushStatusCell(bx + 0.0f, 24.5f, bx + 8.0f,  32.5f, kCell_Digit0 + ((f->bombs / 10) % 10), shift, false, bomb_col);
-  PushStatusCell(bx + 8.0f, 24.5f, bx + 16.0f, 32.5f, kCell_Digit0 + (f->bombs % 10),        shift, false, bomb_col);
-
-  // Arrow icon & 2 digits (tx=15..16 -> base_x + 56)
-  float ax = base_x + 56.0f;
-  int arrow_cell = (f->items[0] >= 3) ? kCell_SilverArrow : kCell_Arrow;
-  PushStatusCell(ax + 3.0f, 15.0f, ax + 13.0f, 25.0f, arrow_cell, shift, false, kWhite);
-  const float *arrow_col = (f->show_max_yellow && f->arrows >= f->max_arrows && f->max_arrows > 0)
-                               ? kGold : kWhite;
-  PushStatusCell(ax + 0.0f, 24.5f, ax + 8.0f,  32.5f, kCell_Digit0 + ((f->arrows / 10) % 10), shift, false, arrow_col);
-  PushStatusCell(ax + 8.0f, 24.5f, ax + 16.0f, 32.5f, kCell_Digit0 + (f->arrows % 10),        shift, false, arrow_col);
-
-  // Small Key icon & 1 digit (only when in a dungeon: keys != 0xff)
-  if (f->keys != 0xff) {
-    float kx = base_x + 80.0f;
-    PushStatusCell(kx - 1.0f, 15.0f, kx + 9.0f, 25.0f, kCell_Key, shift, false, kWhite);
-    PushStatusCell(kx + 0.0f, 24.5f, kx + 8.0f, 32.5f, kCell_Digit0 + (f->keys % 10), shift, false, kWhite);
-  }
-
-  // --- RIGHT HUD BLOCK (x >= 152, shifted right by hud_shift) ---
-
-  // 4. "— LIFE —" header (tx=22..27, ty=2 -> x=174..226, y=14.5..24.5)
-  PushStatusRegion(174.0f, 14.5f, 226.0f, 24.5f, 0, 3, 4, 1, shift, true, kWhite);
-
-  // 5. Hearts (tx=20..29, ty=3..4 -> x=160..240, y=24..40)
-  HdHudHeartState hearts[20];
-  int num_hearts = HdHud_ComputeHearts(f->health_capacity, f->health_current, hearts);
-  for (int i = 0; i < num_hearts; i++) {
-    int row = i / 10;
-    int col = i % 10;
-    float hx = 160.0f + (float)(col * 8);
-    float hy = 24.5f + (float)(row * 8);
-    int cell = (hearts[i] == kHdHeart_Full) ? kCell_HeartFull
-             : (hearts[i] == kHdHeart_Half) ? kCell_HeartHalf
-                                            : kCell_HeartEmpty;
-    PushStatusCell(hx - 0.5f, hy - 0.5f, hx + 8.5f, hy + 8.5f, cell, shift, true, kWhite);
-  }
-}
 
 static void BuildMapMarkerQuads(void) {
   static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -778,29 +793,20 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
   g_batch_status.count = 0;
   g_batch_items.count = 0;
 
-  if (IsGameplayHudDrawable()) {
-    BuildGameplayHudQuads();
-  }
-
-  if (g_hud.marker_count > 0) {
-    BuildMapMarkerQuads();
-  }
-
   // The status display makes room for the item menu.
   const bool menu = g_hud.menu_hidden;
   const float hud_alpha = menu ? 1.0f - 2.5f * HdMenu_OpenAmount(&g_hud.frame) : 1.0f;
   if (menu) {
-    if (hud_alpha > 0.0f) BuildGameplayHudQuads();
     HdMenu_GlRender(&g_hud.frame, g_hud.brightness, g_hud_gl.status_tex, g_hud_gl.items_tex,
                     HdDialogue_FontTexture(), drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
   }
 
-  if (g_batch_bg.count == 0 && g_batch_status.count == 0 && g_batch_items.count == 0 &&
-      !g_spot.active)
+  HdHudRectF bounds;
+  const bool gameplay = (menu ? hud_alpha > 0.0f : IsGameplayHudDrawable()) && HdHud_GameplayBounds(&bounds);
+  if (!gameplay && g_hud.marker_count == 0 && !g_spot.active)
     return;
 
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(vp_x, vp_y, vp_w, vp_h);
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glDisable(GL_DEPTH_TEST);
@@ -812,9 +818,21 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
   glBindVertexArray(g_hud_gl.vao);
   glBindBuffer(GL_ARRAY_BUFFER, g_hud_gl.vbo);
 
-  FlushBatch(&g_batch_bg, g_hud_gl.white_tex);
-  FlushBatch(&g_batch_status, g_hud_gl.status_tex);
-  FlushBatch(&g_batch_items, g_hud_gl.items_tex);
+  if (gameplay) {
+    // The status display stays on the screen when the picture is cropped.
+    const MoonPearlViewport v = MoonPearlKeepVisible((MoonPearlViewport){vp_x, vp_y, vp_w, vp_h}, drawable_w, drawable_h,
+                                                     bounds.x0, bounds.y0, bounds.x1, bounds.y1);
+    glViewport(v.x, v.y, v.width, v.height);
+    FlushBatch(&g_batch_status, g_hud_gl.status_tex);
+    FlushBatch(&g_batch_items, g_hud_gl.items_tex);
+  }
+  // The markers and the circle belong to the picture.
+  glViewport(vp_x, vp_y, vp_w, vp_h);
+  if (g_hud.marker_count > 0) {
+    g_batch_status.count = 0;
+    BuildMapMarkerQuads();
+    FlushBatch(&g_batch_status, g_hud_gl.status_tex);
+  }
   if (g_spot.active) DrawSpotlight();
 
   glBindVertexArray(0);
