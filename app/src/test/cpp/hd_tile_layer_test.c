@@ -361,6 +361,13 @@ static void TestSceneClassification(void) {
   assert(HdTile_ClassifyScene(&fs) == kHdScene_DungeonMap);
   fs.sub_mod = 7;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_None);
+  // While the screen fades for a map, the place is still there.
+  fs.scene_fades = 1;
+  for (int sub = 3; sub <= 10; sub++) {
+    fs.sub_mod = (uint8_t)sub;
+    assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
+  }
+  fs.scene_fades = 0;
   fs.sub_mod = 2;
   assert(HdTile_ClassifyScene(&fs) == kHdScene_OverworldLightWorld);
   // The circle at a door, a victory and the end of the game keep the place, too.

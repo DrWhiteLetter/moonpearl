@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "hd_dialogue_font.h"
+#include "hd_menu_kit.h"
 
 // ---------------------------------------------------------------------------
 // Text
@@ -93,8 +94,6 @@ float HdMenu_TextWidth(const char *text, float size) {
   return WidthOf(text, text + strlen(text), size);
 }
 
-typedef enum { kLeft, kCenter, kRight } Align;
-
 static void With(float out[4], const float rgba[4], float alpha) {
   for (int i = 0; i < 3; i++) out[i] = rgba[i];
   out[3] = rgba[3] * alpha;
@@ -102,7 +101,7 @@ static void With(float out[4], const float rgba[4], float alpha) {
 
 // `cy` is the middle of the capitals.
 static void Span(HdMenuList *l, const char *text, const char *end, float x, float cy,
-                 float size, Align align, const float rgba[4], float alpha) {
+                 float size, HdKitAlign align, const float rgba[4], float alpha) {
   const float unit = size / (float)kHdDialogueAtlasCellH;
   const float w = WidthOf(text, end, size);
   if (align == kCenter) x -= w * 0.5f;
@@ -127,18 +126,18 @@ static void Span(HdMenuList *l, const char *text, const char *end, float x, floa
   }
 }
 
-static void Text(HdMenuList *l, const char *text, float x, float cy, float size,
-                 Align align, const float rgba[4], float alpha) {
+void HdKit_Text(HdMenuList *l, const char *text, float x, float cy, float size,
+                 HdKitAlign align, const float rgba[4], float alpha) {
   Span(l, text, text + strlen(text), x, cy, size, align, rgba, alpha);
 }
 
 // One line, a little smaller if it has to be, or two lines around the '|'.
-static void TextBox(HdMenuList *l, const char *text, float x, float cy, float width, float size,
-                    Align align, const float rgba[4], float alpha) {
+void HdKit_TextBox(HdMenuList *l, const char *text, float x, float cy, float width, float size,
+                    HdKitAlign align, const float rgba[4], float alpha) {
   const char *end = text + strlen(text), *bar = strchr(text, '|');
   const float w = WidthOf(text, end, size);
   if (w <= width || !bar || w * 0.9f <= width) {
-    Text(l, text, x, cy, w <= width ? size : size * width / w, align, rgba, alpha);
+    HdKit_Text(l, text, x, cy, w <= width ? size : size * width / w, align, rgba, alpha);
     return;
   }
   const float a = WidthOf(text, bar, size), b = WidthOf(bar + 1, end, size), m = a > b ? a : b;
@@ -255,22 +254,12 @@ void HdMenu_RightPanels(const HdHudFrameState *f, float *progress, float *bottle
 static const float kLeft0 = 4.0f, kLeft1 = 162.0f, kRight0 = 166.0f, kRight1 = 252.0f;
 static const float kTop = 4.0f, kLeftMid0 = 116.5f, kLeftMid1 = 120.5f;
 static const float kRightMid0 = 58.0f, kRightMid1 = 62.0f;
-static const float kPad = 7.0f, kHead = 15.0f;
 static const float kCellW = 26.4f, kCellH = 21.4f, kCellGapX = 3.0f, kCellGapY = 2.6f;
 
-static const float kInk[4] = {0.99f, 0.98f, 0.94f, 1.0f};
-static const float kSoft[4] = {0.74f, 0.79f, 0.90f, 1.0f};
-static const float kGold[4] = {1.00f, 0.86f, 0.46f, 1.0f};
-static const float kPanelFill[4] = {0.030f, 0.055f, 0.150f, 0.70f};
-static const float kPanelLine[4] = {0.93f, 0.80f, 0.52f, 0.85f};
-static const float kCellFill[4] = {0.62f, 0.74f, 1.00f, 0.10f};
-static const float kCellLine[4] = {0.70f, 0.80f, 1.00f, 0.16f};
 static const float kEmptyFill[4] = {0.00f, 0.02f, 0.08f, 0.20f};
 static const float kEmptyLine[4] = {0.70f, 0.80f, 1.00f, 0.09f};
-static const float kNone[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-static HdMenuShape *Shape(HdMenuList *l, float x0, float y0, float x1, float y1,
+HdMenuShape *HdKit_Shape(HdMenuList *l, float x0, float y0, float x1, float y1,
                           float radius, float border, const float fill[4], const float line[4],
                           float alpha) {
   static HdMenuShape spare;
@@ -286,7 +275,7 @@ static HdMenuShape *Shape(HdMenuList *l, float x0, float y0, float x1, float y1,
   return s;
 }
 
-static HdMenuIcon *Icon(HdMenuList *l, float cx, float cy, float size, HdHudIconRef ref,
+HdMenuIcon *HdKit_Icon(HdMenuList *l, float cx, float cy, float size, HdHudIconRef ref,
                         const float rgba[4], float alpha) {
   static HdMenuIcon spare;
   if (ref.atlas == kHdAtlas_None || ref.cell < 0) return &spare;
@@ -303,34 +292,34 @@ static HdMenuIcon *Icon(HdMenuList *l, float cx, float cy, float size, HdHudIcon
 }
 
 // The shape of something that is still to be found.
-static void Outline(HdMenuList *l, float cx, float cy, float size, HdHudIconRef ref, float alpha) {
+void HdKit_Outline(HdMenuList *l, float cx, float cy, float size, HdHudIconRef ref, float alpha) {
   static const float kShade[4] = {0.62f, 0.70f, 0.90f, 0.20f};
-  Icon(l, cx, cy, size, ref, kShade, alpha)->flat = 1.0f;
+  HdKit_Icon(l, cx, cy, size, ref, kShade, alpha)->flat = 1.0f;
 }
 
-static void Panel(HdMenuList *l, float x0, float y0, float x1, float y1, float alpha) {
-  Shape(l, x0, y0, x1, y1, 5.0f, 0.42f, kPanelFill, kPanelLine, alpha)->frost = 1.0f;
+void HdKit_Panel(HdMenuList *l, float x0, float y0, float x1, float y1, float alpha) {
+  HdKit_Shape(l, x0, y0, x1, y1, 5.0f, 0.42f, kPanelFill, kPanelLine, alpha)->frost = 1.0f;
 }
 
 static void Title(HdMenuList *l, const char *text, float x0, float y0, float x1, float alpha) {
   (void)x1;
-  Text(l, text, x0 + kPad, y0 + 8.0f, 12.5f, kLeft, kGold, alpha);
+  HdKit_Text(l, text, x0 + kPad, y0 + 8.0f, 12.5f, kLeft, kGold, alpha);
 }
 
 static void Badge(HdMenuList *l, const char *letter, float cx, float cy, const float rgba[4], float alpha) {
   static const float kRim[4] = {1.0f, 1.0f, 1.0f, 0.55f};
-  Shape(l, cx - 4.6f, cy - 4.6f, cx + 4.6f, cy + 4.6f, 4.6f, 0.3f, rgba, kRim, alpha);
-  Text(l, letter, cx, cy, 11.0f, kCenter, kInk, alpha);
+  HdKit_Shape(l, cx - 4.6f, cy - 4.6f, cx + 4.6f, cy + 4.6f, 4.6f, 0.3f, rgba, kRim, alpha);
+  HdKit_Text(l, letter, cx, cy, 11.0f, kCenter, kInk, alpha);
 }
 
-static void Slot(HdMenuList *l, float x0, float y0, float w, float h, bool filled, float alpha) {
-  Shape(l, x0, y0, x0 + w, y0 + h, 3.0f, 0.3f, filled ? kCellFill : kEmptyFill,
+void HdKit_Slot(HdMenuList *l, float x0, float y0, float w, float h, bool filled, float alpha) {
+  HdKit_Shape(l, x0, y0, x0 + w, y0 + h, 3.0f, 0.3f, filled ? kCellFill : kEmptyFill,
         filled ? kCellLine : kEmptyLine, alpha);
 }
 
 static void SlotIcon(HdMenuList *l, float x0, float y0, float w, float h, HdHudIconRef ref, float alpha) {
-  Slot(l, x0, y0, w, h, ref.cell >= 0, alpha);
-  Icon(l, x0 + w * 0.5f, y0 + h * 0.5f, 18.5f, ref, kWhite, alpha);
+  HdKit_Slot(l, x0, y0, w, h, ref.cell >= 0, alpha);
+  HdKit_Icon(l, x0 + w * 0.5f, y0 + h * 0.5f, 18.5f, ref, kWhite, alpha);
 }
 
 static HdHudIconRef Items(int cell) {
@@ -338,7 +327,7 @@ static HdHudIconRef Items(int cell) {
   return r;
 }
 
-static HdHudIconRef Status(int cell) {
+HdHudIconRef HdKit_Status(int cell) {
   HdHudIconRef r = {kHdAtlas_Status, cell};
   return r;
 }
@@ -374,12 +363,12 @@ void HdMenu_MoveCursor(const HdHudFrameState *f, HdMenuCursor *c) {
   if (fabsf(y - c->y) < 0.05f) c->y = y;
 }
 
-static void Selection(HdMenuList *l, float x0, float y0, float w, float h, const float rgba[4],
+void HdKit_Selection(HdMenuList *l, float x0, float y0, float w, float h, const float rgba[4],
                       float pulse, float alpha) {
   float fill[4], line[4];
   With(fill, rgba, 0.16f + 0.06f * pulse);
   With(line, rgba, 1.0f);
-  HdMenuShape *s = Shape(l, x0 - 0.6f, y0 - 0.6f, x0 + w + 0.6f, y0 + h + 0.6f, 3.6f, 0.9f, fill, line, alpha);
+  HdMenuShape *s = HdKit_Shape(l, x0 - 0.6f, y0 - 0.6f, x0 + w + 0.6f, y0 + h + 0.6f, 3.6f, 0.9f, fill, line, alpha);
   s->glow = 2.2f + 1.3f * pulse;
 }
 
@@ -390,12 +379,12 @@ static void Count(HdMenuList *l, int n, float x1, float y1, float alpha) {
   if (n >= 10) text[k++] = (char)('0' + n / 10);
   text[k++] = (char)('0' + n % 10);
   text[k] = 0;
-  Text(l, text, x1 - 1.6f, y1 - 3.8f, 10.5f, kRight, n ? kInk : kSoft, alpha);
+  HdKit_Text(l, text, x1 - 1.6f, y1 - 3.8f, 10.5f, kRight, n ? kInk : kSoft, alpha);
 }
 
 static void BuildItems(const HdHudFrameState *f, const HdMenuCursor *c, HdMenuList *l,
                        float dx, float a, const float accent[4], const char *letter, const float badge[4]) {
-  Panel(l, kLeft0 + dx, kTop, kLeft1 + dx, kLeftMid0, a);
+  HdKit_Panel(l, kLeft0 + dx, kTop, kLeft1 + dx, kLeftMid0, a);
   Title(l, f->german ? "Gegenst\xc3\xa4nde" : "Items", kLeft0 + dx, kTop, kLeft1 + dx, a);
   Badge(l, letter, kLeft1 + dx - kPad - 4.6f, kTop + 8.0f, badge, a);
   for (int i = 0; i < 20; i++) {
@@ -408,13 +397,13 @@ static void BuildItems(const HdHudFrameState *f, const HdMenuCursor *c, HdMenuLi
       ref = HdHud_MapInventoryItem(item, f->items[item - 1], bottle);
     }
     const bool counted = ref.cell >= 0 && (item == 1 || item == 4);
-    Slot(l, x + dx, y, kCellW, kCellH, ref.cell >= 0, a);
+    HdKit_Slot(l, x + dx, y, kCellW, kCellH, ref.cell >= 0, a);
     // The icon makes room for the number.
-    Icon(l, x + dx + kCellW * 0.5f - (counted ? 2.6f : 0.0f), y + kCellH * 0.5f, 18.5f, ref, kWhite, a);
+    HdKit_Icon(l, x + dx + kCellW * 0.5f - (counted ? 2.6f : 0.0f), y + kCellH * 0.5f, 18.5f, ref, kWhite, a);
     if (counted)
       Count(l, item == 1 ? f->arrows : f->bombs, x + dx + kCellW, y + kCellH, a);
   }
-  if (c->visible) Selection(l, c->x + dx, c->y, kCellW, kCellH, accent, c->pulse, a);
+  if (c->visible) HdKit_Selection(l, c->x + dx, c->y, kCellW, kCellH, accent, c->pulse, a);
 }
 
 static void BuildAbilities(const HdHudFrameState *f, HdMenuList *l, float dx, float a) {
@@ -426,7 +415,7 @@ static void BuildAbilities(const HdHudFrameState *f, HdMenuList *l, float dx, fl
   static const float kRed[4] = {0.76f, 0.16f, 0.17f, 0.95f};
   static const float kChip[4] = {0.62f, 0.74f, 1.00f, 0.13f};
   const float y0 = kLeftMid1, x = kLeft0 + kPad + dx;
-  Panel(l, kLeft0 + dx, y0, kLeft1 + dx, (float)kHdMenuBottom, a);
+  HdKit_Panel(l, kLeft0 + dx, y0, kLeft1 + dx, (float)kHdMenuBottom, a);
   Title(l, f->german ? "F\xc3\xa4higkeiten" : "Abilities", kLeft0 + dx, y0, kLeft1 + dx, a);
   Badge(l, "A", kLeft1 + dx - kPad - 4.6f, y0 + 8.0f, kRed, a);
 
@@ -448,15 +437,15 @@ static void BuildAbilities(const HdHudFrameState *f, HdMenuList *l, float dx, fl
     const float cy = y0 + 39.0f + (float)(n / 3) * 14.6f;
     const char *word = Pick(kWords[i], f->german);
     n++;
-    Shape(l, cx, cy, cx + cw, cy + 12.4f, 6.2f, 0.3f, kChip, kCellLine, a);
+    HdKit_Shape(l, cx, cy, cx + cw, cy + 12.4f, 6.2f, 0.3f, kChip, kCellLine, a);
     if (i == 0) {
       const char level[2] = {(char)('1' + (f->gloves > 2 ? 2 : f->gloves)), 0};
       const float w = HdMenu_TextWidth(word, 11.5f), d = HdMenu_TextWidth(level, 11.5f), gap = 2.6f;
       const float left = cx + (cw - w - gap - d) * 0.5f;
-      Text(l, word, left, cy + 6.2f, 11.5f, kLeft, kInk, a);
-      Text(l, level, left + w + gap, cy + 6.2f, 11.5f, kLeft, kGold, a);
+      HdKit_Text(l, word, left, cy + 6.2f, 11.5f, kLeft, kInk, a);
+      HdKit_Text(l, level, left + w + gap, cy + 6.2f, 11.5f, kLeft, kGold, a);
     } else {
-      TextBox(l, word, cx + cw * 0.5f, cy + 6.2f, cw - 5.0f, 11.5f, kCenter, kInk, a);
+      HdKit_TextBox(l, word, cx + cw * 0.5f, cy + 6.2f, cw - 5.0f, 11.5f, kCenter, kInk, a);
     }
   }
 }
@@ -465,36 +454,36 @@ static void BuildChosen(const HdHudFrameState *f, HdMenuList *l, float dx, float
   static const Name kUnset = {"Nicht belegt", "Not |assigned"};
   const int item = ChosenItem(f);
   const float cx = (kRight0 + kRight1) * 0.5f + dx;
-  Panel(l, kRight0 + dx, kTop, kRight1 + dx, kRightMid0, a);
+  HdKit_Panel(l, kRight0 + dx, kTop, kRight1 + dx, kRightMid0, a);
   if (item < 1 || item > 20) {
-    TextBox(l, f->btn_index ? Pick(kUnset, f->german) : HdMenu_ItemName(f, 0, f->german),
+    HdKit_TextBox(l, f->btn_index ? Pick(kUnset, f->german) : HdMenu_ItemName(f, 0, f->german),
             cx, (kTop + kRightMid0) * 0.5f, kRight1 - kRight0 - 12.0f, 13.5f, kCenter, kSoft, a);
     return;
   }
   const uint8_t bottle = f->bottle_idx >= 1 && f->bottle_idx <= 4 ? f->bottles[f->bottle_idx - 1] : 0;
-  Icon(l, cx, kTop + 18.0f, 27.0f, HdHud_MapInventoryItem(item, f->items[item - 1], bottle), kWhite, a);
-  TextBox(l, HdMenu_ItemName(f, item, f->german), cx, kTop + 43.0f, kRight1 - kRight0 - 10.0f, 13.5f, kCenter, kInk, a);
+  HdKit_Icon(l, cx, kTop + 18.0f, 27.0f, HdHud_MapInventoryItem(item, f->items[item - 1], bottle), kWhite, a);
+  HdKit_TextBox(l, HdMenu_ItemName(f, item, f->german), cx, kTop + 43.0f, kRight1 - kRight0 - 10.0f, 13.5f, kCenter, kInk, a);
 }
 
 static void BuildProgress(const HdHudFrameState *f, HdMenuList *l, float dx, float a) {
   const float x0 = kRight0 + dx, x1 = kRight1 + dx, y0 = kRightMid1, cx = (x0 + x1) * 0.5f;
-  Panel(l, x0, y0, x1, kLeftMid0, a);
+  HdKit_Panel(l, x0, y0, x1, kLeftMid0, a);
   if (f->progress_ind < 3) {
     // Courage first, then power and wisdom: the order in which the story asks for them.
     static const uint8_t kBit[3] = {4, 2, 1}, kCell[3] = {33, 32, 31};
     Title(l, f->german ? "Amulette" : "Pendants", x0, y0, x1, a);
     for (int i = 0; i < 3; i++) {
       const float px = cx + (float)(i - 1) * 25.0f, py = y0 + 33.5f;
-      if (f->pendants & kBit[i]) Icon(l, px, py, 23.0f, Items(kCell[i]), kWhite, a);
-      else Outline(l, px, py, 23.0f, Items(kCell[i]), a);
+      if (f->pendants & kBit[i]) HdKit_Icon(l, px, py, 23.0f, Items(kCell[i]), kWhite, a);
+      else HdKit_Outline(l, px, py, 23.0f, Items(kCell[i]), a);
     }
   } else {
     static const float kPos[7][2] = {{-1.5f, 0}, {-0.5f, 0}, {0.5f, 0}, {1.5f, 0}, {-1, 1}, {0, 1}, {1, 1}};
     Title(l, f->german ? "Kristalle" : "Crystals", x0, y0, x1, a);
     for (int i = 0; i < 7; i++) {
       const float px = cx + kPos[i][0] * 18.0f, py = y0 + 24.5f + kPos[i][1] * 18.0f;
-      if (f->crystals & (1 << i)) Icon(l, px, py, 17.0f, Status(47), kWhite, a);
-      else Outline(l, px, py, 17.0f, Status(47), a);
+      if (f->crystals & (1 << i)) HdKit_Icon(l, px, py, 17.0f, HdKit_Status(47), kWhite, a);
+      else HdKit_Outline(l, px, py, 17.0f, HdKit_Status(47), a);
     }
   }
 }
@@ -502,7 +491,7 @@ static void BuildProgress(const HdHudFrameState *f, HdMenuList *l, float dx, flo
 static void BuildEquipment(const HdHudFrameState *f, HdMenuList *l, float dx, float a) {
   const float x0 = kRight0 + dx, x1 = kRight1 + dx, y0 = kLeftMid1, x = x0 + kPad;
   const float inner = kRight1 - kRight0 - 2.0f * kPad, w = (inner - 2.0f * kCellGapX) / 3.0f, h = 21.0f;
-  Panel(l, x0, y0, x1, (float)kHdMenuBottom, a);
+  HdKit_Panel(l, x0, y0, x1, (float)kHdMenuBottom, a);
   Title(l, f->german ? "Ausr\xc3\xbcstung" : "Equipment", x0, y0, x1, a);
   const HdHudIconRef gear[3] = {
     f->sword != 0xff ? HdHud_MapSword(f->sword) : kNoIcon, HdHud_MapShield(f->shield), HdHud_MapArmor(f->armor),
@@ -512,8 +501,8 @@ static void BuildEquipment(const HdHudFrameState *f, HdMenuList *l, float dx, fl
   const float y2 = y0 + kHead + h + 4.5f, h2 = 24.0f;
   if (f->in_palace) {
     const HdHudIconRef found[3] = {
-      f->dungeon_map ? Status(48) : kNoIcon, f->compass ? Status(49) : kNoIcon,
-      f->big_key ? Status(f->palace_treasure ? 51 : 50) : kNoIcon,
+      f->dungeon_map ? HdKit_Status(48) : kNoIcon, f->compass ? HdKit_Status(49) : kNoIcon,
+      f->big_key ? HdKit_Status(f->palace_treasure ? 51 : 50) : kNoIcon,
     };
     for (int i = 0; i < 3; i++)
       SlotIcon(l, x + (float)i * (w + kCellGapX), y2, w, h2, found[i], a);
@@ -523,9 +512,9 @@ static void BuildEquipment(const HdHudFrameState *f, HdMenuList *l, float dx, fl
   static const uint8_t kPart[4][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
   static const Name kPieces = {"Herzteile", "Heart Pieces"};
   const float size = 22.0f, hx = x + 11.0f, hy = y2 + h2 * 0.5f;
-  Icon(l, hx, hy, size, Status(2), kWhite, a);
+  HdKit_Icon(l, hx, hy, size, HdKit_Status(2), kWhite, a);
   for (int i = 0; i < (f->heart_pieces & 3); i++) {
-    HdMenuIcon *p = Icon(l, hx, hy, size, Status(0), kWhite, a);
+    HdMenuIcon *p = HdKit_Icon(l, hx, hy, size, HdKit_Status(0), kWhite, a);
     p->u0 = (float)kPart[i][0] * 0.5f; p->u1 = p->u0 + 0.5f;
     p->v0 = (float)kPart[i][1] * 0.5f; p->v1 = p->v0 + 0.5f;
     p->x0 = hx - size * 0.5f + p->u0 * size; p->x1 = p->x0 + size * 0.5f;
@@ -537,24 +526,24 @@ static void BuildEquipment(const HdHudFrameState *f, HdMenuList *l, float dx, fl
   const float tw = x1 - kPad - (x + 24.0f);
   const char *label = Pick(kPieces, f->german);
   const float lw = HdMenu_TextWidth(label, 11.5f);
-  Text(l, label, x + 24.0f, hy - 4.2f, lw > tw ? 11.5f * tw / lw : 11.5f, kLeft, kInk, a);
-  Text(l, count, x + 24.0f, hy + 4.6f, 11.0f, kLeft, kSoft, a);
+  HdKit_Text(l, label, x + 24.0f, hy - 4.2f, lw > tw ? 11.5f * tw / lw : 11.5f, kLeft, kInk, a);
+  HdKit_Text(l, count, x + 24.0f, hy + 4.6f, 11.0f, kLeft, kSoft, a);
 }
 
 static void BuildBottles(const HdHudFrameState *f, const HdMenuCursor *c, HdMenuList *l, float dx, float a) {
   const float x0 = kRight0 + dx, x1 = kRight1 + dx, y0 = kRightMid1;
-  Panel(l, x0, y0, x1, (float)kHdMenuBottom, a);
+  HdKit_Panel(l, x0, y0, x1, (float)kHdMenuBottom, a);
   Title(l, f->german ? "Flaschen" : "Bottles", x0, y0, x1, a);
   const float h = 25.4f, w = x1 - x0 - 2.0f * kPad;
   for (int i = 0; i < 4; i++) {
     const float x = x0 + kPad, y = y0 + kHead + (float)i * (h + 2.6f);
     const HdHudIconRef ref = HdHud_MapInventoryItem(16, 1, f->bottles[i]);
     const bool chosen = i + 1 == f->bottle_idx && ref.cell >= 0;
-    Slot(l, x, y, w, h, ref.cell >= 0, a);
+    HdKit_Slot(l, x, y, w, h, ref.cell >= 0, a);
     if (ref.cell < 0) continue;
-    if (chosen) Selection(l, x, y, w, h, kGold, c->pulse, a);
-    Icon(l, x + 12.0f, y + h * 0.5f, 19.0f, ref, kWhite, a);
-    TextBox(l, HdMenu_BottleName(f->bottles[i], f->german), x + 24.0f, y + h * 0.5f,
+    if (chosen) HdKit_Selection(l, x, y, w, h, kGold, c->pulse, a);
+    HdKit_Icon(l, x + 12.0f, y + h * 0.5f, 19.0f, ref, kWhite, a);
+    HdKit_TextBox(l, HdMenu_BottleName(f->bottles[i], f->german), x + 24.0f, y + h * 0.5f,
             w - 27.0f, 11.5f, kLeft, chosen ? kInk : kSoft, a);
   }
 }
@@ -575,8 +564,9 @@ void HdMenu_Build(const HdHudFrameState *f, const HdMenuCursor *c, HdMenuList *l
   const float open = HdMenu_OpenAmount(f);
   if (open <= 0.0f) return;
   const int btn = f->btn_index & 3;
-  const float side = (float)f->snes_w, slide = (1.0f - open) * 16.0f;
-  Shape(l, -side, -20.0f, 256.0f + side, (float)f->snes_h + 20.0f, 0.0f, 0.0f, kDark, kNone, open);
+  // Far beyond the picture: on an upright screen the menu is much smaller than it.
+  const float far = 4.0f * (float)(f->snes_w + f->snes_h), slide = (1.0f - open) * 16.0f;
+  HdKit_Shape(l, -far, -far, far, far, 0.0f, 0.0f, kDark, kNone, open);
 
   float progress, bottles;
   HdMenu_RightPanels(f, &progress, &bottles);
@@ -751,7 +741,7 @@ static GLuint Compile(GLenum type, const char *src) {
   return s;
 }
 
-static GLuint Link(const char *vs_src, const char *fs_src) {
+GLuint HdKit_GlLink(const char *vs_src, const char *fs_src) {
   GLuint vs = Compile(GL_VERTEX_SHADER, vs_src), fs = Compile(GL_FRAGMENT_SHADER, fs_src), prog = 0;
   GLint ok = 0;
   if (vs && fs) {
@@ -789,8 +779,8 @@ static void Attributes(GLuint *vao, GLuint *vbo, const int *sizes, int count, in
 bool HdMenu_GlInit(void) {
   static const int kShapeSizes[7] = {2, 2, 2, 4, 4, 4, 1}, kSpriteSizes[4] = {2, 2, 4, 1};
   HdMenu_GlDestroy();
-  g_menu.shape_prog = Link(kShapeVs, kShapeFs);
-  g_menu.sprite_prog = Link(kSpriteVs, kSpriteFs);
+  g_menu.shape_prog = HdKit_GlLink(kShapeVs, kShapeFs);
+  g_menu.sprite_prog = HdKit_GlLink(kSpriteVs, kSpriteFs);
   if (!g_menu.shape_prog || !g_menu.sprite_prog) {
     HdMenu_GlDestroy();
     return false;
@@ -854,11 +844,11 @@ static const uint8_t kCorner[6][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 0}, {0, 1}, {1
 
 static HdMenuFit g_fit;
 
-static float NdcX(const HdHudFrameState *f, float x) {
+float HdKit_NdcX(const HdHudFrameState *f, float x) {
   return (g_fit.x + g_fit.scale * x) / (float)f->snes_w * 2.0f - 1.0f;
 }
 
-static float NdcY(const HdHudFrameState *f, float y) {
+float HdKit_NdcY(const HdHudFrameState *f, float y) {
   return 1.0f - (g_fit.y + g_fit.scale * y) / (float)f->snes_h * 2.0f;
 }
 
@@ -870,7 +860,7 @@ static void Sprite(float **v, const HdHudFrameState *f, float x0, float y0, floa
   for (int k = 0; k < 6; k++, *v += kSpriteFloats) {
     const int right = kCorner[k][0], low = kCorner[k][1];
     const float vert[kSpriteFloats] = {
-      NdcX(f, right ? x1 : x0), NdcY(f, low ? y1 : y0), right ? u1 : u0, low ? v1 : v0,
+      HdKit_NdcX(f, right ? x1 : x0), HdKit_NdcY(f, low ? y1 : y0), right ? u1 : u0, low ? v1 : v0,
       rgba[0], rgba[1], rgba[2], rgba[3], flat,
     };
     memcpy(*v, vert, sizeof(vert));
@@ -898,6 +888,97 @@ static void DrawIcons(const HdHudFrameState *f, const HdMenuList *l, HdHudAtlasK
   DrawSprites(v, tex);
 }
 
+// The part of the picture that is on the screen. Pixels outside of it cannot be read.
+typedef struct SeenPart { int x, y, w, h; } SeenPart;
+
+static SeenPart Seen(const HdKitTarget *t) {
+  SeenPart s = {t->vp_x > 0 ? t->vp_x : 0, t->vp_y > 0 ? t->vp_y : 0, 0, 0};
+  s.w = (t->vp_x + t->vp_w < t->screen_w ? t->vp_x + t->vp_w : t->screen_w) - s.x;
+  s.h = (t->vp_y + t->vp_h < t->screen_h ? t->vp_y + t->vp_h : t->screen_h) - s.y;
+  return s;
+}
+
+bool HdKit_GlKeepPicture(const HdKitTarget *t) {
+  const SeenPart s = Seen(t);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  return s.w > 0 && s.h > 0 && KeepBackground(s.x, s.y, s.w, s.h);
+}
+
+void HdKit_GlBegin(const HdHudFrameState *f, const HdKitTarget *t) {
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glViewport(t->vp_x, t->vp_y, t->vp_w, t->vp_h);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_SCISSOR_TEST);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  g_fit = HdMenu_Fit(f->snes_w, f->snes_h, t->screen_w, t->screen_h, t->vp_x, t->vp_y, t->vp_w, t->vp_h);
+}
+
+void HdKit_GlEnd(void) {
+  glBindVertexArray(0);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDisable(GL_BLEND);
+}
+
+void HdKit_GlDraw(const HdHudFrameState *f, const HdKitTarget *t, const HdMenuList *l,
+                  float brightness, bool picture) {
+  const SeenPart seen = Seen(t);
+  const float scale = g_fit.scale * (float)t->vp_h / (float)f->snes_h;
+  const float scale_x = g_fit.scale * (float)t->vp_w / (float)f->snes_w;
+  float *v = g_verts;
+  for (int i = 0; i < l->num_shapes; i++) {
+    const HdMenuShape *s = &l->shapes[i];
+    const float pad = s->frost > 0.0f ? s->radius * 1.3f : s->glow > 0.0f ? s->glow * 1.9f : 0.3f;
+    const float hx = (s->x1 - s->x0) * 0.5f, hy = (s->y1 - s->y0) * 0.5f;
+    for (int k = 0; k < 6; k++, v += kShapeFloats) {
+      const float sx = kCorner[k][0] ? 1.0f : -1.0f, sy = kCorner[k][1] ? 1.0f : -1.0f;
+      const float lx = sx * (hx + pad), ly = sy * (hy + pad);
+      const float border = s->border > 0.0f ? fmaxf(1.4f, s->border * scale) : 0.0f;
+      const float vert[kShapeFloats] = {
+        HdKit_NdcX(f, s->x0 + hx + lx), HdKit_NdcY(f, s->y0 + hy + ly), lx * scale_x, ly * scale, hx * scale_x, hy * scale,
+        s->radius * scale, border, s->frost, s->glow * scale,
+        s->fill[0], s->fill[1], s->fill[2], s->fill[3], s->line[0], s->line[1], s->line[2], s->line[3], s->alpha,
+      };
+      memcpy(v, vert, sizeof(vert));
+    }
+  }
+  glUseProgram(g_menu.shape_prog);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, picture ? g_menu.back_tex : t->font_tex);
+  glUniform1i(g_menu.u_shape_back, 0);
+  glUniform4f(g_menu.u_shape_view, (float)seen.x, (float)seen.y, (float)seen.w, (float)seen.h);
+  glUniform1f(g_menu.u_shape_lod, picture ? log2f(fmaxf(scale * 2.2f, 1.0f)) : -1.0f);
+  glUniform1f(g_menu.u_shape_brightness, brightness);
+  glBindVertexArray(g_menu.shape_vao);
+  glBindBuffer(GL_ARRAY_BUFFER, g_menu.shape_vbo);
+  glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)((char *)v - (char *)g_verts), g_verts);
+  glDrawArrays(GL_TRIANGLES, 0, l->num_shapes * 6);
+
+  glUseProgram(g_menu.sprite_prog);
+  glUniform1i(g_menu.u_sprite_tex, 0);
+  glUniform1f(g_menu.u_sprite_brightness, brightness);
+  glUniform2f(g_menu.u_sprite_shadow, 0.0f, 0.0f);
+  glBindVertexArray(g_menu.sprite_vao);
+  glBindBuffer(GL_ARRAY_BUFFER, g_menu.sprite_vbo);
+  DrawIcons(f, l, kHdAtlas_Status, kHdStatusAtlasCols, t->status_tex);
+  DrawIcons(f, l, kHdAtlas_Items, kHdItemsAtlasCols, t->items_tex);
+
+  v = g_verts;
+  const float cw = 1.0f / (float)kHdDialogueAtlasCols, ch = 1.0f / (float)kHdDialogueAtlasRows;
+  for (int i = 0; i < l->num_glyphs; i++) {
+    const HdMenuGlyph *g = &l->glyphs[i];
+    const float u = (float)(g->cell % kHdDialogueAtlasCols) * cw, w = (float)(g->cell / kHdDialogueAtlasCols) * ch;
+    Sprite(&v, f, g->x0, g->y0, g->x1, g->y1, u, w, u + cw, w + ch, g->color, 1.0f);
+  }
+  // The dialogue draws the same letters larger, without the smaller copies.
+  glBindTexture(GL_TEXTURE_2D, t->font_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glUniform2f(g_menu.u_sprite_shadow, 0.0f, 5.0f / 1024.0f);
+  DrawSprites(v, t->font_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+}
+
 void HdMenu_GlRender(const HdHudFrameState *f, float brightness,
                      unsigned status_tex, unsigned items_tex, unsigned font_tex,
                      int screen_w, int screen_h, int vp_x, int vp_y, int vp_w, int vp_h) {
@@ -914,76 +995,11 @@ void HdMenu_GlRender(const HdHudFrameState *f, float brightness,
   HdMenu_Build(f, &cursor, &list);
   if (list.num_shapes == 0) return;
 
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(vp_x, vp_y, vp_w, vp_h);
-  glDisable(GL_DEPTH_TEST);
-  glDisable(GL_SCISSOR_TEST);
-  // Pixels of a cropped picture outside of the screen cannot be read.
-  const int back_x = vp_x > 0 ? vp_x : 0, back_y = vp_y > 0 ? vp_y : 0;
-  const int back_w = (vp_x + vp_w < screen_w ? vp_x + vp_w : screen_w) - back_x;
-  const int back_h = (vp_y + vp_h < screen_h ? vp_y + vp_h : screen_h) - back_y;
-  const bool frosted = back_w > 0 && back_h > 0 && KeepBackground(back_x, back_y, back_w, back_h);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-
-  g_fit = HdMenu_Fit(f->snes_w, f->snes_h, screen_w, screen_h, vp_x, vp_y, vp_w, vp_h);
-  const float scale = g_fit.scale * (float)vp_h / (float)f->snes_h;
-  const float scale_x = g_fit.scale * (float)vp_w / (float)f->snes_w;
-  float *v = g_verts;
-  for (int i = 0; i < list.num_shapes; i++) {
-    const HdMenuShape *s = &list.shapes[i];
-    const float pad = s->frost > 0.0f ? s->radius * 1.3f : s->glow > 0.0f ? s->glow * 1.9f : 0.3f;
-    const float hx = (s->x1 - s->x0) * 0.5f, hy = (s->y1 - s->y0) * 0.5f;
-    for (int k = 0; k < 6; k++, v += kShapeFloats) {
-      const float sx = kCorner[k][0] ? 1.0f : -1.0f, sy = kCorner[k][1] ? 1.0f : -1.0f;
-      const float lx = sx * (hx + pad), ly = sy * (hy + pad);
-      const float border = s->border > 0.0f ? fmaxf(1.4f, s->border * scale) : 0.0f;
-      const float vert[kShapeFloats] = {
-        NdcX(f, s->x0 + hx + lx), NdcY(f, s->y0 + hy + ly), lx * scale_x, ly * scale, hx * scale_x, hy * scale,
-        s->radius * scale, border, s->frost, s->glow * scale,
-        s->fill[0], s->fill[1], s->fill[2], s->fill[3], s->line[0], s->line[1], s->line[2], s->line[3], s->alpha,
-      };
-      memcpy(v, vert, sizeof(vert));
-    }
-  }
-  glUseProgram(g_menu.shape_prog);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, frosted ? g_menu.back_tex : font_tex);
-  glUniform1i(g_menu.u_shape_back, 0);
-  glUniform4f(g_menu.u_shape_view, (float)back_x, (float)back_y, (float)back_w, (float)back_h);
-  glUniform1f(g_menu.u_shape_lod, frosted ? log2f(fmaxf(scale * 2.2f, 1.0f)) : -1.0f);
-  glUniform1f(g_menu.u_shape_brightness, brightness);
-  glBindVertexArray(g_menu.shape_vao);
-  glBindBuffer(GL_ARRAY_BUFFER, g_menu.shape_vbo);
-  glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)((char *)v - (char *)g_verts), g_verts);
-  glDrawArrays(GL_TRIANGLES, 0, list.num_shapes * 6);
-
-  glUseProgram(g_menu.sprite_prog);
-  glUniform1i(g_menu.u_sprite_tex, 0);
-  glUniform1f(g_menu.u_sprite_brightness, brightness);
-  glUniform2f(g_menu.u_sprite_shadow, 0.0f, 0.0f);
-  glBindVertexArray(g_menu.sprite_vao);
-  glBindBuffer(GL_ARRAY_BUFFER, g_menu.sprite_vbo);
-  DrawIcons(f, &list, kHdAtlas_Status, kHdStatusAtlasCols, status_tex);
-  DrawIcons(f, &list, kHdAtlas_Items, kHdItemsAtlasCols, items_tex);
-
-  v = g_verts;
-  const float cw = 1.0f / (float)kHdDialogueAtlasCols, ch = 1.0f / (float)kHdDialogueAtlasRows;
-  for (int i = 0; i < list.num_glyphs; i++) {
-    const HdMenuGlyph *g = &list.glyphs[i];
-    const float u = (float)(g->cell % kHdDialogueAtlasCols) * cw, w = (float)(g->cell / kHdDialogueAtlasCols) * ch;
-    Sprite(&v, f, g->x0, g->y0, g->x1, g->y1, u, w, u + cw, w + ch, g->color, 1.0f);
-  }
-  // The dialogue draws the same letters larger, without the smaller copies.
-  glBindTexture(GL_TEXTURE_2D, font_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-  glUniform2f(g_menu.u_sprite_shadow, 0.0f, 5.0f / 1024.0f);
-  DrawSprites(v, font_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-
-  glBindVertexArray(0);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  glDisable(GL_BLEND);
+  const HdKitTarget t = {status_tex, items_tex, font_tex, screen_w, screen_h, vp_x, vp_y, vp_w, vp_h};
+  const bool picture = HdKit_GlKeepPicture(&t);
+  HdKit_GlBegin(f, &t);
+  HdKit_GlDraw(f, &t, &list, brightness, picture);
+  HdKit_GlEnd();
 }
 
 #endif  // HD_HUD_NO_GL

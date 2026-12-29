@@ -10,6 +10,7 @@
 #include "hd_hud_icons.h"
 #include "moonpearl_viewport.h"
 #include "hd_dialogue_font.h"
+#include "hd_dungeon_map.h"
 #include "hd_menu.h"
 
 #include <math.h>
@@ -709,11 +710,13 @@ void HdHud_GlInit(bool opengl_es) {
 
   // Without it the game draws its own item menu.
   HdMenu_GlInit();
+  HdMap_GlInit();
   g_hud_gl.ready = true;
   HD_HUD_LOGI("HD HUD icons renderer ready (status 512x512 + items 384x384)");
 }
 
 void HdHud_GlDestroy(void) {
+  HdMap_GlDestroy();
   HdMenu_GlDestroy();
   if (g_hud_gl.status_tex) glDeleteTextures(1, &g_hud_gl.status_tex);
   if (g_hud_gl.items_tex) glDeleteTextures(1, &g_hud_gl.items_tex);
@@ -786,7 +789,14 @@ static void DrawSpotlight(void) {
 
 void HdHud_GlRender(int drawable_w, int drawable_h,
                     int vp_x, int vp_y, int vp_w, int vp_h) {
-  if (!IsHdHudReadyAndVisible() || vp_w <= 0 || vp_h <= 0)
+  if (vp_w <= 0 || vp_h <= 0)
+    return;
+  // The map of a dungeon is on the screen while the game blanks its own picture, too.
+  const bool map = g_hud_gl.ready && g_hud.has_frame &&
+      HdMap_GlRender(&g_hud.frame, g_hud_gl.status_tex, g_hud_gl.items_tex, HdDialogue_FontTexture(),
+                     drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
+  if (map) g_hud.marker_count = 0;
+  if (!IsHdHudReadyAndVisible())
     return;
 
   g_batch_bg.count = 0;
@@ -795,7 +805,7 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
 
   // The status display makes room for the item menu.
   const bool menu = g_hud.menu_hidden;
-  const float hud_alpha = menu ? 1.0f - 2.5f * HdMenu_OpenAmount(&g_hud.frame) : 1.0f;
+  const float hud_alpha = menu ? 1.0f - 2.5f * HdMenu_OpenAmount(&g_hud.frame) : map ? g_hud.brightness : 1.0f;
   if (menu) {
     HdMenu_GlRender(&g_hud.frame, g_hud.brightness, g_hud_gl.status_tex, g_hud_gl.items_tex,
                     HdDialogue_FontTexture(), drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
@@ -813,7 +823,7 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
   glDisable(GL_SCISSOR_TEST);
 
   glUseProgram(g_hud_gl.prog);
-  glUniform1f(g_hud_gl.u_brightness, g_hud.brightness);
+  glUniform1f(g_hud_gl.u_brightness, map ? 1.0f : g_hud.brightness);  // over the map it turns transparent
   glUniform1f(g_hud_gl.u_alpha, hud_alpha);
   glBindVertexArray(g_hud_gl.vao);
   glBindBuffer(GL_ARRAY_BUFFER, g_hud_gl.vbo);

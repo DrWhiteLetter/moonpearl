@@ -118,6 +118,7 @@ typedef struct HdTileFrameState {
   uint8_t main_mod;
   uint8_t sub_mod;
   uint8_t saved_mod;
+  uint8_t scene_fades;  // the scene below a map is still, or again, on the screen
   uint8_t is_indoors;
   uint8_t main_tile_theme;
   uint16_t overworld_screen;

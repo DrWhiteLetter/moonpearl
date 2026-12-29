@@ -148,7 +148,9 @@ bool HdTile_IsSafeRelativePath(const char *path) {
 HdTileSceneGroup HdTile_ClassifyScene(const HdTileFrameState *state) {
   if (!state) return kHdScene_None;
   int eff_mod = (int)state->main_mod;
-  if (eff_mod == 14) {
+  if (eff_mod == 14 && state->scene_fades) {
+    eff_mod = (int)state->saved_mod;
+  } else if (eff_mod == 14) {
     // Only allow HD terrain behind overlays that keep gameplay terrain visible.
     switch (state->sub_mod) {
       case 3: return kHdScene_DungeonMap;

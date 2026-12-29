@@ -1,0 +1,161 @@
+--- a/src/messaging.c
++++ b/src/messaging.c
+@@ -1,4 +1,7 @@
+ #include "messaging.h"
++#if defined(__ANDROID__) || defined(MOONPEARL_HOST_TEST)
++#include "hd_dungeon_map.h"
++#endif
+ #include "zelda_rtl.h"
+ #include "variables.h"
+ #include "snes/snes_regs.h"
+@@ -1787,6 +1790,96 @@
+     messaging_buf[arg_x + 33] = av;
+   }
+ }
++
++#if defined(__ANDROID__) || defined(MOONPEARL_HOST_TEST)
++// Everything the map in HD shows, for all floors at once. The rooms come from the same
++// tiles as above; the palettes 3 (only known), 4 and 5 (with stairs or a chest) tell the
++// meaning of their colours.
++void DungeonMap_FillHd(HdDungeonMap *m) {
++  int dung = cur_palace_index_x2 >> 1;
++  memset(m, 0, sizeof(*m));
++  if (dung >= kHdMapPalaces)
++    return;
++  uint8 t5 = kDungMap_Tab5[dung];
++  uint16 bit = kUpperBitmasks[dung];
++  bool have_map = (link_dungeon_map & bit) != 0;
++  const uint8 *layout = GetDungmapFloorLayout();
++  m->palace = dung;
++  m->level = kDungMap_Tab0[dung] >= 0 ? (kDungMap_Tab0[dung] >> 1) + 1 : 0;
++  m->basements = t5 & 0xf;
++  m->floors = IntMin((t5 & 0xf) + (t5 >> 4), kHdMapMaxFloors);
++  m->has_map = have_map;
++  m->has_compass = (link_compass & bit) != 0;
++  m->has_big_key = (link_bigkey & bit) != 0;
++  m->up = (joypad1H_last & 8) != 0;
++  m->down = (joypad1H_last & 4) != 0;
++
++  for (int i = 0; i < m->floors * 25; i++) {
++    uint8 room = layout[i];
++    if (room == 0xf)
++      continue;
++    // A room that occurs twice looks like its first place.
++    int first = 0, before = 0;
++    for (; layout[first] != room; first++)
++      before += layout[first] != 0xf;
++    const uint16 *tiles = &kDungMap_Tab23[GetOtherDungmapInfo(before) * 4];
++    int seen = save_dung_info[room] & 0xf;
++    for (int q = 0; q < 4; q++) {
++      uint16 t = tiles[q];
++      bool visited = (seen & (8 >> q)) != 0;
++      if (t == 0xb00 || !visited && !have_map)
++        continue;
++      const uint16 *gfx = &g_zenv.vram[0x2000 + (t & 0x3ff) * 16];
++      int pal = t >> 10 & 7;
++      for (int y = 0; y < 8; y++) {
++        uint16 lo = gfx[t & 0x8000 ? 7 - y : y], hi = gfx[(t & 0x8000 ? 7 - y : y) + 8];
++        for (int x = 0; x < 8; x++) {
++          int b = t & 0x4000 ? x : 7 - x;
++          int c = (lo >> b & 1) | (lo >> (b + 8) & 1) << 1 | (hi >> b & 1) << 2 | (hi >> (b + 8) & 1) << 3;
++          int v = kHdMapField_None;
++          if (c == 0 || c == 7)  // free, lines of the grid
++            continue;
++          if (!visited)
++            v = kHdMapField_Unseen;
++          else if (pal == 4 && c == 2 || pal == 5 && c == 4)
++            v = kHdMapField_Way;
++          else if (pal == 5 && c == 3)
++            v = kHdMapField_Treasure;
++          else
++            v = kHdMapField_Room;
++          m->fields[i / 25][i / 5 % 5 * 16 + (q >> 1) * 8 + y][i % 5 * 16 + (q & 1) * 8 + x] = v;
++        }
++      }
++    }
++  }
++
++  uint16 room = dungeon_room_index;
++  for (int i = 0; i != 3; i++)
++    if (room == kDungMap_Tab21[i])
++      room = kDungMap_Tab22[i];
++  int floor = (int8)dung_cur_floor + m->basements;
++  m->link_floor = IntMax(IntMin(floor, m->floors - 1), 0);
++  for (int j = 0; j < 25 && floor == m->link_floor; j++) {
++    if (layout[floor * 25 + j] == (uint8)room && (uint8)room != 0xf) {
++      m->link_shown = true;
++      m->link_x = j % 5 * 16 + (link_x_coord & 0x1ff) * (1.0f / 32);
++      m->link_y = j / 5 * 16 + (link_y_coord & 0x1ff) * (1.0f / 32);
++      break;
++    }
++  }
++  floor = (int8)kDungMap_Tab28[dung] + m->basements;
++  if (kDungMap_Tab28[dung] < 0 || !m->has_compass || (save_dung_info[kDungMap_Tab25[dung]] & 0x800) || floor < 0 || floor >= m->floors)
++    return;
++  for (int j = 0; j < 25; j++) {
++    if (layout[floor * 25 + j] == (uint8)kDungMap_Tab25[dung] && kDungMap_Tab25[dung] != 0xf) {
++      m->boss_shown = true;
++      m->boss_floor = floor;
++      m->boss_x = j % 5 * 16 + (kDungMap_Tab37[dung] >> 8) + 4;
++      m->boss_y = j / 5 * 16 + (kDungMap_Tab37[dung] & 0xff) + 4;
++    }
++  }
++}
++#endif
+ 
+ void DungeonMap_DrawRoomMarkers() {  // 8ae823
+   int dung = cur_palace_index_x2 >> 1;
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -15,6 +15,7 @@
+ #include "assets.h"
+ #ifdef __ANDROID__
+ #include "hd_dialogue_font.h"
++#include "hd_dungeon_map.h"
+ #include "hd_hud_icons.h"
+ #include "hd_tile_layer.h"
+ #include "hd_sprite_layer.h"
+@@ -164,6 +165,13 @@
+   return main_module_index == 14 && g_zenv.ppu->mode == 7;
+ }
+ 
++// The scene is still there: it fades out before a map, and in after the one of a dungeon.
++static bool SceneFadesForMap(void) {
++  return main_module_index == 14 &&
++         (submodule_index == 3 && (overworld_map_state == 0 || overworld_map_state == 8) ||
++          (submodule_index == 7 || submodule_index == 10) && overworld_map_state == 0);
++}
++
+ // The map of a dungeon has a picture and a camera of its own.
+ static bool DungeonMapIsShown(void) {
+   return main_module_index == 14 && submodule_index == 3 && overworld_map_state >= 1 && overworld_map_state <= 5;
+@@ -329,6 +337,7 @@
+   case 14:
+     // The item menu keeps the HUD until it starts to slide in.
+     return submodule_index == 1 && overworld_map_state < 2 ||
++           SceneFadesForMap() ||
+            submodule_index == 2 || submodule_index == 4 || submodule_index == 5 ||
+            submodule_index == 8 || submodule_index == 9 || submodule_index == 11;
+   default:
+@@ -416,6 +425,13 @@
+         hs.palace_treasure = CheckPalaceItemPosession();
+       }
+     }
++    // The tiles of the map are loaded from state 2 on.
++    if (main_module_index == 14 && submodule_index == 3 && overworld_map_state >= 2 && overworld_map_state <= 5) {
++      static HdDungeonMap map;
++      DungeonMap_FillHd(&map);
++      map.german = g_language_is_german;
++      HdMap_Sync(&map);
++    }
+     HdHud_SyncFrame(&hs);
+   }
+   {
+@@ -424,6 +440,7 @@
+     ts.main_mod = main_module_index;
+     ts.sub_mod = submodule_index;
+     ts.saved_mod = saved_module_for_menu;
++    ts.scene_fades = SceneFadesForMap();
+     ts.is_indoors = player_is_indoors;
+     ts.main_tile_theme = main_tile_theme_index;
+     ts.overworld_screen = overworld_screen_index;

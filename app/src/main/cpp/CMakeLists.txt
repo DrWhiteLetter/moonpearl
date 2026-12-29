@@ -51,6 +51,7 @@ add_library(main SHARED
   hd_dialogue_font.c
   hd_hud_icons.c
   hd_menu.c
+  hd_dungeon_map.c
   hd_shape_store.c
   hd_sprite_layer.c
   hd_tile_layer.c
