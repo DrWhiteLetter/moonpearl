@@ -4177,6 +4177,45 @@ HdTileGroup HdTile_ResidentGroup(void) {
   return g_switch.resident;
 }
 
+bool HdTile_WorldCells(bool dark, const uint16_t *words, uint32_t *out) {
+  enum { kTiles = 512, kChunk = 32, kMargin = 16 };
+  if (!g_tile_enabled || !g_reg_loaded || g_switch.resident != (dark ? kHdTileGroup_Dark : kHdTileGroup_Light)) return false;
+  const HdTileSceneGroup scene = dark ? kHdScene_OverworldDarkWorld : kHdScene_OverworldLightWorld;
+  uint16_t *cell = (uint16_t *)malloc(sizeof(uint16_t) * (size_t)g_reg.entry_count);
+  if (!cell) return false;
+  for (int i = 0, n = 0; i < g_reg.entry_count; i++) {
+    cell[i] = (uint16_t)n;
+    n += g_reg.entries[i].frame_count > 0 ? g_reg.entries[i].frame_count : 1;
+  }
+  // A window of 64 x 64 tiles as in video memory. Its middle is read, the rest are the
+  // neighbours, which decide about some tiles.
+  static uint16_t map[4 * 1024];
+  for (int cy = 0; cy < kTiles; cy += kChunk)
+    for (int cx = 0; cx < kTiles; cx += kChunk) {
+      for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+          int wx = cx - kMargin + x, wy = cy - kMargin + y;
+          wx = wx < 0 ? 0 : wx >= kTiles ? kTiles - 1 : wx;
+          wy = wy < 0 ? 0 : wy >= kTiles ? kTiles - 1 : wy;
+          map[(y >> 5) * 2048 + (x >> 5) * 1024 + (y & 31) * 32 + (x & 31)] = words[wy * kTiles + wx];
+        }
+      for (int y = kMargin; y < kMargin + kChunk; y += 2)
+        for (int x = kMargin; x < kMargin + kChunk; x += 2) {
+          const int wx = cx - kMargin + x, wy = cy - kMargin + y, area = (wy >> 6) * 8 + (wx >> 6);
+          HdTileMatch m;
+          uint32_t v = 0;
+          if (HdTile_ResolveAtTilemapPos(&g_reg, scene, map, 0, true, true, x, y, words[wy * kTiles + wx], &m)) {
+            const uint16_t slot = dark ? HdTile_DarkVariant(&g_reg, 0x40 + area, m.slot)
+                                       : HdTile_DesertVariant(&g_reg, area, m.slot);
+            if (slot) v = ((uint32_t)cell[slot - 1] + 1) << 2 | (m.flags & (kHdTileFlag_HFlip | kHdTileFlag_VFlip));
+          }
+          out[(wy >> 1) * (kTiles / 2) + (wx >> 1)] = v;
+        }
+    }
+  free(cell);
+  return true;
+}
+
 const char *HdTile_SpriteShapesPath(void) {
   return g_sprite_shapes_path;
 }
@@ -4195,6 +4234,12 @@ static GLuint CreateTexture(GLint filter) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   return tex;
+}
+
+bool HdTile_GlAtlas(unsigned int *out_tex, int *out_cols) {
+  *out_tex = g_tile_gl.atlas_tex;
+  *out_cols = g_tile_gl.atlas_cols;
+  return g_reg_loaded && g_tile_gl.atlas_tex != 0 && g_tile_gl.atlas_cols > 0;
 }
 
 static void GlReleaseAtlas(void) {

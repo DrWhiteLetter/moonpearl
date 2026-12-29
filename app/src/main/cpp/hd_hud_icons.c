@@ -11,6 +11,7 @@
 #include "moonpearl_viewport.h"
 #include "hd_dialogue_font.h"
 #include "hd_dungeon_map.h"
+#include "hd_world_map.h"
 #include "hd_menu.h"
 
 #include <math.h>
@@ -711,12 +712,14 @@ void HdHud_GlInit(bool opengl_es) {
   // Without it the game draws its own item menu.
   HdMenu_GlInit();
   HdMap_GlInit();
+  HdWorld_GlInit();
   g_hud_gl.ready = true;
   HD_HUD_LOGI("HD HUD icons renderer ready (status 512x512 + items 384x384)");
 }
 
 void HdHud_GlDestroy(void) {
   HdMap_GlDestroy();
+  HdWorld_GlDestroy();
   HdMenu_GlDestroy();
   if (g_hud_gl.status_tex) glDeleteTextures(1, &g_hud_gl.status_tex);
   if (g_hud_gl.items_tex) glDeleteTextures(1, &g_hud_gl.items_tex);
@@ -791,10 +794,14 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
                     int vp_x, int vp_y, int vp_w, int vp_h) {
   if (vp_w <= 0 || vp_h <= 0)
     return;
-  // The map of a dungeon is on the screen while the game blanks its own picture, too.
-  const bool map = g_hud_gl.ready && g_hud.has_frame &&
-      HdMap_GlRender(&g_hud.frame, g_hud_gl.status_tex, g_hud_gl.items_tex, HdDialogue_FontTexture(),
-                     drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
+  // The maps are on the screen while the game blanks its own picture, too.
+  const unsigned font = HdDialogue_FontTexture();
+  const bool drawable = g_hud_gl.ready && g_hud.has_frame;
+  const bool plan = drawable && HdMap_GlRender(&g_hud.frame, g_hud_gl.status_tex, g_hud_gl.items_tex, font,
+                                               drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
+  const bool world = drawable && HdWorld_GlRender(&g_hud.frame, g_hud_gl.status_tex, g_hud_gl.items_tex, font,
+                                                  drawable_w, drawable_h, vp_x, vp_y, vp_w, vp_h);
+  const bool map = plan || world;
   if (map) g_hud.marker_count = 0;
   if (!IsHdHudReadyAndVisible())
     return;

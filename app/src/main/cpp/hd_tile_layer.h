@@ -422,6 +422,11 @@ void HdTile_ComputeAtlasUv(int slot_0based, int atlas_cols,
                            float local_x, float local_y,
                            uint8_t flags, float *out_u, float *out_v);
 
+// Cells of the atlas for the whole world, for its map. `words`: 512 x 512 tilemap words,
+// `out`: 256 x 256 blocks, 0 or (cell + 1) << 2 | flips. False if the tiles of that
+// world are not loaded. The rules are the same as on the screen.
+bool HdTile_WorldCells(bool dark, const uint16_t *words, uint32_t *out);
+
 // Runtime hooks called from zelda3 (zelda_rtl.c / snes/ppu.c / opengl.c).
 void HdTile_SetEnabled(bool enabled);
 bool HdTile_IsEnabled(void);
@@ -484,6 +489,8 @@ void HdTile_ResetFrameComposite(void);
 // Cells and palette of the rooms, for sprites that blend with a room. 0 = none.
 void HdTile_GlShapeTextures(unsigned int *out_cells, unsigned int *out_palette);
 bool HdTile_DidCompositePostXbr(void);
+// Texture of the drawn tiles of the resident group: cells of 66 texels, `cols` in a row.
+bool HdTile_GlAtlas(unsigned int *out_tex, int *out_cols);
 bool HdTile_GlRenderPostXbr(int fbo_w, int fbo_h, unsigned int snes_tex,
                             bool is_diorama_shader, int n_pass,
                             const char *pass0_file, const char *pass1_file);
