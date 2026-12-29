@@ -20755,7 +20755,7 @@
     },
     {
       "id": "ow_bank_canopy_1553",
-      "file": "tiles/overworld/ow_m16_0120.png",
+      "file": "tiles/overworld/ow_m16_1553.png",
       "scene_group": "overworld_lightworld",
       "map16_ids": [
         1553
@@ -20772,7 +20772,7 @@
     },
     {
       "id": "ow_bank_canopy_1554",
-      "file": "tiles/overworld/ow_m16_0121.png",
+      "file": "tiles/overworld/ow_m16_1554.png",
       "scene_group": "overworld_lightworld",
       "map16_ids": [
         1554
@@ -21010,7 +21010,7 @@
     },
     {
       "id": "ow_m16_0570",
-      "file": "tiles/overworld/ow_m16_0211.png",
+      "file": "tiles/overworld/ow_m16_0570.png",
       "scene_group": "overworld_lightworld",
       "map16_ids": [
         570

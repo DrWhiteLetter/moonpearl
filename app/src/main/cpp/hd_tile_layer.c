@@ -904,6 +904,22 @@ static bool IsPrebalanced(int id) {
   if ((id >= 2949 && id <= 2966) || id == 3035 || id == 3083 || id == 3085 ||
       (id >= 3055 && id <= 3081))
     return true;
+  // Round trees, all composed from one crown with its ground already level.
+  if ((id >= 0 && id <= 2) || (id >= 5 && id <= 14) ||
+      (id >= 16 && id <= 23) || (id >= 28 && id <= 31) ||
+      (id >= 34 && id <= 39) || id == 41 || (id >= 44 && id <= 46) ||
+      (id >= 49 && id <= 50) || id == 56 || (id >= 68 && id <= 70) ||
+      (id >= 77 && id <= 79) || (id >= 83 && id <= 84) ||
+      (id >= 89 && id <= 90) || id == 96 || (id >= 117 && id <= 121) ||
+      (id >= 123 && id <= 124) || (id >= 126 && id <= 127) ||
+      (id >= 130 && id <= 131) || (id >= 137 && id <= 138) || id == 148 ||
+      id == 162 || id == 168 || (id >= 174 && id <= 178) ||
+      (id >= 181 && id <= 182) || id == 185 || id == 190 || id == 203 ||
+      id == 205 || (id >= 214 && id <= 217) || id == 222 || id == 241 ||
+      (id >= 811 && id <= 813) || id == 816 || (id >= 989 && id <= 991) ||
+      id == 1092 || (id >= 1094 && id <= 1101) || id == 1527 ||
+      (id >= 1553 && id <= 1554) || id == 2470)
+    return true;
   // River of area 15: waterfalls, posts and banks built from finished tiles.
   if ((id >= 694 && id <= 708 && id != 700 && id != 706) ||
       (id >= 714 && id <= 716) || (id >= 776 && id <= 779) ||
