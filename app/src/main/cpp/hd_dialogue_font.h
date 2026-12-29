@@ -58,6 +58,8 @@ bool HdDialogue_ShouldSuppressSnesBox(int *out_x0, int *out_y0,
 // OpenGL ES renderer hooks called from opengl.c.
 void HdDialogue_GlInit(bool opengl_es);
 void HdDialogue_GlDestroy(void);
+// Font picture with its smaller copies, 0 without HD text. Leave its filter as it is.
+unsigned HdDialogue_FontTexture(void);
 void HdDialogue_GlRender(int drawable_w, int drawable_h,
                          int vp_x, int vp_y, int vp_w, int vp_h);
 

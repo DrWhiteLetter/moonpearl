@@ -4,7 +4,7 @@
 //
 // Compile & run:
 //   cc -std=c11 -Wall -Wextra -Werror -DHD_HUD_NO_GL -Iapp/src/main/cpp \
-//     app/src/main/cpp/hd_hud_icons.c app/src/test/cpp/hd_hud_icons_test.c -lm -o /tmp/hd_hud_icons_test && /tmp/hd_hud_icons_test
+//     app/src/main/cpp/hd_hud_icons.c app/src/main/cpp/hd_menu.c app/src/test/cpp/hd_hud_icons_test.c -lm -o /tmp/hd_hud_icons_test && /tmp/hd_hud_icons_test
 
 #include "hd_hud_icons.h"
 

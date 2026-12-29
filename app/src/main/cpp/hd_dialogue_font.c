@@ -13,6 +13,7 @@
 #include <string.h>
 
 #ifndef HD_DIALOGUE_NO_GL
+#include "hd_menu.h"
 #include "third_party/gl_core/gl_core_3_1.h"
 #include "third_party/stb/stb_image.h"
 #ifdef __ANDROID__
@@ -490,6 +491,8 @@ void HdDialogue_GlInit(bool opengl_es) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+  glGenerateMipmap(GL_TEXTURE_2D);  // for the small letters of the item menu
+  HdMenu_MeasureFont(pixels, w, h);
   stbi_image_free(pixels);
 
   g_gl.frame_prog = LinkProgram(kFrameVsEs, kFrameFsEs);
@@ -536,6 +539,8 @@ void HdDialogue_GlInit(bool opengl_es) {
   g_gl.ready = true;
   HD_LOGI("HD dialogue font renderer ready (%dx%d atlas)", w, h);
 }
+
+unsigned HdDialogue_FontTexture(void) { return g_gl.ready ? g_gl.font_tex : 0; }
 
 void HdDialogue_GlDestroy(void) {
   if (g_gl.font_tex) glDeleteTextures(1, &g_gl.font_tex);

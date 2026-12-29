@@ -11,6 +11,7 @@
 //     (0..1, 4..5) = 128x128 Gold-beveled Equipped Item Box Frame
 //     34=GreenTunic, 35=BlueTunic, 36=RedTunic, 37=FighterSword, 38=TemperedSword, 39=GoldenSword
 //     42=FighterShield, 43=RedShield, 44=Shovel, 45=FairyBottle, 46=BeeBottle, 47=Crystal
+//   Row 6: 48=DungeonMap, 49=Compass, 50=BigKey, 51=OpenedBigChest (item menu)
 
 import CoreGraphics
 import CoreText
@@ -844,6 +845,132 @@ inCell(col: 7, row: 5) { c, w, h in
     drawLinearGradient(c, path: crys, colors: [rgba(0.76, 0.96, 1.0), rgba(0.28, 0.72, 1.0), rgba(0.14, 0.36, 0.82)], start: CGPoint(x: 18, y: 8), end: CGPoint(x: 46, y: 56))
     c.setFillColor(rgba(1.0, 1.0, 1.0, 0.7))
     c.fillEllipse(in: CGRect(x: 24, y: 16, width: 10, height: 14))
+}
+
+// --- 48..51: Dungeon map, compass, big key, opened big chest (item menu) ---
+func outlined(_ c: CGContext, _ path: CGPath, _ colors: [CGColor], from: CGPoint, to: CGPoint,
+              line: CGColor, width: CGFloat = 5.5) {
+    c.addPath(path)
+    c.setLineWidth(width)
+    c.setLineJoin(.round)
+    c.setStrokeColor(line)
+    c.strokePath()
+    drawLinearGradient(c, path: path, colors: colors, start: from, end: to)
+}
+
+func bigKey(_ c: CGContext) {
+    let dark = rgba(0.20, 0.07, 0.02, 0.96)
+    let gold = [rgba(1.0, 0.95, 0.62), rgba(0.97, 0.74, 0.22), rgba(0.74, 0.44, 0.08)]
+    let key = CGMutablePath()
+    key.addRoundedRect(in: CGRect(x: 28, y: 26, width: 9, height: 33), cornerWidth: 3, cornerHeight: 3)
+    key.addRoundedRect(in: CGRect(x: 34, y: 41, width: 13, height: 6), cornerWidth: 2, cornerHeight: 2)
+    key.addRoundedRect(in: CGRect(x: 34, y: 50, width: 15, height: 7), cornerWidth: 2, cornerHeight: 2)
+    outlined(c, key, gold, from: CGPoint(x: 28, y: 26), to: CGPoint(x: 46, y: 58), line: dark)
+    // Bow with two horns
+    let bow = CGMutablePath()
+    bow.move(to: CGPoint(x: 13, y: 5))
+    bow.addQuadCurve(to: CGPoint(x: 32.5, y: 11), control: CGPoint(x: 20, y: 13))
+    bow.addQuadCurve(to: CGPoint(x: 52, y: 5), control: CGPoint(x: 45, y: 13))
+    bow.addQuadCurve(to: CGPoint(x: 47, y: 24), control: CGPoint(x: 54, y: 16))
+    bow.addQuadCurve(to: CGPoint(x: 32.5, y: 36), control: CGPoint(x: 43, y: 35))
+    bow.addQuadCurve(to: CGPoint(x: 18, y: 24), control: CGPoint(x: 22, y: 35))
+    bow.addQuadCurve(to: CGPoint(x: 13, y: 5), control: CGPoint(x: 11, y: 16))
+    bow.closeSubpath()
+    outlined(c, bow, gold, from: CGPoint(x: 16, y: 6), to: CGPoint(x: 46, y: 36), line: dark)
+    let gem = CGPath(ellipseIn: CGRect(x: 25.5, y: 15, width: 14, height: 14), transform: nil)
+    outlined(c, gem, [rgba(1.0, 0.56, 0.44), rgba(0.80, 0.12, 0.12)], from: CGPoint(x: 27, y: 15),
+             to: CGPoint(x: 38, y: 29), line: rgba(0.42, 0.14, 0.03), width: 3.0)
+    c.setFillColor(rgba(1.0, 0.92, 0.86, 0.85))
+    c.fillEllipse(in: CGRect(x: 28.5, y: 17.5, width: 5, height: 3.6))
+}
+
+inCell(col: 0, row: 6) { c, w, h in
+    let dark = rgba(0.22, 0.13, 0.05, 0.96)
+    let sheet = CGMutablePath()
+    sheet.move(to: CGPoint(x: 11, y: 15))
+    sheet.addQuadCurve(to: CGPoint(x: 53, y: 15), control: CGPoint(x: 32, y: 10))
+    sheet.addLine(to: CGPoint(x: 53, y: 49))
+    sheet.addQuadCurve(to: CGPoint(x: 11, y: 49), control: CGPoint(x: 32, y: 44))
+    sheet.closeSubpath()
+    outlined(c, sheet, [rgba(1.0, 0.95, 0.80), rgba(0.90, 0.76, 0.50)], from: CGPoint(x: 32, y: 10),
+             to: CGPoint(x: 32, y: 50), line: dark)
+    // Rooms and the way through them
+    c.setFillColor(rgba(0.45, 0.62, 0.80))
+    for r in [CGRect(x: 19, y: 18, width: 10, height: 8), CGRect(x: 34, y: 18, width: 11, height: 8),
+              CGRect(x: 19, y: 32, width: 10, height: 9)] { c.fill(r) }
+    c.setStrokeColor(rgba(0.45, 0.62, 0.80))
+    c.setLineWidth(3)
+    c.move(to: CGPoint(x: 28, y: 22)); c.addLine(to: CGPoint(x: 35, y: 22))
+    c.move(to: CGPoint(x: 24, y: 26)); c.addLine(to: CGPoint(x: 24, y: 33))
+    c.move(to: CGPoint(x: 28, y: 36.5)); c.addLine(to: CGPoint(x: 35, y: 36.5))
+    c.strokePath()
+    c.setStrokeColor(rgba(0.84, 0.16, 0.14))
+    c.setLineWidth(3.6)
+    c.setLineCap(.round)
+    c.move(to: CGPoint(x: 37, y: 32)); c.addLine(to: CGPoint(x: 45, y: 40))
+    c.move(to: CGPoint(x: 45, y: 32)); c.addLine(to: CGPoint(x: 37, y: 40))
+    c.strokePath()
+    // Rolled ends
+    for x in [CGFloat(6), CGFloat(49)] {
+        let roll = CGPath(roundedRect: CGRect(x: x, y: 9, width: 9, height: 45), cornerWidth: 4.5, cornerHeight: 4.5, transform: nil)
+        outlined(c, roll, [rgba(1.0, 0.93, 0.74), rgba(0.88, 0.70, 0.42), rgba(0.66, 0.46, 0.22)],
+                 from: CGPoint(x: x, y: 20), to: CGPoint(x: x + 9, y: 20), line: dark, width: 4.5)
+    }
+}
+
+inCell(col: 1, row: 6) { c, w, h in
+    let dark = rgba(0.05, 0.08, 0.18, 0.96)
+    let ring = CGPath(ellipseIn: CGRect(x: 7, y: 7, width: 50, height: 50), transform: nil)
+    outlined(c, ring, [rgba(1.0, 0.94, 0.66), rgba(0.90, 0.66, 0.22), rgba(0.62, 0.38, 0.08)],
+             from: CGPoint(x: 12, y: 8), to: CGPoint(x: 50, y: 56), line: dark)
+    let face = CGPath(ellipseIn: CGRect(x: 13, y: 13, width: 38, height: 38), transform: nil)
+    outlined(c, face, [rgba(0.99, 0.98, 0.92), rgba(0.80, 0.86, 0.94)], from: CGPoint(x: 20, y: 13),
+             to: CGPoint(x: 44, y: 51), line: rgba(0.36, 0.22, 0.06), width: 3.0)
+    c.setFillColor(rgba(0.36, 0.42, 0.56))
+    for (x, y) in [(32, 17.5), (32, 46.5), (17.5, 32), (46.5, 32)] as [(CGFloat, CGFloat)] {
+        c.fillEllipse(in: CGRect(x: x - 1.8, y: y - 1.8, width: 3.6, height: 3.6))
+    }
+    for red in [true, false] {
+        let s: CGFloat = red ? -1 : 1
+        let needle = CGMutablePath()
+        needle.move(to: CGPoint(x: 32 - s * 11, y: 32 + s * 13))
+        needle.addLine(to: CGPoint(x: 32 - 4.6, y: 32 - 3.9))
+        needle.addLine(to: CGPoint(x: 32 + 4.6, y: 32 + 3.9))
+        needle.closeSubpath()
+        c.addPath(needle)
+        c.setFillColor(red ? rgba(0.88, 0.16, 0.14) : rgba(0.18, 0.36, 0.74))
+        c.fillPath()
+    }
+    c.setFillColor(rgba(1.0, 0.86, 0.44))
+    c.fillEllipse(in: CGRect(x: 29, y: 29, width: 6, height: 6))
+}
+
+inCell(col: 2, row: 6) { c, w, h in bigKey(c) }
+
+inCell(col: 3, row: 6) { c, w, h in
+    let dark = rgba(0.18, 0.05, 0.03, 0.96)
+    let red = [rgba(0.90, 0.32, 0.24), rgba(0.58, 0.10, 0.10)]
+    let gold = [rgba(1.0, 0.93, 0.60), rgba(0.90, 0.64, 0.18)]
+    let lid = CGMutablePath()
+    lid.move(to: CGPoint(x: 8, y: 26))
+    lid.addQuadCurve(to: CGPoint(x: 56, y: 26), control: CGPoint(x: 32, y: -8))
+    lid.closeSubpath()
+    outlined(c, lid, red, from: CGPoint(x: 32, y: 8), to: CGPoint(x: 32, y: 27), line: dark)
+    let inside = CGPath(rect: CGRect(x: 9, y: 25, width: 46, height: 9), transform: nil)
+    outlined(c, inside, [rgba(1.0, 0.96, 0.66), rgba(1.0, 0.78, 0.26)], from: CGPoint(x: 32, y: 25),
+             to: CGPoint(x: 32, y: 34), line: dark, width: 4.0)
+    let body = CGPath(roundedRect: CGRect(x: 7, y: 33, width: 50, height: 24), cornerWidth: 3, cornerHeight: 3, transform: nil)
+    outlined(c, body, red, from: CGPoint(x: 32, y: 33), to: CGPoint(x: 32, y: 57), line: dark)
+    for x in [CGFloat(12), CGFloat(45)] {
+        drawLinearGradient(c, path: CGPath(rect: CGRect(x: x, y: 33, width: 7, height: 24), transform: nil),
+                           colors: gold, start: CGPoint(x: x, y: 33), end: CGPoint(x: x, y: 57))
+    }
+    drawLinearGradient(c, path: CGPath(rect: CGRect(x: 7, y: 33, width: 50, height: 4.5), transform: nil),
+                       colors: gold, start: CGPoint(x: 7, y: 33), end: CGPoint(x: 57, y: 38))
+    let lock = CGPath(roundedRect: CGRect(x: 26, y: 35, width: 12, height: 13), cornerWidth: 3, cornerHeight: 3, transform: nil)
+    outlined(c, lock, gold, from: CGPoint(x: 26, y: 35), to: CGPoint(x: 38, y: 48), line: rgba(0.36, 0.16, 0.03), width: 3.0)
+    c.setFillColor(rgba(0.30, 0.10, 0.02))
+    c.fillEllipse(in: CGRect(x: 30, y: 38.5, width: 4, height: 6))
 }
 
 guard let image = ctx.makeImage() else {

@@ -1,0 +1,58 @@
+--- a/src/zelda_rtl.c
++++ b/src/zelda_rtl.c
+@@ -18,6 +18,7 @@
+ #include "hd_hud_icons.h"
+ #include "hd_tile_layer.h"
+ #include "hd_sprite_layer.h"
++#include "hud.h"
+ extern const uint8 kMaxBombsForLevel[];
+ extern const uint8 kMaxArrowsForLevel[];
+ #endif
+@@ -197,7 +198,9 @@
+   case 7: case 9: case 11: case 15: case 16: case 17: case 19: case 21: case 22: case 24:
+     return true;
+   case 14:
+-    return submodule_index == 2 || submodule_index == 4 || submodule_index == 5 ||
++    // The item menu keeps the HUD until it starts to slide in.
++    return submodule_index == 1 && overworld_map_state < 2 ||
++           submodule_index == 2 || submodule_index == 4 || submodule_index == 5 ||
+            submodule_index == 8 || submodule_index == 9 || submodule_index == 11;
+   default:
+     return false;
+@@ -258,6 +261,25 @@
+     hs.progress_ind = sram_progress_indicator;
+     hs.pendants = link_which_pendants;
+     hs.crystals = link_has_crystals;
++    if (main_module_index == 14 && submodule_index == 1) {
++      int palace = cur_palace_index_x2 >> 1;
++      hs.hud_shift = g_widescreen_hud ? g_zenv.ppu->extraLeftRight : 0;
++      hs.german = (g_zenv.dialogue_flags & 1) != 0;
++      hs.bottle_row = bottle_menu_expand_row;
++      hs.btn_index = GetCurrentItemButtonIndex();
++      hs.btn_items[0] = hud_cur_item_x;
++      hs.btn_items[1] = hud_cur_item_l;
++      hs.btn_items[2] = hud_cur_item_r;
++      hs.ability_flags = link_ability_flags;
++      hs.heart_pieces = link_heart_pieces;
++      hs.in_palace = cur_palace_index_x2 != 0xff;
++      if (hs.in_palace) {
++        hs.dungeon_map = (link_dungeon_map << palace & 0x8000) != 0;
++        hs.compass = (link_compass << palace & 0x8000) != 0;
++        hs.big_key = (link_bigkey << palace & 0x8000) != 0;
++        hs.palace_treasure = CheckPalaceItemPosession();
++      }
++    }
+     HdHud_SyncFrame(&hs);
+   }
+   {
+--- a/snes/ppu.c
++++ b/snes/ppu.c
+@@ -546,6 +546,8 @@
+     nspans = 2;
+   }
+ #ifdef __ANDROID__
++  if (layer == 2 && HdHud_ShouldHideMenuLayer())
++    return;
+   if (layer == 2 && !HAS_ACTIVE_WINDOW(ppu, sub, layer) &&
+       bglayer->hScroll == 0 && bglayer->vScroll == 0) {
+     bool sup_l = false, sup_r = false;

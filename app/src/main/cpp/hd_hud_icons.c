@@ -8,6 +8,8 @@
 // and INIDISP fade support.
 
 #include "hd_hud_icons.h"
+#include "hd_dialogue_font.h"
+#include "hd_menu.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -77,6 +79,7 @@ typedef struct HdHudRuntimeState {
   float brightness;
   HdMapMarker markers[kHdHudMaxMapMarkers];
   int marker_count;
+  bool menu_hidden;  // the PPU left the original item menu out of this frame
 } HdHudRuntimeState;
 
 static HdHudRuntimeState g_hud = {
@@ -99,6 +102,7 @@ typedef struct HdHudGl {
   GLuint vbo;
   GLint u_tex;
   GLint u_brightness;
+  GLint u_alpha;
 } HdHudGl;
 
 static HdHudGl g_hud_gl;
@@ -279,7 +283,10 @@ void HdHud_SetSpotlight(const uint16_t *table, int center_x, int center_y) {
 
 void HdHud_SyncFrame(const HdHudFrameState *state) {
   if (!state) return;
+  const uint32_t tick = g_hud.frame.tick + 1;
   g_hud.frame = *state;
+  g_hud.frame.tick = tick;
+  g_hud.menu_hidden = false;
   g_spot.active = g_spot.fresh;
   g_spot.fresh = false;
   if (g_hud.frame.snes_w <= 0) g_hud.frame.snes_w = 256;
@@ -329,16 +336,22 @@ static bool IsGameplayHudDrawable(void) {
   return true;
 }
 
-#ifndef HD_HUD_NO_GL
-static bool IsPauseInventoryDrawable(void) {
-  if (!IsHdHudReadyAndVisible())
-    return false;
-  if (g_hud.frame.main_mod != 14 || g_hud.frame.sub_mod != 1)
-    return false;
-  // Active while menu is visible or sliding (states 2..12).
-  return g_hud.frame.ow_map_state >= 2 && g_hud.frame.ow_map_state <= 12;
+// The game opens and closes its item menu in these steps.
+static bool IsItemMenu(void) {
+  return g_hud.frame.main_mod == 14 && g_hud.frame.sub_mod == 1 &&
+         g_hud.frame.ow_map_state >= 2 && g_hud.frame.ow_map_state <= 12;
 }
+
+bool HdHud_ShouldHideMenuLayer(void) {
+  if (!IsItemMenu() || !IsHdHudReadyAndVisible())
+    return false;
+#ifndef HD_HUD_NO_GL
+  if (!HdMenu_GlReady() || !HdDialogue_FontTexture())
+    return false;
 #endif
+  g_hud.menu_hidden = true;
+  return true;
+}
 
 bool HdHud_ShouldSuppressGameplayLine(int line, bool *out_suppress_left,
                                       bool *out_suppress_right) {
@@ -443,9 +456,11 @@ static const char kHudFsEs[] =
     "in vec4 vColor;\n"
     "uniform sampler2D uTex;\n"
     "uniform float uBrightness;\n"
+    "uniform float uAlpha;\n"
     "out vec4 FragColor;\n"
     "void main() {\n"
     "  vec4 t = texture(uTex, vUv) * vColor;\n"
+    "  t.a *= uAlpha;\n"
     "  if (t.a < 0.004) discard;\n"
     "  FragColor = vec4(t.rgb * uBrightness, t.a);\n"
     "}\n";
@@ -484,6 +499,7 @@ void HdHud_GlInit(bool opengl_es) {
   }
   g_hud_gl.u_tex = glGetUniformLocation(g_hud_gl.prog, "uTex");
   g_hud_gl.u_brightness = glGetUniformLocation(g_hud_gl.prog, "uBrightness");
+  g_hud_gl.u_alpha = glGetUniformLocation(g_hud_gl.prog, "uAlpha");
 
   glGenVertexArrays(1, &g_hud_gl.vao);
   glGenBuffers(1, &g_hud_gl.vbo);
@@ -498,11 +514,14 @@ void HdHud_GlInit(bool opengl_es) {
   glEnableVertexAttribArray(2);
   glBindVertexArray(0);
 
+  // Without it the game draws its own item menu.
+  HdMenu_GlInit();
   g_hud_gl.ready = true;
   HD_HUD_LOGI("HD HUD icons renderer ready (status 512x512 + items 384x384)");
 }
 
 void HdHud_GlDestroy(void) {
+  HdMenu_GlDestroy();
   if (g_hud_gl.status_tex) glDeleteTextures(1, &g_hud_gl.status_tex);
   if (g_hud_gl.items_tex) glDeleteTextures(1, &g_hud_gl.items_tex);
   if (g_hud_gl.white_tex) glDeleteTextures(1, &g_hud_gl.white_tex);
@@ -691,128 +710,6 @@ static void BuildGameplayHudQuads(void) {
   }
 }
 
-static bool TileToInventoryScreenY(int ty, uint16_t bg3_vofs, float *out_y) {
-  int sy = ((ty * 8) - (int)(bg3_vofs & 0xff)) & 0xff;
-  if (sy >= 224)
-    return false;
-  *out_y = (float)sy;
-  return true;
-}
-
-static void PushInventorySlotIcon(int tx, int ty, uint16_t bg3_vofs, HdHudIconRef ref) {
-  static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  static const float kSlotBg[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-  if (ref.atlas == kHdAtlas_None || ref.cell < 0)
-    return;
-  float sy = 0.0f;
-  if (!TileToInventoryScreenY(ty, bg3_vofs, &sy))
-    return;
-  float x0 = (float)(tx * 8);
-  float y0 = sy;
-  // Cleanly cover the underlying low-res 16x16 SNES icon pixels inside the box.
-  PushSolidRect(x0, y0, x0 + 16.0f, y0 + 16.0f, kSlotBg);
-  PushIconRef(x0 - 0.5f, y0 - 0.5f, x0 + 16.5f, y0 + 16.5f, ref, 0, false, kWhite);
-}
-
-static void BuildPauseInventoryQuads(void) {
-  const HdHudFrameState *f = &g_hud.frame;
-  const uint16_t vofs = f->bg3_vofs;
-
-  // 1. 20 Y-Button Inventory Grid Slots (4 rows x 5 cols: tx=4,7,10,13,16; ty=7,10,13,16)
-  for (int i = 0; i < 20; i++) {
-    int col = i % 5;
-    int row = i / 5;
-    int tx = 4 + col * 3;
-    int ty = 7 + row * 3;
-    int item_id = (f->inv_order[i] != 0) ? (int)f->inv_order[i] : (i + 1);
-    if (item_id < 1 || item_id > 20) continue;
-    uint8_t item_val = f->items[item_id - 1];
-    uint8_t bottle_val = (f->bottle_idx >= 1 && f->bottle_idx <= 4)
-                             ? f->bottles[f->bottle_idx - 1]
-                             : 0;
-    HdHudIconRef ref = HdHud_MapInventoryItem(item_id, item_val, bottle_val);
-    PushInventorySlotIcon(tx, ty, vofs, ref);
-  }
-
-  // 2. Selected Y-Button Preview Box (tx=25, ty=6)
-  if (f->cur_item >= 1 && f->cur_item <= 20) {
-    uint8_t item_val = f->items[f->cur_item - 1];
-    uint8_t bottle_val = (f->bottle_idx >= 1 && f->bottle_idx <= 4)
-                             ? f->bottles[f->bottle_idx - 1]
-                             : 0;
-    HdHudIconRef ref = HdHud_MapInventoryItem(f->cur_item, item_val, bottle_val);
-    PushInventorySlotIcon(25, 6, vofs, ref);
-  }
-
-  // 3. Ability / Passive Items (Boots, Gloves, Flippers, Moon Pearl at ty=27)
-  if (f->boots) {
-    HdHudIconRef r = {kHdAtlas_Items, 28};
-    PushInventorySlotIcon(4, 27, vofs, r);
-  }
-  if (f->gloves >= 1) {
-    HdHudIconRef r = {kHdAtlas_Items, (f->gloves >= 2) ? 27 : 26};
-    PushInventorySlotIcon(8, 27, vofs, r);
-  }
-  if (f->flippers) {
-    HdHudIconRef r = {kHdAtlas_Items, 29};
-    PushInventorySlotIcon(12, 27, vofs, r);
-  }
-  if (f->moon_pearl) {
-    HdHudIconRef r = {kHdAtlas_Items, 30};
-    PushInventorySlotIcon(16, 27, vofs, r);
-  }
-
-  // 4. Right side: either Bottle Submenu (ow_map_state == 10) or Progress + Equipment
-  if (f->ow_map_state == 10) {
-    for (int i = 0; i < 4; i++) {
-      HdHudIconRef r = MapBottleVal(f->bottles[i]);
-      PushInventorySlotIcon(25, 13 + i * 4, vofs, r);
-    }
-  } else if (f->ow_map_state <= 6 || f->ow_map_state == 12) {
-    // Progress icons: Pendants (progress_ind < 3) or Crystals (>= 3)
-    if (f->progress_ind < 3) {
-      if (f->pendants & 1) {
-        HdHudIconRef r = {kHdAtlas_Items, 31};  // Red Pendant
-        PushInventorySlotIcon(25, 14, vofs, r);
-      }
-      if (f->pendants & 2) {
-        HdHudIconRef r = {kHdAtlas_Items, 32};  // Blue Pendant
-        PushInventorySlotIcon(23, 17, vofs, r);
-      }
-      if (f->pendants & 4) {
-        HdHudIconRef r = {kHdAtlas_Items, 33};  // Green Pendant
-        PushInventorySlotIcon(27, 17, vofs, r);
-      }
-    } else {
-      static const int kCrysPos[7][2] = {
-        {24, 14}, {26, 14}, {23, 16}, {25, 16}, {27, 16}, {24, 18}, {26, 18},
-      };
-      static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-      static const float kSlotBg[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-      for (int i = 0; i < 7; i++) {
-        if (f->crystals & (1 << i)) {
-          float sy = 0.0f;
-          if (TileToInventoryScreenY(kCrysPos[i][1], vofs, &sy)) {
-            float cx0 = (float)(kCrysPos[i][0] * 8);
-            PushSolidRect(cx0, sy, cx0 + 16.0f, sy + 8.0f, kSlotBg);
-            PushStatusCell(cx0 + 2.0f, sy - 2.0f, cx0 + 14.0f, sy + 10.0f,
-                           kCell_Crystal, 0, false, kWhite);
-          }
-        }
-      }
-    }
-
-    // Equipment Box: Sword (22,23), Shield (25,23), Armor/Tunic (28,23)
-    if (f->sword != 0xff && f->sword != 0) {
-      PushInventorySlotIcon(22, 23, vofs, HdHud_MapSword(f->sword));
-    }
-    if (f->shield != 0) {
-      PushInventorySlotIcon(25, 23, vofs, HdHud_MapShield(f->shield));
-    }
-    PushInventorySlotIcon(28, 23, vofs, HdHud_MapArmor(f->armor));
-  }
-}
-
 static void BuildMapMarkerQuads(void) {
   static const float kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   for (int i = 0; i < g_hud.marker_count; i++) {
@@ -884,12 +781,19 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
 
   if (IsGameplayHudDrawable()) {
     BuildGameplayHudQuads();
-  } else if (IsPauseInventoryDrawable()) {
-    BuildPauseInventoryQuads();
   }
 
   if (g_hud.marker_count > 0) {
     BuildMapMarkerQuads();
+  }
+
+  // The status display makes room for the item menu.
+  const bool menu = g_hud.menu_hidden;
+  const float hud_alpha = menu ? 1.0f - 2.5f * HdMenu_OpenAmount(&g_hud.frame) : 1.0f;
+  if (menu) {
+    if (hud_alpha > 0.0f) BuildGameplayHudQuads();
+    HdMenu_GlRender(&g_hud.frame, g_hud.brightness, g_hud_gl.status_tex, g_hud_gl.items_tex,
+                    HdDialogue_FontTexture(), vp_x, vp_y, vp_w, vp_h);
   }
 
   if (g_batch_bg.count == 0 && g_batch_status.count == 0 && g_batch_items.count == 0 &&
@@ -905,6 +809,7 @@ void HdHud_GlRender(int drawable_w, int drawable_h,
 
   glUseProgram(g_hud_gl.prog);
   glUniform1f(g_hud_gl.u_brightness, g_hud.brightness);
+  glUniform1f(g_hud_gl.u_alpha, hud_alpha);
   glBindVertexArray(g_hud_gl.vao);
   glBindBuffer(GL_ARRAY_BUFFER, g_hud_gl.vbo);
 

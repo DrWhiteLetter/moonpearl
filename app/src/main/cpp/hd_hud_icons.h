@@ -92,6 +92,20 @@ typedef struct HdHudFrameState {
   uint8_t progress_ind;
   uint8_t pendants;
   uint8_t crystals;
+
+  // Only the item menu needs these.
+  uint32_t tick;            // counts the frames; HdHud_SyncFrame fills it
+  uint8_t german;           // language of the menu
+  uint8_t bottle_row;       // the list of bottles is uncovered up to this row
+  uint8_t btn_index;        // button whose item is chosen: 0 = Y, 1 = X, 2 = L, 3 = R
+  uint8_t btn_items[3];     // items of X, L and R
+  uint8_t ability_flags;
+  uint8_t heart_pieces;
+  uint8_t in_palace;
+  uint8_t dungeon_map;
+  uint8_t compass;
+  uint8_t big_key;
+  uint8_t palace_treasure;  // the treasure of the big chest is found
 } HdHudFrameState;
 
 // Pure mapping & projection helpers (unit-testable on host and Android).
@@ -120,6 +134,10 @@ void HdHud_AddMapMarker(HdHudMapMarkerKind kind, float x, float y, float size);
 // low-res SNES HUD spans so zero stray pixels peek behind our HD icons.
 bool HdHud_ShouldSuppressGameplayLine(int line, bool *out_suppress_left,
                                       bool *out_suppress_right);
+
+// Returns true when the HD item menu takes the place of the original one, which
+// is all that BG3 shows meanwhile.
+bool HdHud_ShouldHideMenuLayer(void);
 
 // OpenGL ES renderer hooks called from opengl.c.
 void HdHud_GlInit(bool opengl_es);
