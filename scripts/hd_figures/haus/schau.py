@@ -24,6 +24,15 @@ def _boden(r,L,D,tx,ty):
     rand=art(D,key(r,L[ty*64+tx]))==4
     "wie HdRoom_FindGround in hd_tile_layer.c"
     w=lambda x,y: L[y*64+x] if 0<=x<64 and 0<=y<64 else None
+    if 253 in D.get(key(r,L[ty*64+tx]),b"")[3::4]:  # steht vor Mauer oder Leiste, siehe FindWall
+        m=lambda u,t: u is not None and key(r,u) in D and D[key(r,u)][t*4+3]==254
+        for dx,dy,t in((1,0,513),(-1,0,513),(0,1,514),(0,-1,514)):
+            for n in range(1,9):
+                u=w(tx+dx*n,ty+dy*n)
+                if u is None: break
+                if glas(D,key(r,u)): continue
+                if m(u,t): v=w(tx+dx*(n+1),ty+dy*(n+1)); return v if n&1 and m(v,t) else u
+                break
     for ri,(dx,dy) in ((2,(1,0)),(3,(0,1))):
         for n in range(1,32):
             for s in (1,-1):
@@ -37,6 +46,7 @@ def _boden(r,L,D,tx,ty):
     for dy in (0,2,-2):
         u=w(tx,ty+dy)
         if dy and not(u is not None and glas(D,key(r,u))): continue
+        if dy and not rand and art(D,key(r,u))==4: continue
         u=gerade(r,D,w,tx,ty+dy,rand)
         if u is not None: return u
     for n in range(2,17,2):

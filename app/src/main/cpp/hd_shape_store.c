@@ -260,12 +260,17 @@ int HdShape_Ground(const uint8_t *rgba) {
   int kind = 0;
   while (kind < kHdShapeGround_Last && rgba[kind * 4 + 3] == 254) kind++;
   // Leading texels never reach this one.
-  if (rgba[kHdShapeSize * kHdShapeSize / 2 * 4 + 3] == 254) kind |= kHdShapeGround_Foot;
+  const uint8_t *marks = rgba + kHdShapeSize * kHdShapeSize / 2 * 4 + 3;
+  if (marks[0] == 254) kind |= kHdShapeGround_Foot;
+  if (marks[4] == 254) kind |= kHdShapeGround_Row;
+  if (marks[8] == 254) kind |= kHdShapeGround_Column;
+  bool see_through = false;
   for (int i = 0; i < kHdShapeSize * kHdShapeSize; i++) {
     const uint8_t c = rgba[i * 4 + 3];
-    if (c > 128 && c < 254) return kind | kHdShapeGround_SeeThrough;
+    if (c == 253) kind |= kHdShapeGround_Stands;
+    see_through |= c > 128 && c < 254;
   }
-  return kind;
+  return kind | (see_through ? kHdShapeGround_SeeThrough : 0);
 }
 
 static int TakeCell(HdShapeStore *s) {

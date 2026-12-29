@@ -17,6 +17,9 @@ static Tr kopfW(V p){Tr t{1e9f,0};V s=p;s.x=fabsf(p.x);
   V h=s-V{5.0f,1.7f,-.2f};u(t,ell(h,{1.15f,1.35f,1.35f}),W_GOLD);u(t,smin(kegel(h,{.3f,.2f,0},{1.55f,1.5f,.1f},.95f,.75f),kegel(h,{1.55f,1.5f,.1f},{1.35f,4.6f,.3f},.75f,.10f),.5f),W_HORN);
   for(float y:{3.4f})for(float z:{3.2f,-3.6f})u(t,len(s-V{2.6f,y,z})-.34f,W_GOLD);
   return t;}
+// Handgelenk so, dass die Faust im Bild am Griff der Waffe liegt: X,Y in Bildpunkten des Blocks (Mitte mx), Z zum Betrachter, g = Seite.
+// Wo die Waffe liegt, bestimmt das Spiel (kSoldier_Draw2/3 in sprite_main.c); die Faust um den Schwertgriff malt waffena.cpp.
+static V griff(int g,float yaw,float mx,float X,float Y,float Z){V T=ry(V{X-mx,(14.4f-Y+sinf(KAM)*Z)/cosf(KAM),Z},-yaw);return T-norm(T-V{g*4.4f,9.5f,0})*.95f;}
 struct Pose{float yaw;V hl,hr;V fl,fr;float dreh;};
 static Tr leib(V p,const Pose&P){Tr t{1e9f,0};V o=p;V s=o;s.x=fabsf(o.x);float y=o.y;
   // Waffenrock
@@ -31,11 +34,11 @@ static Tr leib(V p,const Pose&P){Tr t{1e9f,0};V o=p;V s=o;s.x=fabsf(o.x);float y
   if(o.z>0)u(t,std::max(std::max((rs-R-.25f)*.75f,fabsf(o.x)-1.15f),std::max(y-4.6f,1.55f+fabsf(o.x)*.45f-y)),W_PLATTE);
   u(t,kegel(o,{0,10.2f,0},{0,12,.2f},2.2f,2.0f),W_NACHT);
   // Arme: Schulterplatten zweilagig, Oberarm, Armschiene, Handschuh
-  for(int g=-1;g<=1;g+=2){V a{g*4.4f,9.5f,0},ha=g<0?P.hl:P.hr;V el=knick(a,ha,3.5f,3.5f,{g*1.f,-.25f,-.35f});
+  for(int g=-1;g<=1;g+=2){V a{g*4.4f,9.5f,0},ha=g<0?P.hl:P.hr;float al2=std::max(3.5f,len(ha-a)*.505f);V el=knick(a,ha,al2,al2,{g*1.f,-.25f,-.35f});
     float s1=ell(o-V{g*4.75f,9.7f,0},{2.35f,1.95f,2.3f});s1=std::max(s1,8.9f-y);u(t,s1,W_PLATTE);u(t,std::max(s1-.2f,y-9.3f),W_RAND);float s2=ell(o-V{g*5.05f,8.9f,0},{2.05f,1.6f,2.0f});s2=std::max(s2,8.0f-y);u(t,s2,W_PANZER);
     u(t,kegel(o,a,el,1.25f,1.2f),W_ARM);V d=norm(ha-el);float L=len(ha-el);u(t,kegel(o,el+d*(L*.05f),ha,1.25f,1.05f),W_ARM);
     float sn=kegel(o,el+d*(L*.35f),ha,1.52f,1.25f);u(t,sn,W_LEDER);float al=dot(o-el,d);for(float q:{.38f,.88f})u(t,std::max(sn-.17f,fabsf(al-L*q)-.22f),W_GOLD);
-    V hc=ha+d*.95f;V q=norm(cross(d,V{0,0,1}));u(t,smin(ell(o-hc,{1.3f,1.3f,1.3f}),kegel(o,hc,hc+q*(-g*1.05f)+d*.3f+V{0,0,.3f},.55f,.45f),.3f),W_HAND);}
+    V hc=ha+d*.95f;V q=norm(cross(d,V{0,0,1}));u(t,smin(ell(o-hc,{1.5f,1.45f,1.5f}),kegel(o,hc,hc+q*(-g*1.05f)+d*.3f+V{0,0,.3f},.55f,.45f),.3f),W_HAND);}
   // Beine und Stiefel
   for(int g=-1;g<=1;g+=2){V f=g<0?P.fl:P.fr;V hu{g*1.7f,3.2f,0};u(t,kegel(o,hu,f+V{0,1.6f,-.3f},1.35f,1.2f),W_KETTE);V b=ry(o-f,-g*.2f);float bo=smin(kegel(b,{0,2.2f,-.4f},{0,1,-.3f},1.55f,1.45f),ell(b-V{0,.95f,.9f},{1.55f,1.2f,2.35f}),.6f);bo=std::max(bo,-b.y);u(t,bo,W_SCHUH);u(t,std::max(bo-.18f,fabsf(b.y-2.55f)-.35f),W_GOLD);}
   return t;}
@@ -53,9 +56,9 @@ int main(int c,char**v){Figur F;F.pal=PAL;F.st=ST;
   auto B=[&](std::string n,Pose P,float ox){F.teile.push_back({n,[=](V p){return leib(ry(p,-P.yaw),P);},[=](V p){return ry(p,-P.yaw);},ox,-6.4f,0});};
   auto W=[&](std::string n,Pose P){B(n+"a",P,4);B(n+"b",P,-4);};
   const float H=3.1416f,Q=-1.1f;K("K0",0,0);K("K1",Q,.2f);K("K2",H,0);
-  V hl{-5.4f,3.9f,3.0f},hr{5.4f,3.9f,3.0f},f0{-1.9f,0,.2f},f1{1.9f,0,.2f};
-  W("V0",{0,hl,hr,{-1.9f,.1f,1.5f},{1.9f,.5f,-1.0f}});W("V1",{0,hl,hr,f0,f1});W("V2",{0,hl+V{.3f,-.5f,.3f},hr,{-1.9f,.6f,-1.2f},f1});
-  V ul{5.9f,10.6f,3.0f},ur{-5.9f,10.6f,3.0f};V bl{-5.9f,9.4f,3.2f},br{5.9f,9.4f,3.2f};
-  W("H0",{H,bl,br,f0,f1});W("H1",{H,bl,br,{-1.9f,.5f,-1.2f},{1.9f,.1f,1.3f}});W("H2",{H,bl,br+V{.2f,2.6f,.4f},f0,f1});
-  V sl{-4.4f,4.9f,2.8f},sr{3.2f,4.4f,4.2f};
-  B("S0",{Q,sl,sr,{-1.5f,.1f,.3f},{1.5f,.1f,.3f}},0);B("S1",{Q,sl,sr,{-1.5f,.6f,-2.2f},{1.5f,.1f,2.0f}},0);B("S2",{Q,sl+V{0,.3f,.5f},sr+V{0,.3f,.5f},{-1.5f,.1f,2.0f},{1.5f,.6f,-2.2f}},0);alle(F,v[1]);}
+  V f0{-1.9f,0,.2f},f1{1.9f,0,.2f};
+  W("V0",{0,griff(-1,0,12,4.4f,11.1f,2),griff(1,0,12,19.6f,11.1f,2),{-1.9f,.1f,1.5f},{1.9f,.5f,-1.0f}});W("V1",{0,griff(-1,0,12,4.1f,10.3f,2),griff(1,0,12,19.7f,10.3f,2),f0,f1});W("V2",{0,griff(-1,0,12,3.6f,14.0f,2),griff(1,0,12,19.4f,10.6f,2),{-1.9f,.6f,-1.2f},f1});
+  auto G=[&](int g,float X,float Y){return griff(g,H,12,X,Y,-2.5f);};
+  W("H0",{H,G(-1,19.4f,5.2f),G(1,4.6f,5.2f),f0,f1});W("H1",{H,G(-1,19.5f,4.2f),G(1,4.5f,4.2f),{-1.9f,.5f,-1.2f},{1.9f,.1f,1.3f}});W("H2",{H,G(-1,19.5f,4.2f),G(1,4.5f,-1.2f),f0,f1});
+  auto L=[&](float X,float Y){return griff(-1,Q,8,X,Y,-1.5f);};auto R=[&](float X,float Y){return griff(1,Q,8,X,Y,3.0f);};
+  B("S0",{Q,L(1.7f,7.4f),R(4.7f,11.5f),{-1.5f,.1f,.3f},{1.5f,.1f,.3f}},0);B("S1",{Q,L(1.7f,6.6f),R(4.7f,10.5f),{-1.5f,.6f,-2.2f},{1.5f,.1f,2.0f}},0);B("S2",{Q,L(1.8f,7.6f),R(1.8f,9.9f),{-1.5f,.1f,2.0f},{1.5f,.6f,-2.2f}},0);alle(F,v[1]);}

@@ -29,20 +29,22 @@ static Tr leibP(V o,const Haltung&P){Tr t{1e9f,0};float y=o.y;V s=o;s.x=fabsf(o.
   {float bd=fabsf(s.x-(y-5.4f)*.62f)-.55f;u(t,std::max(std::max(to-.28f,bd),std::max(5.4f-y,y-11.f)),W_PANZER);u(t,std::max(std::max(to-.36f,fabsf(bd+.55f)-.13f),std::max(5.4f-y,y-11.f)),W_RAND);}
   // Ringelschwanz
   for(int i=0;i<7;i++){float a=i*.95f,b=a+.95f;V A{.75f*sinf(a),4.0f+.75f*cosf(a)+.07f*i,-4.7f-.12f*i},B{.75f*sinf(b),4.0f+.75f*cosf(b)+.07f*(i+1),-4.7f-.12f*(i+1)};u(t,kegel(o,A,B,.38f-.03f*i,.35f-.03f*i),X_NASE);}
-  for(int g=-1;g<=1;g+=2){const Arm&A=g<0?P.l:P.r;V a{g*4.7f,9.2f,0},ha=A.h;V pol=len(A.pol)>0?A.pol:V{g*1.f,-.15f,-.3f};V el=knick(a,ha,3.4f,3.4f,pol);
+  for(int g=-1;g<=1;g+=2){const Arm&A=g<0?P.l:P.r;V a{g*4.7f,9.2f,0},ha=A.h;V pol=len(A.pol)>0?A.pol:V{g*1.f,-.15f,-.3f};float al2=std::max(3.4f,len(ha-a)*.505f);V el=knick(a,ha,al2,al2,pol);
     float m=smin(ell(o-a,{2.3f,2.25f,2.2f}),kegel(o,a,el,1.85f,1.45f),.8f);V d=norm(ha-el);float L=len(ha-el);m=smin(m,kegel(o,el,el+d*(L*.4f),1.5f,1.75f),.5f);m=smin(m,kegel(o,el+d*(L*.4f),ha,1.75f,1.25f),.4f);u(t,m+fell(o,.05f),X_FELL);
     float al=dot(o-el,d);u(t,std::max(kegel(o,el,ha,1.98f,1.52f),std::max(L*.52f-al,al-L*.98f)),W_RAND);u(t,std::max(kegel(o,el,ha,2.12f,1.66f),fabsf(al-L*.75f)-.2f),W_PANZER);
     V hc=ha+d*.95f;V q=norm(cross(d,V{0,0,1}));float f=ell(o-hc,{1.5f,1.5f,1.5f});for(int i=-1;i<=1;i++)f=smin(f,ell(o-hc-d*.75f-q*(i*.85f)-V{0,0,.55f},{.62f,.62f,.62f}),.2f);u(t,f,X_BAUCH);}
   for(int g=-1;g<=1;g+=2){V f=g<0?P.fl:P.fr;V hu{g*1.9f,3.6f,0};u(t,smin(kegel(o,hu,f+V{0,1.8f,-.4f},1.9f,1.35f),ell(o-f-V{0,1.5f,.1f},{1.6f,1.2f,1.8f}),.5f)+fell(o,.05f),X_FELL);V b=ry(o-f,-g*.2f);
     float hf=ell(V{b.x,b.y-.75f,b.z-.85f},{1.7f,1.05f,2.1f});hf=std::max(std::max(hf,-b.y),-(std::max(fabsf(b.x)-.16f,1.5f-b.z)));u(t,hf,X_HUF);}
   return t;}
-// Waffen in der Bildebene; Griff unten
+// Handgelenk so, dass die Faust im Bild am Waffenende liegt (wie griff() in wache.cpp)
+static V griffP(int g,float yaw,float mx,float X,float Y,float Z){V T=ry(V{X-mx,(14.4f-Y+sinf(KAM)*Z)/cosf(KAM),Z},-yaw);return T-norm(T-V{g*4.7f,9.2f,0})*.95f;}
+// Waffen in der Bildebene; Griff unten, reicht bis zum Kachelrand
 static Tr zack(V p){Tr t{1e9f,0};V s=p;s.x=fabsf(p.x);
   float z=smin(kegel(p,{0,-1.2f,0},{0,5.6f,0},.62f,.50f),kegel(p,{0,5.6f,0},{0,7.2f,0},.62f,.05f),.15f);float a=smin(kegel(s,{0,-.6f,0},{2.35f,1.2f,0},.6f,.6f),kegel(s,{2.35f,1.2f,0},{2.45f,5.0f,0},.55f,.46f),.4f);a=smin(a,kegel(s,{2.45f,4.7f,0},{2.35f,6.7f,0},.62f,.05f),.15f);u(t,std::min(z,a),X_STAHL);
-  u(t,ell(p-V{0,-1.0f,0},{1.05f,.85f,1.0f}),W_PLATTE);u(t,kegel(p,{0,-1,0},{0,-6.2f,0},.6f,.6f),X_STIEL);for(float y:{-2.4f,-3.4f})u(t,ring(V{p.x,p.z,p.y-y},.52f,.28f),W_PLATTE);
-  u(t,kiste(p-V{0,-5.9f,0},{1.25f,1.15f,1.1f},.35f),W_GOLD);u(t,len(p-V{0,-5.9f,1.1f})-.5f,X_STIEL);return t;}
+  u(t,ell(p-V{0,-1.0f,0},{1.05f,.85f,1.0f}),W_PLATTE);u(t,kegel(p,{0,-1,0},{0,-6.8f,0},.6f,.6f),X_STIEL);for(float y:{-2.4f,-3.4f})u(t,ring(V{p.x,p.z,p.y-y},.52f,.28f),W_PLATTE);
+  u(t,kiste(p-V{0,-6.5f,0},{1.25f,1.15f,1.1f},.35f),W_GOLD);u(t,len(p-V{0,-6.5f,1.1f})-.5f,X_STIEL);return t;}
 static Tr keule(V p){Tr t{1e9f,0};V s=p;s.x=fabsf(p.x);
-  float k=smin(kegel(p,{0,-7.0f,0},{0,1.5f,0},.85f,.75f),kegel(p,{0,1.5f,0},{0,5.0f,0},.75f,1.1f),.6f);k=smin(k,ell(s-V{1.25f,5.55f,0},{1.4f,1.45f,1.3f}),.5f);k=smin(k,ell(s-V{1.15f,1.4f,0},{.95f,.8f,.9f}),.4f);u(t,k,X_ZAHN);
+  float k=smin(kegel(p,{0,-8.5f,0},{0,1.5f,0},.85f,.75f),kegel(p,{0,1.5f,0},{0,5.0f,0},.75f,1.1f),.6f);k=smin(k,ell(s-V{1.25f,5.55f,0},{1.4f,1.45f,1.3f}),.5f);k=smin(k,ell(s-V{1.15f,1.4f,0},{.95f,.8f,.9f}),.4f);u(t,k,X_ZAHN);
   for(int g=-1;g<=1;g+=2)for(float y:{1.4f,3.6f}){float l=y>2?1.0f:1.7f;u(t,kegel(p,{g*l,y,.1f},{g*(l+1.4f),y+.9f,.2f},.5f,.05f),X_STAHL);}
   for(float y:{-1.2f,-2.3f,-5.9f})u(t,ring(V{p.x+.12f*(y+2),p.z,p.y-y+.25f*p.x},.85f,.32f),W_LEDER);u(t,kegel(p,{0,-3.0f,0},{0,-5.4f,0},.93f,.93f),W_LEDER);return t;}
 int main(int c,char**v){Figur F;F.pal=PAL;auto S=stoffe();S[W_HORN]={1,4,.35f,.0f,.72f,1.06f,.7f};S[X_STIEL]={2,1,.0f,.12f,.6f,1.05f,.8f};F.st=S.data();
@@ -57,12 +59,12 @@ int main(int c,char**v){Figur F;F.pal=PAL;auto S=stoffe();S[W_HORN]={1,4,.35f,.0
     if(q.m==W_ROCK){float m=ss(.18f,.08f,fabsf(fabsf(sinf(atan2f(p.x,p.z)*6))-.5f-(p.y-3.2f)*.8f))*ss(.7f,.5f,fabsf(p.y-3.2f));ueber(q,6,1,.3f,mixf(.7f,1.05f,k),.55f*m);}};
   kopfDazu(F,"K0",kopfP,0,0,.90f);kopfDazu(F,"K1",kopfP,QS,.6f,.90f);kopfDazu(F,"K2",kopfP,HI,0,.90f);
   auto B=[&](std::string n,Haltung P,float ox,int bw){F.teile.push_back({n,[=](V p){return leibP(ry(p,-P.yaw),P);},[=](V p){return ry(p,-P.yaw);},ox,-6.4f,0,bw,16});};
-  V hl{-6.1f,4.2f,2.8f},hr{6.1f,4.2f,2.8f},f0{-2.1f,0,.2f},f1{2.1f,0,.2f};Arm L{hl},R{hr};
-  B("V0",{0,L,R,{-2.1f,.1f,1.5f},{2.1f,.5f,-1.0f}},0,24);B("V1",{0,L,R,f0,f1},0,24);B("V2",{0,{hl+V{.3f,-.5f,.3f}},R,{-2.1f,.6f,-1.2f},f1},0,24);
-  Arm bl{{-6.7f,9.6f,3.6f}},br{{6.7f,9.6f,3.6f}};
-  B("H0",{HI,bl,br,f0,f1},0,24);B("H1",{HI,bl,br,{-2.1f,.5f,-1.2f},{2.1f,.1f,1.3f}},0,24);B("H2",{HI,bl,{{6.6f,11.6f,3.0f}},f0,f1},0,24);
-  Arm sl{{-3.6f,5.6f,4.4f}},sr{{2.2f,4.6f,4.6f}};
-  B("S0",{QS,sl,sr,{-1.7f,.1f,.3f},{1.7f,.1f,.3f}},0,16);B("S1",{QS,sl,sr,{-1.7f,.6f,-2.2f},{1.7f,.1f,2.0f}},0,16);B("S2",{QS,{{-3.6f,5.9f,4.9f}},{{2.2f,4.9f,5.1f}},{-1.7f,.1f,2.0f},{1.7f,.6f,-2.2f}},0,16);
+  V hr{6.1f,4.2f,2.8f},f0{-2.1f,0,.2f},f1{2.1f,0,.2f};Arm R{hr};auto L=[](float X,float Y){return Arm{griffP(-1,0,12,X,Y,2.4f)};};
+  B("V0",{0,L(4.8f,11.2f),R,{-2.1f,.1f,1.5f},{2.1f,.5f,-1.0f}},0,24);B("V1",{0,L(4.2f,10.3f),R,f0,f1},0,24);B("V2",{0,L(4.0f,14.2f),R,{-2.1f,.6f,-1.2f},f1},0,24);
+  Arm br{{6.7f,9.6f,3.6f}};auto G=[](int g,float X,float Y){return Arm{griffP(g,HI,12,X,Y,-2.5f)};};
+  B("H0",{HI,G(-1,19.4f,6.0f),br,f0,f1},0,24);B("H1",{HI,G(-1,19.4f,5.0f),br,{-2.1f,.5f,-1.2f},{2.1f,.1f,1.3f}},0,24);B("H2",{HI,G(-1,19.4f,5.0f),G(1,4.5f,-.2f),f0,f1},0,24);
+  Arm sl{{-3.6f,5.6f,4.4f}},sr[]={{griffP(1,QS,8,3.7f,12.3f,3.8f)},{griffP(1,QS,8,3.7f,11.3f,3.8f)},{griffP(1,QS,8,1.9f,10.0f,3.8f)}};
+  B("S0",{QS,sl,sr[0],{-1.7f,.1f,.3f},{1.7f,.1f,.3f}},0,16);B("S1",{QS,sl,sr[1],{-1.7f,.6f,-2.2f},{1.7f,.1f,2.0f}},0,16);B("S2",{QS,{{-3.6f,5.9f,4.9f}},sr[2],{-1.7f,.1f,2.0f},{1.7f,.6f,-2.2f}},0,16);
   auto quer=[](Tr(*f)(V)){return [f](V p){return f(V{p.y,-p.x,p.z});};}; // Spitze nach links
   flach(F,"zv",zack,8,16);flach(F,"zh",quer(zack),16,8);flach(F,"kv",keule,8,16);flach(F,"kh",quer(keule),16,8);
   alle(F,v[1]);}

@@ -313,7 +313,17 @@ static void TestCalculated(void) {
   g_state = good;
 }
 
+static void TestGrassPalette(void) {
+  uint8_t row[64], out[64];
+  for (int i = 0; i < 64; i++) row[i] = (uint8_t)i;
+  HdSprite_GrassPalette(row, (const uint8_t[3]){100, 160, 200}, out);
+  assert(out[12] == 80 && out[13] == 128 && out[14] == 160 && out[15] == row[15]);  // dark blade
+  assert(out[16] == 122 && out[4 + 2] == 255);                                     // light blade, white
+  assert(memcmp(out + 8, row + 8, 4) == 0 && memcmp(out + 24, row + 24, 40) == 0);
+}
+
 int main(void) {
+  TestGrassPalette();
   char path[64];
   snprintf(path, sizeof(path), "/tmp/hd_sprites_%ld.bin", (long)getpid());
   Setup(path);

@@ -1,8 +1,10 @@
 // Bogen 073 Waffen und Schilde der Wachen; Bogen 000 Gegenstaende in Links Hand, Pfeile, Herzen
 #include "waffen_g.h"
 static V quer(V p,float cy=4.5f,float cx=3.5f){return{cx+(p.y-cy),p.x,p.z};} // stehende Form liegend, Spitze links
-static void schwert(Z&z){z.m(klinge(z.p-V{3.5f,.6f,0},1.75f,9.9f,2.7f),H61);z.k(1.35f,11.15f,5.65f,11.15f,.72f,.72f,D2);z.e(3.5f,11.1f,1.05f,.95f,1.3f,D4);z.k(3.5f,11.8f,3.5f,13.6f,.72f,.68f,D3);z.e(3.5f,14.3f,.95f,.85f,.95f,D2);}
-static void schwertMal(Probe&q,V p,float k){if(q.m==H61){ueber(q,7,6,.55f,1.0f,.85f*li(p.x-3.5f,.30f)*ss(2.2f,3.2f,p.y));ueber(q,1,1,0,1.08f,.8f*li(p.x-2.45f,.28f)*ss(1.8f,3.f,p.y));}if(q.m==D3)ueber(q,5,5,0,1,.6f*li(sinf((p.y+p.x*.5f)*4.5f)*.22f,.06f));}
+static void schwert(Z&z){z.m(klinge(z.p-V{3.5f,.6f,0},1.75f,9.9f,2.7f),H61);z.k(1.35f,11.15f,5.65f,11.15f,.72f,.72f,D2);z.e(3.5f,11.1f,1.05f,.95f,1.3f,D4);z.k(3.5f,11.8f,3.5f,13.6f,.72f,.68f,D3);z.e(3.5f,14.3f,.95f,.85f,.95f,D2);
+  // Faust um den Griff, Handgelenk zum Kachelrand: dort setzt der Arm der Wache an (griff() in wache.cpp)
+  z.k(3.5f,14.6f,3.5f,18.f,1.05f,1.2f,WS,.5f);z.e(3.5f,13.7f,1.55f,1.35f,1.5f,WS,.6f);for(int i=0;i<3;i++)z.e(3.5f,12.9f+.8f*i,1.35f,.48f,.7f,WS,1.7f);}
+static void schwertMal(Probe&q,V p,float k){if(q.m==WS)for(float y:{13.3f,14.1f})ueber(q,6,7,.25f,.75f,.8f*li(p.y-y,.12f)*ss(1.3f,1.0f,fabsf(p.x-3.5f)));if(q.m==H61){ueber(q,7,6,.55f,1.0f,.85f*li(p.x-3.5f,.30f)*ss(2.2f,3.2f,p.y));ueber(q,1,1,0,1.08f,.8f*li(p.x-2.45f,.28f)*ss(1.8f,3.f,p.y));}if(q.m==D3)ueber(q,5,5,0,1,.6f*li(sinf((p.y+p.x*.5f)*4.5f)*.22f,.06f));}
 static void dreizack(Z&z){z.k(3.5f,2.f,3.5f,7.4f,.58f,.62f,H61);z.m(klinge(z.p-V{3.5f,.45f,0},.95f,2.6f,2.0f),H61);
   for(int g=-1;g<=1;g+=2){float x=3.5f+g*2.15f;z.k(3.5f,5.6f,x-g*.35f,5.35f,.62f,.55f,H61);z.k(x-g*.35f,5.35f,x,4.4f,.55f,.52f,H61);z.m(klinge(z.p-V{x,2.0f,0},.75f,2.7f,1.8f),H61);}
   z.k(3.5f,7.8f,3.5f,17.f,.80f,.80f,D2);z.b(3.5f,7.9f,.95f,.55f,.95f,.3f,D4);z.b(3.5f,9.6f,.95f,.25f,.95f,.2f,D4);}

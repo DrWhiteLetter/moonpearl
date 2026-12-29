@@ -42,7 +42,10 @@ static struct {
   uint16_t vram[kHdSpriteCalcBytes / 2];
   uint64_t any[kHdSpriteCalcCells], solid[kHdSpriteCalcCells];
 } g_calc;
-static uint8_t g_palette[kHdSpritePaletteColors * 4];
+// The last row: the grass in the colours of the drawn ground.
+enum { kGrassRow = 8, kGrassPalette = 1, kGrassTile = 0xc8, kGrassTiles = 3 };
+static uint8_t g_palette[(kHdSpritePaletteColors + 16) * 4];
+static bool g_has_grass;
 static bool g_palette_dirty;
 
 static bool g_line_used;
@@ -192,6 +195,17 @@ static void SyncCalc(const HdSpriteFrameState *st) {
   g_calc.shown = true;
 }
 
+void HdSprite_GrassPalette(const uint8_t from[64], const uint8_t tone[3], uint8_t out[64]) {
+  // White, dark blade, light blade and outline of the game, in shares of the ground.
+  static const struct { uint8_t color; float share; } kShares[] = {{1, 1.45f}, {3, 0.80f}, {4, 1.22f}, {5, 0.50f}};
+  memcpy(out, from, 64);
+  for (size_t i = 0; i < sizeof(kShares) / sizeof(kShares[0]); i++)
+    for (int c = 0; c < 3; c++) {
+      const float v = tone[c] * kShares[i].share + 0.5f;
+      out[kShares[i].color * 4 + c] = (uint8_t)(v > 255.0f ? 255.0f : v);
+    }
+}
+
 void HdSprite_SyncFrame(const HdSpriteFrameState *st) {
   g_active = false;
   if (!g_enabled || !g_store || !st) return;
@@ -212,7 +226,12 @@ void HdSprite_SyncFrame(const HdSpriteFrameState *st) {
   if (!st->drawable || (st->inidisp & 0x80) || !(st->inidisp & 15) || st->snes_w <= 0 || st->snes_h <= 0 ||
       st->snes_w > kHdSpriteLineBufSize) return;
   uint8_t palette[sizeof(g_palette)];
-  HdRoom_PaletteRgba(st->cgram + 128, palette);
+  uint8_t cgram_rgba[kHdRoomPaletteColors * 4];
+  HdRoom_PaletteRgba(st->cgram + 128, cgram_rgba);
+  memcpy(palette, cgram_rgba, sizeof(cgram_rgba));
+  uint8_t tone[3] = {0};
+  g_has_grass = HdTile_GroundTone(tone);
+  HdSprite_GrassPalette(palette + kGrassPalette * 64, tone, palette + kGrassRow * 64);
   if (memcmp(palette, g_palette, sizeof(palette)) != 0) {
     memcpy(g_palette, palette, sizeof(palette));
     g_palette_dirty = true;
@@ -247,7 +266,9 @@ bool HdSprite_AddSliver(int x, int tile, int row, int px_left, int px_right,
   const unsigned solid = (unsigned)((is_calc ? g_calc.solid[calc] : HdShapeStore_SolidMask(g_store, cell)) >> (row * 8)) & 255;
   const uint32_t base = (uint32_t)kHdSpriteLayer_Set | (uint32_t)(cell - 1) | (uint32_t)row << 13 |
                         (uint32_t)(palette & 7) << 16 | (hflip ? (uint32_t)kHdSpriteLayer_HFlip : 0u) |
-                        (vflip ? (uint32_t)kHdSpriteLayer_VFlip : 0u);
+                        (vflip ? (uint32_t)kHdSpriteLayer_VFlip : 0u) |
+                        (g_has_grass && palette == kGrassPalette && tile >= kGrassTile && tile < kGrassTile + kGrassTiles
+                             ? (uint32_t)kHdSpriteLayer_Grass : 0u);
   for (int px = px_left; px < px_right; px++) {
     const int tx = hflip ? 7 - px : px, bx = x + px;
     if (!(any >> tx & 1) || (unsigned)bx >= kHdSpriteLineBufSize || g_line_closed[bx]) continue;
@@ -467,9 +488,12 @@ static const char kSpriteFsEs[] =
     "  for (int i = 1; i <= uLayers; i++) {\n"
     "    ivec4 l = toBytes(texelFetch(uLayerTex, ivec2(p.x, p.y + i * uSnesSize.y), 0));\n"
     "    if (l.a == 0) break;\n"
-    "    int pal = l.b & 7;\n"
-    "    vec4 c = cellColor(uCellTex, uPaletteTex, l.r + (l.g & 3) * 256, pal,\n"
-    "                       tilePos(ivec2((l.g >> 2) & 7, l.g >> 5), bvec2((l.b & 8) != 0, (l.b & 16) != 0), sub));\n"
+    "    // Grass belongs to the ground: its colours, and dark in the rain like it.\n"
+    "    int pal = (l.b & 64) != 0 ? 8 : l.b & 7;\n"
+    "    vec2 q = tilePos(ivec2((l.g >> 2) & 7, l.g >> 5), bvec2((l.b & 8) != 0, (l.b & 16) != 0), sub);\n"
+    "    vec4 c = cellColor(uCellTex, uPaletteTex, l.r + (l.g & 3) * 256, pal, q);\n"
+    "    // Its lower edge runs out in tufts instead of a straight line.\n"
+    "    if (pal == 8) c *= 1.0 - smoothstep(0.0, 4.0, q.y - 25.0 - 3.0 * sin(q.x * 0.9) * sin(q.x * 0.37 + 1.0));\n"
     "    if (c.a < 0.002) continue;\n"
     "    float a = c.a * open;\n"
     "    open -= a;\n"
@@ -601,7 +625,7 @@ void HdSprite_GlInit(bool opengl_es) {
   glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void *)0);
   glEnableVertexAttribArray(0);
   glBindVertexArray(0);
-  g_gl.palette_tex = CreateTexture(16, 8);
+  g_gl.palette_tex = CreateTexture(16, 9);
   HdSprite_Init(path, &kGlOps);
 }
 
@@ -651,7 +675,7 @@ static void RenderSprites(int vp_x, int vp_y, int vp_w, int vp_h, bool post_xbr_
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, g_gl.palette_tex);
   if (g_palette_dirty) {
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 8, GL_RGBA, GL_UNSIGNED_BYTE, g_palette);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 9, GL_RGBA, GL_UNSIGNED_BYTE, g_palette);
     g_palette_dirty = false;
   }
   // Without rooms the shader never samples these, but every sampler needs a texture.

@@ -24,12 +24,13 @@ enum {
 
 // One sprite in one SNES pixel, front to back. 0 = none.
 //   bits 0-9 cell - 1, 10-12 x, 13-15 y in the tile, 16-18 palette row,
-//   19 H flip, 20 V flip, 21 behind the background, 24-31 set
+//   19 H flip, 20 V flip, 21 behind the background, 22 grass, 24-31 set
 enum {
   kHdSpriteLayer_HFlip = 1 << 19,
   kHdSpriteLayer_VFlip = 1 << 20,
   // The sprite is hidden, but still hides the sprites after it, as on the SNES.
   kHdSpriteLayer_Hidden = 1 << 21,
+  kHdSpriteLayer_Grass = 1 << 22,  // in the colours of the drawn ground
   kHdSpriteLayer_Set = (int)0xff000000,
 };
 
@@ -82,6 +83,8 @@ void HdSprite_Destroy(void);
 // Hooks of zelda_rtl.c and snes/ppu.c. SyncFrame comes before the first line.
 void HdSprite_SyncFrame(const HdSpriteFrameState *state);
 bool HdSprite_IsActive(void);
+// The palette of the grass around Link (row 1) for a ground of this colour.
+void HdSprite_GrassPalette(const uint8_t from[64], const uint8_t tone[3], uint8_t out[64]);
 void HdSprite_BeginLine(void);
 // One row of a tile, sprites in OAM order. `x` is the buffer position of its
 // left pixel. False if the tile is not HD.

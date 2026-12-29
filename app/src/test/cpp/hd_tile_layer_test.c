@@ -2311,6 +2311,10 @@ static int TextKind(void *ctx, uint16_t word) {
     case ':': return kHdShapeGround_Carpet;
     case '~': return kHdShapeGround_Last;
     case 'o': return kHdShapeGround_SeeThrough;
+    case 'G': return kHdShapeGround_SeeThrough | kHdShapeGround_Border;
+    case 'S': return kHdShapeGround_SeeThrough | kHdShapeGround_Stands;
+    case 'B': return kHdShapeGround_Row;
+    case 'I': return kHdShapeGround_Column;
     default: return kHdShapeGround_None;
   }
 }
@@ -2360,6 +2364,12 @@ static void TestThingsInARow(void) {
 }
 
 static void TestGroundUnderFurniture(void) {
+  float tone[3] = {0};
+  HdTile_StepTone(tone, false, (const uint8_t[3]){100, 80, 60});
+  assert(tone[0] == 100 && tone[2] == 60);
+  HdTile_StepTone(tone, true, (const uint8_t[3]){140, 80, 20});
+  assert(tone[0] == 110 && tone[1] == 80 && tone[2] == 50);
+
   static const char *const kRoom[8] = {"############", "#+--oo----+#", "#|..oo....|#", "#o........|#",
                                        "#o..ooooo.|#", "#|..ooooo.|#", "#+-o=-----+#", "############"};
   uint16_t w;
@@ -2393,6 +2403,10 @@ static void TestGroundUnderFurniture(void) {
                                         "..#oo:::####", "############", "############", "############"};
   assert(HdRoom_FindGround(TextWord, TextKind, (void *)kStage, 3, 4, false, &w) && w == (uint16_t)(':' | 5 << 8 | 4 << 12));
   assert(HdRoom_FindGround(TextWord, TextKind, (void *)kStage, 4, 4, false, &w) && w == (uint16_t)(':' | 6 << 8 | 4 << 12));
+  // Barrels between shelves behind a carpet stand on the floor, all their rows.
+  static const char *const kBarrels[8] = {"############", "###oo#######", "###oo#######", "###GG#######",
+                                          "###::#######", "###::#######", "###GG#######", "###.########"};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kBarrels, 3, 1, false, &w) && w == (uint16_t)('.' | 3 << 8 | 7 << 12));
   // Shut in at the top only: the same ground as the lower half.
   static const char *const kTorch[8] = {"############", "############", "####oo######", "####oo::::##",
                                         "####oo::::##", "############", "....##......", "............"};
@@ -2406,6 +2420,20 @@ static void TestGroundUnderFurniture(void) {
   assert(HdRoom_FindGround(TextWord, TextKind, (void *)kRug, 5, 4, false, &w) && (w & 0xff) == ':');
   assert(HdRoom_FindGround(TextWord, TextKind, (void *)kRug, 7, 4, true, &w) && w == (uint16_t)('.' | 9 << 8 | 4 << 12));
   assert(HdRoom_FindGround(TextWord, TextKind, (void *)kRug, 5, 1, true, &w) && w == (uint16_t)('-' | 9 << 8 | 1 << 12));
+  // A statue in front of a wall: the bricks go on behind its head, the floor behind its feet.
+  static const char *const kGuard[8] = {"############", "BBBSSBBSSBB#", "...SS..SS...", "...SS..SS...",
+                                        "I...........", "SS..........", "SS..........", "I..........."};
+  #define BEHIND(x, y, c, cx, cy) \
+    (HdRoom_FindGround(TextWord, TextKind, (void *)kGuard, x, y, false, &w) && \
+     w == (uint16_t)((c) | (cx) << 8 | (cy) << 12))
+  assert(BEHIND(3, 1, 'B', 5, 1) && BEHIND(4, 1, 'B', 6, 1) && BEHIND(8, 1, 'B', 10, 1));
+  assert(BEHIND(0, 5, 'I', 0, 7) && BEHIND(0, 6, 'I', 0, 7));
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kGuard, 3, 2, false, &w) && (w & 0xff) == '.');
+  // Only for what stands there: a slanted wall ends beside the curb.
+  static const char *const kSlant[8] = {"############", "BBBo........", "............", "............",
+                                        "............", "............", "............", "............"};
+  assert(HdRoom_FindGround(TextWord, TextKind, (void *)kSlant, 3, 1, false, &w) && (w & 0xff) == '.');
+  #undef BEHIND
 #undef GROUND
 #undef AT
 
@@ -2419,6 +2447,13 @@ static void TestGroundUnderFurniture(void) {
   rgba[512 * 4 + 3] = 254;
   assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_Foot));
   rgba[512 * 4 + 3] = 255;
+  rgba[513 * 4 + 3] = 254;
+  assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_Row));
+  rgba[513 * 4 + 3] = 255, rgba[514 * 4 + 3] = 254;
+  assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_Column));
+  rgba[514 * 4 + 3] = 255, rgba[800 * 4 + 3] = 253;
+  assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_SeeThrough | kHdShapeGround_Stands));
+  rgba[800 * 4 + 3] = 255;
   rgba[900 * 4 + 3] = 129;
   assert(HdShape_Ground(rgba) == (kHdShapeGround_Last | kHdShapeGround_SeeThrough));
 }

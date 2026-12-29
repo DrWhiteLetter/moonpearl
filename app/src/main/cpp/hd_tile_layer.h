@@ -437,6 +437,9 @@ void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_
                          const uint16_t *cgram);
 // Tile of the text layer (BG3), only behind the inventory and the dungeon map.
 bool HdTile_LookupTextCell(uint16_t tile_word, HdTileMatch *out_match);
+// The colour of the drawn ground below Link, for the blades of grass in front of him.
+bool HdTile_GroundTone(uint8_t out_rgb[3]);
+void HdTile_StepTone(float tone[3], bool known, const uint8_t mean[3]);
 bool HdTile_RoomShapesReady(void);
 bool HdTile_IsActive(void);
 bool HdTile_FrameHasMath(void);

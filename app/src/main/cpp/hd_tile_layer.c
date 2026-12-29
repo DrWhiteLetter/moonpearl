@@ -2764,6 +2764,42 @@ static bool SceneUsesShapes(void) {
 
 static HdTilePaletteEffect g_effect = {.hi = {1, 1, 1}};
 
+static uint8_t ApplyPaletteEffect(const HdTilePaletteEffect *e, int c, uint8_t v);
+static bool LookupAtlasTile(const uint16_t *vram, uint16_t tilemap_adr, bool wider, bool higher, int tx, int ty,
+                            uint16_t tile_word, bool sub, uint8_t layer, HdTileMatch *out_match);
+
+// Mean colour of each entry of g_reg in bytes 1 to 3, see DecodeAtlas.
+static uint8_t *g_means;
+static bool g_has_tone;
+static float g_tone[3];
+
+void HdTile_StepTone(float tone[3], bool known, const uint8_t mean[3]) {
+  // Link walks from tile to tile, his grass must not blink.
+  for (int c = 0; c < 3; c++) tone[c] = known ? tone[c] + (mean[c] - tone[c]) * 0.25f : mean[c];
+}
+
+bool HdTile_GroundTone(uint8_t out_rgb[3]) {
+  if (!g_has_tone) return false;
+  for (int c = 0; c < 3; c++) out_rgb[c] = ApplyPaletteEffect(&g_effect, c, (uint8_t)(g_tone[c] + 0.5f));
+  return true;
+}
+
+// The drawn ground below Link. The ground of the overworld lies at 0 in video memory.
+static void SyncTone(const uint16_t *vram) {
+  const int x = g_frame.cam_x + (int)(g_frame.link_u * g_frame.snes_w) - (g_frame.snes_w - 256) / 2;
+  const int y = g_frame.cam_y + (int)(g_frame.link_v * g_frame.snes_h) + 8;
+  HdTileMatch m;
+  if (!g_tile_active || !g_atlas_active || !g_means || g_frame.is_indoors) {
+    g_has_tone = false;
+    return;
+  }
+  const int tx = x >> 3 & 63, ty = y >> 3 & 63;
+  if (!LookupAtlasTile(vram, 0, true, true, tx, ty, ReadTilemapWord(vram, 0, true, true, tx, ty), false, 1, &m) ||
+      m.flags & kHdTileFlag_Shape || !m.slot || m.slot > g_reg.entry_count) return;
+  HdTile_StepTone(g_tone, g_has_tone, g_means + (size_t)(m.slot - 1) * 4u + 1);
+  g_has_tone = true;
+}
+
 void HdTile_SyncFrame(const HdTileFrameState *state) {
   if (!state) return;
   g_frame = *state;
@@ -2907,6 +2943,7 @@ void HdTile_SyncGraphics(const uint16_t *vram, uint16_t tile_adr, uint16_t text_
                          const uint16_t *cgram) {
   if (cgram) HdTile_GetPaletteEffect(&g_frame, cgram, &g_effect);
   if (!vram || !cgram || tile_adr > 0x8000 - kHdShapeTiles * 16) return;
+  SyncTone(vram);
   HdRooms *r = &g_rooms;
   const uint16_t *lo = vram + tile_adr, *hi = lo + kHdShapeTiles / 2 * 16;
   if (!g_tile_active || !g_rooms_active) {
@@ -2976,8 +3013,9 @@ static bool FindGroundStraight(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, 
       const int d = s & 1 ? -n : n;
       const int any = word(ctx, tx + (s & 2 ? 0 : d), ty + (s & 2 ? d : 0), &w) ? kind(ctx, w) : 0;
       const int k = any & kHdShapeGround_Mask;
-      if (!any || k == kHdShapeGround_Border) {
-        clear[s] = any && border;
+      const bool wall = !(any & (kHdShapeGround_Mask | kHdShapeGround_SeeThrough));
+      if (wall || k == kHdShapeGround_Border) {
+        clear[s] = !wall && border;
       } else if (!(n & 1) && (k == kHdShapeGround_Floor || (k == kHdShapeGround_Carpet && !border))) {
         *out_word = w;
         return true;
@@ -2986,8 +3024,32 @@ static bool FindGroundStraight(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, 
   return false;
 }
 
+// A statue can cover the wall or curb behind it. That goes on where the thing ends.
+static bool FindWall(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, uint16_t *out_word) {
+  enum { kMost = 8 };
+  for (int s = 0; s < 4; s++) {
+    const int want = s < 2 ? kHdShapeGround_Row : kHdShapeGround_Column, d = s & 1 ? -1 : 1;
+    for (int n = 1; n <= kMost; n++) {
+      uint16_t w, next;
+      if (!word(ctx, tx + (s < 2 ? d * n : 0), ty + (s < 2 ? 0 : d * n), &w)) break;
+      const int k = kind(ctx, w);
+      if (k & kHdShapeGround_SeeThrough) continue;
+      if (!(k & want)) break;
+      // Bricks repeat every 16 pixels.
+      if (n & 1 && word(ctx, tx + (s < 2 ? d * (n + 1) : 0), ty + (s < 2 ? 0 : d * (n + 1)), &next) &&
+          kind(ctx, next) & want) w = next;
+      *out_word = w;
+      return true;
+    }
+  }
+  return false;
+}
+
 bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, int ty, bool border,
                        uint16_t *out_word) {
+  uint16_t own;
+  if (word(ctx, tx, ty, &own) && kind(ctx, own) & kHdShapeGround_Stands &&
+      FindWall(word, kind, ctx, tx, ty, out_word)) return true;
   // Beside a wall: the edge of the floor goes on behind a row of furniture.
   for (int along_y = 0; along_y < 2; along_y++) {
     bool open[2] = {true, true};
@@ -3014,6 +3076,8 @@ bool HdRoom_FindGround(HdRoomWordFn word, HdRoomKindFn kind, void *ctx, int tx, 
     const int y = ty + (i == 1 ? 2 : i == 2 ? -2 : 0);
     uint16_t w;
     if (i && !(word(ctx, tx, y, &w) && (kind(ctx, w) & kHdShapeGround_SeeThrough))) continue;
+    // The border of a carpet in front of the thing is no part of it.
+    if (i && !border && (kind(ctx, w) & kHdShapeGround_Mask) == kHdShapeGround_Border) continue;
     if (FindGroundStraight(word, kind, ctx, tx, y, border, out_word)) return true;
   }
   // Then the floor in front, whatever lies between: furniture stands at the wall.
@@ -4027,6 +4091,8 @@ static int UploadRows(int atlas_w) {
 
 static void ReleaseAtlas(void) {
   g_reg_loaded = false;
+  free(g_means);
+  g_means = NULL;
   memset(&g_reg, 0, sizeof(g_reg));
   g_atlas_ops->release();
 }
@@ -4066,6 +4132,9 @@ static void StepGroups(HdTileGroup wanted) {
       break;
     }
     case kHdSwitchDo_Activate:
+      free(g_means);
+      g_means = d->meta;
+      d->meta = NULL;
       FreeDecoder();
       g_reg = g_regs[g_switch.resident];
       g_reg_loaded = true;

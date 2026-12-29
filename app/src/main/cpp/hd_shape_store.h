@@ -42,7 +42,8 @@ enum {
 //                             A | B << 4, mix, shade, coverage
 // Coverage in rooms: 0 = the pixel is empty, 255 = opaque, 129..253 = the ground
 // under the furniture shows through with a share of (255 - coverage) / 127. 254 in
-// the first texels of a tile marks it as ground (see HdShapeGround).
+// the first texels of a tile marks it as ground, 253 anywhere a thing that stands in
+// front of a wall (see HdShapeGround).
 //   4 zero bytes              stb_image looks ahead at the end of a stream
 typedef struct HdShapeLib {
   uint8_t *file;
@@ -111,6 +112,9 @@ typedef enum HdShapeGround {
   kHdShapeGround_Mask = 7,
   kHdShapeGround_SeeThrough = 8,  // a part of the tile shows the ground
   kHdShapeGround_Foot = 16,       // lowest tile of something that stands in rows, see HdRoom_FindBehind
+  kHdShapeGround_Stands = 32,     // see through: its top can cover a wall or the curb in front of it
+  kHdShapeGround_Row = 64,        // such a wall or curb: it goes on sideways behind the thing
+  kHdShapeGround_Column = 128,    // or up and down
 } HdShapeGround;
 
 int HdShape_Ground(const uint8_t *rgba);

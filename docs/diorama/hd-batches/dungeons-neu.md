@@ -59,3 +59,11 @@ im Shader `groundColor`). Steht das vordere Fass um ein halbes versetzt (Raum 0x
 Die Fußkachel trägt dafür die Marke `kHdShapeGround_Foot`: Deckung 254 im Texel 512, gesetzt über `FUSS` im Plan (`plan_moebel1.py`).
 Ohne erkannten Fuß bleibt das bisherige Bild. Geprüft: alle 54 gestapelten Deckelkacheln der Raumdaten erkannt, keine falsche Stelle,
 Räume ohne Fässer pixelgleich, Raumwechsel in 0x108, etwa 58 bis 59 Bilder je Sekunde.
+
+## Stehende Dinge vor Mauer und Leiste
+
+Statuen, Feuerschalen, Truhen und Fässer sind in HD schmaler als im Original. In den Lücken stand bisher der Boden, auch wo hinter dem Kopf
+die Mauer weitergeht. `stand.py` (letzter Schritt von `einbau.sh`) markiert jetzt die Dinge (`kHdShapeGround_Stands`, Deckung 253) und die Mauern und
+Leisten dahinter (`Row`/`Column`, Deckung 254 im Texel 513/514). `FindWall` nimmt für markierte Dinge die Mauer neben ihnen, sonst gilt die alte Regel.
+Fässer hinter einem Teppich (Raum 0x11c) holen ihren Boden nicht mehr aus dem Teppich: Dessen Rand gehört nicht zum Ding.
+Diese zweite Regel ändert über alle Räume drei Stellen (0xf5, 0x111, 0x11c).
