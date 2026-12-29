@@ -525,6 +525,16 @@ static void TestDesertVariants(void) {
       olive++;
     }
   assert(olive == 16);
+  // Area 0x21 draws a jar with the map words of the mountain boulder.
+  uint16_t boulder = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 516);
+  uint16_t jar = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 40516);
+  HdTileMatch top;
+  assert(boulder && jar && boulder != jar);
+  assert(HdTile_LookupByMap8Block(&reg, kHdScene_OverworldLightWorld,
+                                  0x0956, 0x4956, 0x0966, 0x4966, &top));
+  assert(top.slot == boulder);
+  assert(HdTile_DesertVariant(&reg, 0x21, boulder) == jar);
+  assert(HdTile_DesertVariant(&reg, 0x04, boulder) == boulder);
   // Dry meadow keeps its olive ground in area 0x27.
   uint16_t meadow_slot = HdTile_LookupByMap16(&reg, kHdScene_OverworldLightWorld, 1764);
   assert(HdTile_DesertVariant(&reg, 0x27, meadow_slot) == meadow_slot);

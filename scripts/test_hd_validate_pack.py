@@ -103,7 +103,7 @@ class TestHdValidatePack(unittest.TestCase):
         self.assertTrue(res.ok, f"Bundled pilot pack failed: {res.errors}")
         self.assertEqual(res.pack_id, "moonpearl-pilot-4x")
         self.assertEqual(res.hud_sheet_count, 1)
-        self.assertEqual(res.terrain_tile_count, 4488)
+        self.assertEqual(res.terrain_tile_count, 4489)
         self.assertGreater(res.shape_keys["room_shapes"], 2000)
         self.assertGreater(res.shape_keys["sprite_shapes"], 5000)
         self.assertLessEqual(res.total_decoded_bytes, 48 * 1024 * 1024)

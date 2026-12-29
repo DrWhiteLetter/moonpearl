@@ -57,6 +57,7 @@ static void farbe(Probe&q,V p,V n,V nl,const Szene&S,V d){
   float k=ss(.38f,1.05f,hell); // Licht/Schatten fuer den Farbwechsel
   V q0=S.art==0?inKopf(p,S.k):inKoerper(p,S.b);
   if(S.art==1&&S.b.hase){if(q.m==M_HAND||q.m==M_STIEFEL||q.m==M_SOHLE||q.m==M_STULPSTIEFEL)q.m=M_FELLHELL;else if(q.m==M_HAUT||q.m==M_STULPE||q.m==M_HEMD||q.m==M_HOSE)q.m=M_FELL;}
+  if(S.art==0&&S.k.pitch<-2&&(q.m==M_HUT||q.m==M_HUTSAUM)&&q0.z>3.2f&&q0.y<3.f)q.m=M_HAAR; // Kopf im Nacken: Bund von unten nicht zwischen den Straehnen zeigen
   switch(q.m){
   case M_HAUT:misch(q,3,4,mixf(.72f,1,ss(.25f,.65f,hell)),mixf(.90f,1.09f,k));if(S.art==0){gesicht(q,q0,S.k,mixf(.85f,1.05f,k));}break;
   case M_HAND:misch(q,13,13,0,mixf(.68f,1.12f,k));break;

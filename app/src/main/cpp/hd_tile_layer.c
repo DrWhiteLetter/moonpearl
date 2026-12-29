@@ -622,6 +622,10 @@ enum {
   kDarkVariantRange = 4000,
 };
 
+// Manifest ID 40000 + n is block n in the south of Kakariko (area 0x21). Its
+// tileset draws the lidded jars with the words of a boulder on Death Mountain.
+enum { kVillageVariant = 40000 };
+
 // The blue rampart is normal ground (Map8 0x10f), shaded on its left
 // edge (0x12d). Use one surface across the straight runs and the turns.
 // `context` marks the variants picked by ContextVariant: the last shaded
@@ -1647,6 +1651,7 @@ uint16_t HdTile_DesertVariant(const HdTileRegistry *reg, int overworld_screen,
   switch (overworld_screen) {
     case 0x30: case 0x31: case 0x38: case 0x39: offset = kDesertVariant; break;
     case 0x16: case 0x27: offset = kOliveVariant; break;
+    case 0x21: offset = kVillageVariant; break;
     default: return slot;
   }
   if (!reg || slot == 0 || slot > reg->entry_count) return slot;
